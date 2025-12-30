@@ -44,7 +44,7 @@ const ChatScreen = () => {
         consultationId: item.consultationId || item._id || item.id, // Add consultation ID
         providerId: item.otherUser?._id || item.otherUser?.id,
         name: item.otherUser?.name || item.name,
-        isOnline: item.otherUser?.isOnline || item.isOnline,
+        isOnline: item.otherUser?.isOnline !== false || item.isOnline !== false, // Default to true unless explicitly false
         consultationType: item.consultationType || 'chat'
       })}
     >
@@ -52,7 +52,7 @@ const ChatScreen = () => {
         <View style={[styles.avatar, { backgroundColor: getAvatarColor(item.otherUser?.name || item.name) }]}>
           <Text style={styles.avatarText}>{(item.otherUser?.name || item.name)?.charAt(0)}</Text>
         </View>
-        {(item.otherUser?.isOnline || item.isOnline) && <View style={styles.onlineIndicator} />}
+        {(item.otherUser?.isOnline !== false || item.isOnline !== false) && <View style={styles.onlineIndicator} />}
       </View>
 
       <View style={styles.conversationContent}>
@@ -86,7 +86,16 @@ const ChatScreen = () => {
   );
 
   const getAvatarColor = (name) => {
-    const colors = [COLORS.primary, COLORS.secondary, COLORS.accent, '#8B5CF6', '#EC4899'];
+    const colors = [
+      '#075e54', // WhatsApp green
+      '#ff6b35', // Orange
+      '#7b68ee', // Purple
+      '#ff1744', // Red
+      '#00bcd4', // Cyan
+      '#ff9800', // Amber
+      '#e91e63', // Pink
+      '#9c27b0'  // Deep purple
+    ];
     const index = name.charCodeAt(0) % colors.length;
     return colors[index];
   };
@@ -95,8 +104,8 @@ const ChatScreen = () => {
     switch (type) {
       case 'video': return 'video';
       case 'audio': return 'phone';
-      case 'chat': return 'message';
-      default: return 'message';
+      case 'chat': return 'message-circle';
+      default: return 'message-circle';
     }
   };
 
@@ -127,29 +136,21 @@ const ChatScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
+      <StatusBar barStyle="light-content" backgroundColor="#075e54" />
       
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Chats</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.headerButton}>
-            <VectorIcon name="search" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.headerButton}>
-            <VectorIcon name="more-vertical" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-        </View>
       </View>
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>
         <View style={styles.searchBar}>
-          <VectorIcon name="search" size={20} color={COLORS.textSecondary} />
+          <VectorIcon name="search" size={20} color="rgba(255, 255, 255, 0.7)" />
           <TextInput
             style={styles.searchInput}
             placeholder="Search conversations..."
-            placeholderTextColor={COLORS.textSecondary}
+            placeholderTextColor="rgba(255, 255, 255, 0.7)" // Light placeholder
             value={searchText}
             onChangeText={setSearchText}
           />
@@ -163,7 +164,7 @@ const ChatScreen = () => {
         </View>
       ) : filteredConversations.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <VectorIcon name="message-circle" size={64} color={COLORS.textSecondary} />
+          <VectorIcon name="message-circle" size={64} color="#cccccc" />
           <Text style={styles.emptyTitle}>No conversations yet</Text>
           <Text style={styles.emptySubtitle}>
             {searchText ? 'No conversations match your search' : 'Start a conversation with an advisor'}
@@ -193,20 +194,23 @@ const ChatScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#ffffff', // White background
   },
   header: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#075e54', // WhatsApp green header
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'center', // Center the title since no actions
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
   },
   headerTitle: {
     fontSize: FONT_SIZES.xl,
     fontWeight: FONT_WEIGHTS.bold,
-    color: '#FFFFFF',
+    color: '#ffffff', // White text
   },
   headerActions: {
     flexDirection: 'row',
@@ -217,12 +221,12 @@ const styles = StyleSheet.create({
     padding: SPACING.xs,
   },
   searchContainer: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#075e54', // WhatsApp green header
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.md,
   },
   searchBar: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)', // Semi-transparent white
     borderRadius: BORDER_RADIUS.lg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -233,18 +237,19 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: SPACING.sm,
     fontSize: FONT_SIZES.md,
-    color: '#FFFFFF',
+    color: '#ffffff', // White text
   },
   conversationsList: {
     flex: 1,
+    backgroundColor: '#ffffff', // White background
   },
   conversationItem: {
     flexDirection: 'row',
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
+    backgroundColor: '#ffffff', // White background
+    borderBottomWidth: 0.5,
+    borderBottomColor: 'rgba(0, 0, 0, 0.1)',
   },
   avatarContainer: {
     position: 'relative',
@@ -269,9 +274,9 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: COLORS.success,
+    backgroundColor: '#25d366', // WhatsApp green
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: '#ffffff', // White border
   },
   conversationContent: {
     flex: 1,
@@ -285,7 +290,7 @@ const styles = StyleSheet.create({
   conversationName: {
     fontSize: FONT_SIZES.md,
     fontWeight: FONT_WEIGHTS.semibold,
-    color: COLORS.textPrimary,
+    color: '#000000', // Black text
     flex: 1,
   },
   timestampContainer: {
@@ -294,7 +299,7 @@ const styles = StyleSheet.create({
   },
   timestamp: {
     fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
+    color: '#666666', // Gray text
   },
   consultationIcon: {
     marginLeft: SPACING.xs,
@@ -306,11 +311,11 @@ const styles = StyleSheet.create({
   },
   lastMessage: {
     fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    color: '#666666', // Gray text
     flex: 1,
   },
   unreadBadge: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#075e54', // WhatsApp green
     borderRadius: 10,
     minWidth: 20,
     height: 20,
@@ -331,7 +336,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#075e54', // WhatsApp green
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 8,
@@ -344,23 +349,25 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#ffffff', // White background
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: SPACING.xl,
+    backgroundColor: '#ffffff', // White background
   },
   emptyTitle: {
     fontSize: FONT_SIZES.lg,
     fontWeight: FONT_WEIGHTS.semibold,
-    color: COLORS.textPrimary,
+    color: '#000000', // Black text
     marginTop: SPACING.lg,
     marginBottom: SPACING.sm,
   },
   emptySubtitle: {
     fontSize: FONT_SIZES.md,
-    color: COLORS.textSecondary,
+    color: '#666666', // Gray text
     textAlign: 'center',
     lineHeight: 22,
   },

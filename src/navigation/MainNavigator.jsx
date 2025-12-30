@@ -1,5 +1,4 @@
 import React from 'react';
-import { Text } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSelector } from 'react-redux';
@@ -16,8 +15,12 @@ import ProfileScreen from '../screens/main/ProfileScreen';
 import ConsultationRoomScreen from '../screens/consultation/ConsultationRoomScreen';
 import RatingScreen from '../screens/consultation/RatingScreen';
 import ProviderProfileScreen from '../screens/provider/ProviderProfileScreen';
+import ProviderProfileManagement from '../screens/provider/ProviderProfileManagement';
 import SearchScreen from '../screens/search/SearchScreen';
 import ChatRoomScreen from '../screens/chat/ChatRoomScreen';
+import DocumentManagement from '../screens/documents/DocumentManagement';
+import EarningsManagement from '../screens/earnings/EarningsManagement';
+import ReviewsScreen from '../screens/reviews/ReviewsScreen';
 
 import { selectIsGuest } from '../store/slices/authSlice';
 import { COLORS } from '../config/constants';
@@ -165,6 +168,38 @@ const MainNavigator = () => {
       <Stack.Screen 
         name="ProviderProfile" 
         component={ProviderProfileScreen}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+      
+      <Stack.Screen 
+        name="ProviderProfileManagement" 
+        component={ProviderProfileManagement}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+      
+      <Stack.Screen 
+        name="DocumentManagement" 
+        component={DocumentManagement}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+      
+      <Stack.Screen 
+        name="EarningsScreen" 
+        component={EarningsManagement}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+      
+      <Stack.Screen 
+        name="ReviewsScreen" 
+        component={ReviewsScreen}
         options={{
           cardStyle: { backgroundColor: '#FFFFFF' },
         }}

@@ -13,14 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import { loginWithPassword } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError } from '../../store/slices/authSlice';
+import { selectAuthLoading, selectAuthError, clearError } from '../../store/slices/authSlice';
 import { validateEmail, validateMobile } from '../../utils/validation';
 
 // Import components
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
-import Alert from '../../components/common/Alert';
+import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
 
 const LoginScreenWebMatch = ({ navigation }) => {
@@ -120,6 +120,10 @@ const LoginScreenWebMatch = ({ navigation }) => {
     navigation.navigate('GuestLogin');
   };
 
+  const handleDismissError = () => {
+    dispatch(clearError());
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.webSecondary[900]} />
@@ -153,9 +157,11 @@ const LoginScreenWebMatch = ({ navigation }) => {
               <Text style={styles.formSubtitle}>Sign in to your account</Text>
 
               {error && (
-                <Alert
+                <InlineAlert
                   type="error"
                   message={error}
+                  onDismiss={handleDismissError}
+                  dismissible={true}
                   style={styles.errorAlert}
                 />
               )}

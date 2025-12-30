@@ -20,7 +20,7 @@ export const getChatHistory = createAsyncThunk(
                 message: msg.message,
                 sender: {
                   _id: msg.sender,
-                  name: msg.sender === providerId ? 'Provider' : 'You'
+                  name: msg.sender === providerId ? (consultation.provider?.fullName || consultation.provider?.name || 'Provider') : 'You'
                 },
                 timestamp: msg.timestamp,
                 status: 'delivered'
@@ -60,7 +60,7 @@ export const getChatHistory = createAsyncThunk(
               message: msg.message,
               sender: {
                 _id: msg.sender,
-                name: msg.sender === providerId ? 'Provider' : 'You'
+                name: msg.sender === providerId ? (recentConsultation.provider?.fullName || recentConsultation.provider?.name || 'Provider') : 'You'
               },
               timestamp: msg.timestamp,
               status: 'delivered'
@@ -169,8 +169,8 @@ export const getConversations = createAsyncThunk(
                 consultationId: consultation._id,
                 otherUser: {
                   _id: provider._id || provider.id,
-                  name: provider.fullName || provider.name,
-                  isOnline: provider.isOnline || false
+                  name: provider.fullName || provider.name || 'Provider',
+                  isOnline: provider.isOnline !== false // Default to true unless explicitly false
                 },
                 lastMessage: {
                   message: lastMessage.message,

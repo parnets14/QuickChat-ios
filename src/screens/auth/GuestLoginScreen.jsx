@@ -13,11 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import { sendGuestOTP, loginGuest } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError } from '../../store/slices/authSlice';
+import { selectAuthLoading, selectAuthError, clearError } from '../../store/slices/authSlice';
 
 // Import components
 import Input from '../../components/common/Input';
-import Alert from '../../components/common/Alert';
+import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 
@@ -121,6 +121,10 @@ const GuestLoginScreen = ({ navigation }) => {
     }
   };
 
+  const handleDismissError = () => {
+    dispatch(clearError());
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
@@ -162,7 +166,15 @@ const GuestLoginScreen = ({ navigation }) => {
               </Text>
             </View>
 
-            {error && <Alert type="error" message={error} style={styles.errorAlert} />}
+            {error && (
+              <InlineAlert
+                type="error"
+                message={error}
+                onDismiss={handleDismissError}
+                dismissible={true}
+                style={styles.errorAlert}
+              />
+            )}
 
             {/* Step 1: Mobile Number */}
             {step === 1 && (

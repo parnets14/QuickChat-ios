@@ -12,12 +12,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import { loginWithPassword } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError } from '../../store/slices/authSlice';
+import { selectAuthLoading, selectAuthError, clearError } from '../../store/slices/authSlice';
 import { validateEmail, validateMobile } from '../../utils/validation';
 
 // Import components
 import Input from '../../components/common/Input';
-import Alert from '../../components/common/Alert';
+import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
 
 const WelcomeScreen = ({ navigation }) => {
@@ -91,6 +91,10 @@ const WelcomeScreen = ({ navigation }) => {
     console.log('Forgot password not implemented yet');
   };
 
+  const handleErrorDismiss = () => {
+    dispatch(clearError());
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
@@ -110,7 +114,7 @@ const WelcomeScreen = ({ navigation }) => {
             <Text style={styles.logoSubtext}>Talk & Earn</Text>
           </View>
 
-          {error && <Alert type="error" message={error} style={styles.errorAlert} />}
+          {error && <InlineAlert type="error" message={error} style={styles.errorAlert} onDismiss={handleErrorDismiss} />}
 
           {/* Form */}
           <View style={styles.form}>

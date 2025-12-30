@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,24 +7,26 @@ import {
   FlatList,
   TouchableOpacity,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, FONT_WEIGHTS } from '../../config/constants';
+import { SPACING, FONT_SIZES, FONT_WEIGHTS } from '../../config/constants';
 import VectorIcon from '../../components/common/VectorIcon';
 import MessageBubble from '../../components/chat/MessageBubble';
 import ChatInput from '../../components/chat/ChatInput';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
-import { getChatHistory, sendMessage } from '../../store/actions/chatActions';
+import { getChatHistory } from '../../store/actions/chatActions';
 import { 
   selectCurrentChat, 
   selectChatMessages, 
   selectChatLoading,
   setCurrentChat,
   addMessage,
-  updateMessage,
-  setOtherUserTyping
+  updateMessage
 } from '../../store/slices/chatSlice';
 import { selectUser } from '../../store/slices/authSlice';
 import chatSocketService from '../../services/chatSocket';
@@ -42,6 +44,10 @@ const ChatRoomScreen = () => {
   const messages = useSelector(selectChatMessages);
   const loading = useSelector(selectChatLoading);
   const user = useSelector(selectUser);
+  
+  // Local state for typing indicators like web version
+  const [isTyping, setIsTyping] = useState(false);
+  const [otherUserTyping, setOtherUserTyping] = useState(false);
 
   useEffect(() => {
     // Set current chat and load history
@@ -55,55 +61,79 @@ const ChatRoomScreen = () => {
     return () => {
       // Cleanup socket when leaving chat
       if (currentChat.chatId) {
-        chatSocketService.leaveChat(currentChat.chatId);
+        chatSocketService.leaveConsultation(currentChat.chatId);
       }
     };
   }, [providerId, conversationId, consultationId, dispatch]);
 
   const initializeSocket = async () => {
     try {
-      console.log('🔌 Attempting to connect to chat socket...');
       await chatSocketService.connect();
       
       // Join consultation room instead of chat room
       const chatId = consultationId || conversationId || currentChat.chatId;
       if (chatId) {
-        console.log('🏠 Joining consultation room:', chatId);
         chatSocketService.joinConsultation(chatId, providerId, user?.id || user?._id);
 
         // Listen for consultation messages
         chatSocketService.on('consultation:message', handleIncomingMessage);
         chatSocketService.on('consultation:messageStatus', handleMessageStatus);
+        
+        // Listen for typing indicators like web version
+        chatSocketService.on('chat:typing', ({ isTyping: typing, userId: typingUserId }) => {
+          if (typingUserId !== (user.id || user._id)) { // Only show typing from the other user
+            setOtherUserTyping(typing);
+            
+            // Clear typing indicator after 3 seconds of inactivity
+            if (typing) {
+              setTimeout(() => {
+                setOtherUserTyping(false);
+              }, 3000);
+            }
+          }
+        });
       }
-
-      console.log('✅ Chat socket initialized successfully');
     } catch (error) {
       console.error('❌ Failed to initialize socket:', error);
-      console.log('📝 Chat will work in offline mode (messages will be stored locally)');
       // Chat will still work without socket, just no real-time features
     }
   };
 
   const handleIncomingMessage = (messageData) => {
-    console.log('📨 Received message:', messageData);
-    
     const senderId = messageData.sender?._id || messageData.sender;
     const currentUserId = user?.id || user?._id;
     
     // Only add message if it's not from the current user
     if (senderId !== currentUserId) {
       const message = {
-        _id: messageData._id,
+        _id: messageData._id || `msg_${Date.now()}_${Math.random()}`,
         message: messageData.message,
         sender: {
           _id: senderId,
-          name: messageData.senderName || name
+          // Fix sender name resolution like web version
+          name: senderId === providerId ? name : messageData.senderName || 'Unknown'
         },
         timestamp: messageData.timestamp,
         status: 'delivered'
       };
       
-      dispatch(addMessage(message));
+      // Enhanced duplicate detection
+      const existingMessage = messages.find(msg => {
+        // Check by ID first
+        if (msg._id === message._id) return true;
+        
+        // Check by content, sender, and timestamp (within 2 seconds)
+        const isSameSender = msg.sender._id === message.sender._id;
+        const isSameMessage = msg.message === message.message;
+        const timeDiff = Math.abs(new Date(msg.timestamp) - new Date(message.timestamp));
+        const isWithinTimeWindow = timeDiff < 2000; // 2 seconds
+        
+        return isSameSender && isSameMessage && isWithinTimeWindow;
+      });
+      
+      if (!existingMessage) {
+        dispatch(addMessage(message));
+      }
     }
   };
 
@@ -111,31 +141,57 @@ const ChatRoomScreen = () => {
     dispatch(updateMessage({ messageId, updates: { status } }));
   };
 
-  const handleSendMessage = (messageText) => {
-    const chatId = consultationId || conversationId || currentChat.chatId;
+  const handleSendMessage = async (messageText) => {
+    if (!messageText.trim()) return;
+
+    const messageTextTrimmed = messageText.trim();
     
-    if (!chatId) {
-      Alert.alert(
-        'No Active Consultation',
-        'To send messages, you need to start a consultation with this provider first.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Start Consultation', 
-            onPress: () => {
-              // Navigate back and start consultation
-              navigation.goBack();
-              // You could navigate to provider profile or consultation booking here
-            }
+    // Find or create consultation like web version
+    let activeConsultationId = consultationId || conversationId;
+    
+    if (!activeConsultationId) {
+      try {
+        // Create consultation like web version
+        const token = await AsyncStorage.getItem('token');
+        const consultationResponse = await fetch(`http://192.168.1.29:5001/api/consultations/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            providerId: providerId,
+            type: 'chat',
+            paymentCompleted: true,
+            status: 'ongoing'
+          })
+        });
+        
+        const consultationData = await consultationResponse.json();
+        
+        if (consultationData.success) {
+          const consultation = consultationData.consultation || consultationData.data;
+          activeConsultationId = consultation._id;
+          
+          // Join consultation room via socket
+          if (chatSocketService.socket && chatSocketService.socket.connected) {
+            chatSocketService.joinConsultation(activeConsultationId, providerId, user?.id || user?._id);
           }
-        ]
-      );
-      return;
+        } else {
+          throw new Error('Failed to create consultation');
+        }
+      } catch (error) {
+        console.error('❌ Failed to create consultation:', error);
+        Alert.alert('Error', 'Failed to start conversation. Please try again.');
+        return;
+      }
     }
 
+    // Add message to local state immediately (optimistic update like web)
+    const tempId = `temp_${Date.now()}_${Math.random()}`;
     const tempMessage = {
-      _id: `temp_${Date.now()}_${Math.random()}`,
-      message: messageText,
+      _id: tempId,
+      message: messageTextTrimmed,
       sender: {
         _id: user?.id || user?._id,
         name: user?.fullName || user?.name || 'You'
@@ -144,22 +200,83 @@ const ChatRoomScreen = () => {
       status: 'sending'
     };
     
-    // Add message to local state immediately
+    // Add to Redux state immediately
     dispatch(addMessage(tempMessage));
     
-    // Send via socket for real-time updates (consultation message)
-    chatSocketService.sendConsultationMessage({
-      consultationId: chatId,
-      message: messageText,
-      type: 'text'
-    });
-    
-    // Send to backend for persistence
-    dispatch(sendMessage({
-      providerId,
-      message: messageText,
-      consultationId: chatId
-    }));
+    try {
+      // Send via socket first (real-time like web)
+      if (chatSocketService.socket && chatSocketService.socket.connected) {
+        const consultationMessageData = {
+          consultationId: activeConsultationId,
+          message: messageTextTrimmed,
+          type: 'text',
+          senderName: user?.fullName || user?.firstName + ' ' + (user?.lastName || '') || user?.name || 'You',
+          senderId: user?.id || user?._id
+        };
+        
+        const chatMessageData = {
+          chatId: activeConsultationId,
+          senderId: user?.id || user?._id,
+          senderName: user?.fullName || user?.name || 'You',
+          message: messageTextTrimmed,
+          timestamp: new Date().toISOString(),
+          isGuestUser: user?.isGuest || false,
+          providerId: providerId,
+          providerName: name,
+          consultationId: activeConsultationId
+        };
+        
+        // Emit like web version
+        chatSocketService.socket.emit('consultation:message', consultationMessageData);
+        chatSocketService.socket.emit('chat:newMessage', chatMessageData);
+        
+        // Send notification like web version
+        const senderFullName = user?.fullName || user?.firstName + ' ' + (user?.lastName || '') || user?.name || 'You';
+        chatSocketService.socket.emit('chat:notification', {
+          type: 'new_message',
+          senderId: user?.id || user?._id,
+          senderName: senderFullName.trim(),
+          receiverId: providerId,
+          receiverName: name,
+          message: messageTextTrimmed,
+          consultationId: activeConsultationId,
+          timestamp: new Date().toISOString()
+        });
+        
+        // Update status to sent
+        dispatch(updateMessage({ messageId: tempId, updates: { status: 'sent' } }));
+      }
+
+      // Save to database (background like web)
+      try {
+        const token = await AsyncStorage.getItem('token');
+        const response = await fetch(`http://192.168.1.29:5001/api/consultations/${activeConsultationId}/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            message: messageTextTrimmed,
+            type: 'text',
+            sender: user?.id || user?._id
+          })
+        });
+        
+        const saveData = await response.json();
+        if (saveData.success) {
+          // Update to delivered status
+          dispatch(updateMessage({ messageId: tempId, updates: { status: 'delivered' } }));
+        }
+      } catch (apiError) {
+        console.error('❌ API Error saving message:', apiError);
+      }
+
+    } catch (error) {
+      console.error('❌ Error sending message:', error);
+      // Update message status to failed
+      dispatch(updateMessage({ messageId: tempId, updates: { status: 'failed' } }));
+    }
     
     // Auto-scroll to bottom
     setTimeout(() => {
@@ -167,27 +284,36 @@ const ChatRoomScreen = () => {
     }, 100);
   };
 
-  const handleAttachFile = () => {
-    Alert.alert(
-      'Attach File',
-      'Choose an option',
-      [
-        { text: 'Camera', onPress: () => console.log('Camera selected') },
-        { text: 'Gallery', onPress: () => console.log('Gallery selected') },
-        { text: 'Document', onPress: () => console.log('Document selected') },
-        { text: 'Cancel', style: 'cancel' }
-      ]
-    );
+  // Typing handler like web version
+  const handleTyping = (value) => {
+    if (chatSocketService.socket && chatSocketService.socket.connected) {
+      const chatId = consultationId || conversationId;
+      
+      if (value.trim() && !isTyping) {
+        setIsTyping(true);
+        chatSocketService.socket.emit('chat:typing', { chatId, isTyping: true, userId: user?.id || user?._id });
+        
+        setTimeout(() => {
+          setIsTyping(false);
+          chatSocketService.socket.emit('chat:typing', { chatId, isTyping: false, userId: user?.id || user?._id });
+        }, 3000);
+      } else if (!value.trim() && isTyping) {
+        setIsTyping(false);
+        chatSocketService.socket.emit('chat:typing', { chatId, isTyping: false, userId: user?.id || user?._id });
+      }
+    }
   };
 
   const renderMessage = ({ item, index }) => {
     const senderId = item.sender?._id || item.sender?.id || item.sender;
     const currentUserId = user?.id || user?._id;
-    const isUser = senderId?.toString() === currentUserId?.toString();
+    
+    // Convert to strings and compare properly
+    const isUser = senderId && currentUserId && senderId.toString() === currentUserId.toString();
     
     const showTime = index === 0 || 
       (messages[index - 1] && 
-       new Date(item.timestamp).getTime() - new Date(messages[index - 1].timestamp).getTime() > 300000); // 5 minutes
+       new Date(item.timestamp).getTime() - new Date(messages[index - 1].timestamp).getTime() > 1800000); // 30 minutes
 
     return (
       <MessageBubble
@@ -220,10 +346,15 @@ const ChatRoomScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
+      <StatusBar barStyle="light-content" backgroundColor="#075e54" />
       
-      {/* Header */}
-      <View style={styles.header}>
+      <KeyboardAvoidingView 
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardContainer}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+      >
+        {/* Header */}
+        <View style={styles.header}>
         <TouchableOpacity 
           style={styles.backButton}
           onPress={() => navigation.goBack()}
@@ -239,7 +370,7 @@ const ChatRoomScreen = () => {
           <View style={styles.headerText}>
             <Text style={styles.headerName}>{name}</Text>
             <Text style={styles.headerStatus}>
-              {isOnline ? 'Online' : 'Last seen recently'}
+              {isOnline ? 'Online' : 'Offline'}
             </Text>
           </View>
         </View>
@@ -257,9 +388,6 @@ const ChatRoomScreen = () => {
           >
             <VectorIcon name="video" size={20} color="#FFFFFF" />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.headerButton}>
-            <VectorIcon name="more-vertical" size={20} color="#FFFFFF" />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -269,29 +397,51 @@ const ChatRoomScreen = () => {
           <LoadingSpinner text="Loading messages..." />
         </View>
       ) : (
-        <FlatList
-          ref={flatListRef}
-          data={messages}
-          renderItem={renderMessage}
-          keyExtractor={(item) => item._id || item.id}
-          style={styles.messagesList}
-          contentContainerStyle={styles.messagesContent}
-          showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
-        />
+        <View style={styles.messagesContainer}>
+          {/* WhatsApp-style background pattern */}
+          <View style={styles.backgroundPattern} />
+          
+          <FlatList
+            ref={flatListRef}
+            data={messages}
+            renderItem={renderMessage}
+            keyExtractor={(item) => item._id || item.id}
+            style={styles.messagesList}
+            contentContainerStyle={styles.messagesContent}
+            showsVerticalScrollIndicator={false}
+            onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+          />
+          
+          {/* Typing indicator like web version */}
+          {otherUserTyping && (
+            <View style={styles.typingIndicator}>
+              <Text style={styles.typingText}>{name} is typing...</Text>
+            </View>
+          )}
+        </View>
       )}
 
-      {/* Input Area */}
-      <ChatInput 
-        onSendMessage={handleSendMessage}
-        onAttachFile={handleAttachFile}
-      />
+        {/* Input Area */}
+        <ChatInput 
+          onSendMessage={handleSendMessage}
+          onTyping={handleTyping}
+        />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const getAvatarColor = (name) => {
-  const colors = [COLORS.primary, COLORS.secondary, COLORS.accent, '#8B5CF6', '#EC4899'];
+  const colors = [
+    '#075e54', // WhatsApp green
+    '#ff6b35', // Orange
+    '#7b68ee', // Purple
+    '#ff1744', // Red
+    '#00bcd4', // Cyan
+    '#ff9800', // Amber
+    '#e91e63', // Pink
+    '#9c27b0'  // Deep purple
+  ];
   const index = name.charCodeAt(0) % colors.length;
   return colors[index];
 };
@@ -299,14 +449,22 @@ const getAvatarColor = (name) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#E5DDD5', // WhatsApp-like background
+    backgroundColor: '#e5ddd5', // WhatsApp light background
+  },
+  keyboardContainer: {
+    flex: 1,
   },
   header: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#075e54', // WhatsApp green header
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     flexDirection: 'row',
     alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
   },
   backButton: {
     padding: SPACING.xs,
@@ -350,16 +508,45 @@ const styles = StyleSheet.create({
     padding: SPACING.sm,
     marginLeft: SPACING.xs,
   },
+  messagesContainer: {
+    flex: 1,
+    position: 'relative',
+    backgroundColor: '#e5ddd5', // WhatsApp light chat background
+  },
+  backgroundPattern: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0.1,
+    backgroundColor: '#e5ddd5',
+  },
   messagesList: {
     flex: 1,
+    backgroundColor: 'transparent',
   },
   messagesContent: {
-    paddingVertical: SPACING.md,
+    paddingVertical: 2, // Extremely minimal padding
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#e5ddd5', // WhatsApp light background
+  },
+  typingIndicator: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.05)',
+    borderRadius: 12,
+    marginHorizontal: 12,
+    marginBottom: 8,
+  },
+  typingText: {
+    fontSize: 12,
+    color: '#666666',
+    fontStyle: 'italic',
   },
 });
 
