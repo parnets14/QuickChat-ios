@@ -13,8 +13,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
-import { launchImageLibrary } from 'react-native-image-picker';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { selectUser, selectTokens } from '../../store/slices/authSlice';
 import VectorIcon from '../../components/common/VectorIcon';
 import Button from '../../components/common/Button';
@@ -28,13 +33,14 @@ const DocumentManagement = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showDocumentModal, setShowDocumentModal] = useState(false);
+  const [selectedUploadType, setSelectedUploadType] = useState(null);
   const [selectedDocument, setSelectedDocument] = useState(null);
 
   // Get the access token
   const getAccessToken = () => {
     return tokens?.accessToken || null;
   };
-  
+
   // Documents state - fetched from API
   const [documents, setDocuments] = useState([]);
   const [documentSummary, setDocumentSummary] = useState({
@@ -46,32 +52,32 @@ const DocumentManagement = ({ navigation }) => {
 
   // Document types matching web app
   const documentTypes = [
-    { 
-      id: 'profile', 
-      name: 'Profile Photo', 
-      icon: 'person', 
-      color: '#2563EB', 
+    {
+      id: 'profile',
+      name: 'Profile Photo',
+      icon: 'person',
+      color: '#2563EB',
       description: 'Upload your profile picture for better visibility',
       accept: 'image/*',
-      endpoint: '/users/profile-photo'
+      endpoint: '/users/profile-photo',
     },
-    { 
-      id: 'portfolio', 
-      name: 'Work Samples & Portfolio', 
-      icon: 'briefcase', 
-      color: '#7C3AED', 
+    {
+      id: 'portfolio',
+      name: 'Work Samples & Portfolio',
+      icon: 'briefcase',
+      color: '#7C3AED',
       description: 'Showcase your previous work, projects, and achievements',
       accept: 'image/*',
-      endpoint: '/users/portfolio'
+      endpoint: '/users/portfolio',
     },
-    { 
-      id: 'id', 
-      name: 'ID Proof (Aadhar)', 
-      icon: 'shield', 
-      color: '#059B68', 
+    {
+      id: 'id',
+      name: 'ID Proof (Aadhar)',
+      icon: 'shield',
+      color: '#059B68',
       description: 'Government-issued Aadhar card for verification',
       accept: 'image/*',
-      endpoint: '/users/aadhar-upload'
+      endpoint: '/users/aadhar-upload',
     },
   ];
 
@@ -82,11 +88,14 @@ const DocumentManagement = ({ navigation }) => {
   const loadDocuments = async () => {
     try {
       setLoading(true);
-      
+
       // Check if user is authenticated
       const accessToken = getAccessToken();
       if (!accessToken) {
-        Alert.alert('Authentication Required', 'Please log in to view documents');
+        Alert.alert(
+          'Authentication Required',
+          'Please log in to view documents',
+        );
         navigation.goBack();
         return;
       }
@@ -94,7 +103,7 @@ const DocumentManagement = ({ navigation }) => {
       await fetchDocuments();
     } catch (error) {
       console.error('Error loading documents:', error);
-      Alert.alert('Error', 'Failed to load documents');
+      // Don't show alert for network errors, just continue with empty state
     } finally {
       setLoading(false);
     }
@@ -109,32 +118,53 @@ const DocumentManagement = ({ navigation }) => {
 
       const response = await fetch(`${API_BASE_URL}/users/documents`, {
         headers: {
-          'Authorization': `Bearer ${accessToken}`,
+          Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
         },
       });
-      
+
       const result = await response.json();
       if (result.success) {
         setDocuments(result.data.documents || []);
-        setDocumentSummary(result.data.summary || {
-          total: 0,
-          verified: 0,
-          pending: 0,
-          rejected: 0,
-        });
+        setDocumentSummary(
+          result.data.summary || {
+            total: 0,
+            verified: 0,
+            pending: 0,
+            rejected: 0,
+          },
+        );
       } else {
         throw new Error(result.message || 'Failed to fetch documents');
       }
     } catch (error) {
       console.error('Error fetching documents:', error);
-      throw error;
+      // Set fallback data for better user experience when API is unavailable
+      setDocuments([]);
+      setDocumentSummary({
+        total: 0,
+        verified: 0,
+        pending: 0,
+        rejected: 0,
+      });
     }
   };
 
-  const handleDocumentUpload = (documentType) => {
+  const handleDocumentUpload = documentType => {
     setSelectedUploadType(documentType);
-    
+
+    Alert.alert(
+      'Upload Document',
+      `Choose how you want to upload your ${getTypeInfo(documentType).name}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Camera', onPress: () => openCamera(documentType) },
+        { text: 'Gallery', onPress: () => openGallery(documentType) },
+      ],
+    );
+  };
+
+  const openCamera = documentType => {
     const options = {
       mediaType: 'photo',
       includeBase64: false,
@@ -143,34 +173,134 @@ const DocumentManagement = ({ navigation }) => {
       quality: 0.8,
     };
 
-    launchImageLibrary(options, async (response) => {
+    launchCamera(options, async response => {
       if (response.didCancel || response.error) {
         return;
       }
 
       if (response.assets && response.assets[0]) {
         const asset = response.assets[0];
-        await uploadDocument(asset, documentType);
+        if (documentType === 'id') {
+          await handleAadharUpload(asset);
+        } else {
+          await uploadDocument(asset, documentType);
+        }
       }
     });
+  };
+
+  const openGallery = documentType => {
+    const options = {
+      mediaType: 'photo',
+      includeBase64: false,
+      maxHeight: 2000,
+      maxWidth: 2000,
+      quality: 0.8,
+    };
+
+    launchImageLibrary(options, async response => {
+      if (response.didCancel || response.error) {
+        return;
+      }
+
+      if (response.assets && response.assets[0]) {
+        const asset = response.assets[0];
+        if (documentType === 'id') {
+          await handleAadharUpload(asset);
+        } else {
+          await uploadDocument(asset, documentType);
+        }
+      }
+    });
+  };
+
+  const handleAadharUpload = async asset => {
+    Alert.prompt(
+      'Aadhar Card Number',
+      'Please enter your 12-digit Aadhar card number',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Upload',
+          onPress: aadharNumber => {
+            if (aadharNumber && aadharNumber.length === 12) {
+              uploadAadharDocument(asset, aadharNumber);
+            } else {
+              Alert.alert(
+                'Error',
+                'Please enter a valid 12-digit Aadhar number',
+              );
+            }
+          },
+        },
+      ],
+      'plain-text',
+      '',
+      'numeric',
+    );
+  };
+
+  const uploadAadharDocument = async (asset, aadharNumber) => {
+    try {
+      setUploading(true);
+
+      const accessToken = getAccessToken();
+      if (!accessToken) {
+        throw new Error('No access token available');
+      }
+
+      const formData = new FormData();
+      formData.append('front', {
+        uri: asset.uri,
+        type: asset.type,
+        name: asset.fileName || 'aadhar.jpg',
+      });
+      formData.append('aadharNumber', aadharNumber);
+
+      const response = await fetch(`${API_BASE_URL}/users/aadhar-upload`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'multipart/form-data',
+        },
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        Alert.alert(
+          'Success',
+          'Aadhar card uploaded successfully! It will be verified within 24-48 hours.',
+        );
+        await fetchDocuments(); // Refresh documents list
+      } else {
+        throw new Error(result.message || 'Upload failed');
+      }
+    } catch (error) {
+      console.error('Error uploading Aadhar:', error);
+      Alert.alert('Error', error.message || 'Failed to upload Aadhar card');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const uploadDocument = async (asset, documentType) => {
     try {
       setUploading(true);
-      
+
       const accessToken = getAccessToken();
       if (!accessToken) {
         throw new Error('No access token available');
       }
-      
+
       const typeConfig = documentTypes.find(t => t.id === documentType);
       if (!typeConfig) {
         throw new Error('Invalid document type');
       }
 
       const formData = new FormData();
-      
+
       // Prepare form data based on document type
       if (documentType === 'profile') {
         formData.append('photo', {
@@ -196,14 +326,14 @@ const DocumentManagement = ({ navigation }) => {
       const response = await fetch(`${API_BASE_URL}${typeConfig.endpoint}`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${accessToken}`,
+          Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'multipart/form-data',
         },
         body: formData,
       });
 
       const result = await response.json();
-      
+
       if (result.success) {
         Alert.alert('Success', 'Document uploaded successfully!');
         await fetchDocuments(); // Refresh documents list
@@ -218,7 +348,7 @@ const DocumentManagement = ({ navigation }) => {
     }
   };
 
-  const handleUpdateDocument = (document) => {
+  const handleUpdateDocument = document => {
     const options = {
       mediaType: 'photo',
       includeBase64: false,
@@ -227,7 +357,7 @@ const DocumentManagement = ({ navigation }) => {
       quality: 0.8,
     };
 
-    launchImageLibrary(options, async (response) => {
+    launchImageLibrary(options, async response => {
       if (response.didCancel || response.error) {
         return;
       }
@@ -242,12 +372,12 @@ const DocumentManagement = ({ navigation }) => {
   const updateDocument = async (document, asset) => {
     try {
       setUploading(true);
-      
+
       const accessToken = getAccessToken();
       if (!accessToken) {
         throw new Error('No access token available');
       }
-      
+
       const formData = new FormData();
       formData.append('file', {
         uri: asset.uri,
@@ -256,17 +386,20 @@ const DocumentManagement = ({ navigation }) => {
       });
       formData.append('documentType', document.type);
 
-      const response = await fetch(`${API_BASE_URL}/users/documents/${document.id}`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'multipart/form-data',
+      const response = await fetch(
+        `${API_BASE_URL}/users/documents/${document.id}`,
+        {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'multipart/form-data',
+          },
+          body: formData,
         },
-        body: formData,
-      });
+      );
 
       const result = await response.json();
-      
+
       if (result.success) {
         Alert.alert('Success', 'Document updated successfully!');
         await fetchDocuments(); // Refresh documents list
@@ -281,7 +414,7 @@ const DocumentManagement = ({ navigation }) => {
     }
   };
 
-  const handleDeleteDocument = (document) => {
+  const handleDeleteDocument = document => {
     Alert.alert(
       'Delete Document',
       `Are you sure you want to delete ${document.name}?`,
@@ -292,29 +425,32 @@ const DocumentManagement = ({ navigation }) => {
           style: 'destructive',
           onPress: () => deleteDocument(document),
         },
-      ]
+      ],
     );
   };
 
-  const deleteDocument = async (document) => {
+  const deleteDocument = async document => {
     try {
       setLoading(true);
-      
+
       const accessToken = getAccessToken();
       if (!accessToken) {
         throw new Error('No access token available');
       }
-      
-      const response = await fetch(`${API_BASE_URL}/users/documents/${document.id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
+
+      const response = await fetch(
+        `${API_BASE_URL}/users/documents/${document.id}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
         },
-      });
+      );
 
       const result = await response.json();
-      
+
       if (result.success) {
         Alert.alert('Success', 'Document deleted successfully!');
         await fetchDocuments(); // Refresh documents list
@@ -329,7 +465,7 @@ const DocumentManagement = ({ navigation }) => {
     }
   };
 
-  const handleViewDocument = (document) => {
+  const handleViewDocument = document => {
     setSelectedDocument(document);
     setShowDocumentModal(true);
   };
@@ -340,33 +476,44 @@ const DocumentManagement = ({ navigation }) => {
     setRefreshing(false);
   };
 
-  const formatDate = (dateString) => {
+  const formatDate = dateString => {
     return new Date(dateString).toLocaleDateString('en-IN');
   };
 
-  const getStatusColor = (status) => {
+  const getStatusColor = status => {
     switch (status) {
-      case 'verified': return COLORS.success;
-      case 'pending': return COLORS.warning;
-      case 'rejected': return COLORS.error;
-      default: return COLORS.textSecondary;
+      case 'verified':
+        return COLORS.success;
+      case 'pending':
+        return COLORS.warning;
+      case 'rejected':
+        return COLORS.error;
+      default:
+        return COLORS.textSecondary;
     }
   };
 
-  const getStatusIcon = (status) => {
+  const getStatusIcon = status => {
     switch (status) {
-      case 'verified': return 'checkmark-circle';
-      case 'pending': return 'clock';
-      case 'rejected': return 'close';
-      default: return 'document';
+      case 'verified':
+        return 'checkmark-circle';
+      case 'pending':
+        return 'clock';
+      case 'rejected':
+        return 'close';
+      default:
+        return 'document';
     }
   };
 
-  const getTypeInfo = (type) => {
-    return documentTypes.find(t => t.id === type) || documentTypes[documentTypes.length - 1];
+  const getTypeInfo = type => {
+    return (
+      documentTypes.find(t => t.id === type) ||
+      documentTypes[documentTypes.length - 1]
+    );
   };
 
-  const isImageFile = (url) => {
+  const isImageFile = url => {
     if (!url) return false;
     return /\.(jpg|jpeg|png|gif|webp)$/i.test(url.split('?')[0]);
   };
@@ -381,7 +528,9 @@ const DocumentManagement = ({ navigation }) => {
       </TouchableOpacity>
       <View style={styles.headerContent}>
         <Text style={styles.headerTitle}>Document Manager</Text>
-        <Text style={styles.headerSubtitle}>Securely upload, view, and manage all your professional documents</Text>
+        <Text style={styles.headerSubtitle}>
+          Securely upload, view, and manage all your professional documents
+        </Text>
       </View>
     </View>
   );
@@ -392,26 +541,35 @@ const DocumentManagement = ({ navigation }) => {
         <Text style={styles.sectionTitle}>Quick Upload</Text>
         <View style={styles.documentCount}>
           <VectorIcon name="document" size={16} color={COLORS.textSecondary} />
-          <Text style={styles.documentCountText}>{documentSummary.total} documents</Text>
+          <Text style={styles.documentCountText}>
+            {documentSummary.total} documents
+          </Text>
         </View>
       </View>
-      
+
       <View style={styles.uploadGrid}>
-        {documentTypes.map((docType) => (
+        {documentTypes.map(docType => (
           <TouchableOpacity
             key={docType.id}
             style={[styles.uploadCard, { borderColor: docType.color + '40' }]}
             onPress={() => handleDocumentUpload(docType.id)}
             disabled={uploading}
           >
-            <View style={[styles.uploadIcon, { backgroundColor: docType.color + '20' }]}>
+            <View
+              style={[
+                styles.uploadIcon,
+                { backgroundColor: docType.color + '20' },
+              ]}
+            >
               <VectorIcon name={docType.icon} size={24} color={docType.color} />
             </View>
             <Text style={styles.uploadTitle}>{docType.name}</Text>
             <Text style={styles.uploadDescription}>{docType.description}</Text>
             <View style={styles.addFileButton}>
               <VectorIcon name="add" size={16} color={docType.color} />
-              <Text style={[styles.addFileText, { color: docType.color }]}>Add File</Text>
+              <Text style={[styles.addFileText, { color: docType.color }]}>
+                Add File
+              </Text>
             </View>
           </TouchableOpacity>
         ))}
@@ -422,26 +580,30 @@ const DocumentManagement = ({ navigation }) => {
   const renderDocumentStats = () => (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>Document Status</Text>
-      
+
       <View style={styles.statsGrid}>
         <View style={styles.statCard}>
-          <VectorIcon name="checkmark-circle" size={24} color={COLORS.success} />
+          <VectorIcon
+            name="checkmark-circle"
+            size={24}
+            color={COLORS.success}
+          />
           <Text style={styles.statNumber}>{documentSummary.verified}</Text>
           <Text style={styles.statLabel}>Verified</Text>
         </View>
-        
+
         <View style={styles.statCard}>
           <VectorIcon name="clock" size={24} color={COLORS.warning} />
           <Text style={styles.statNumber}>{documentSummary.pending}</Text>
           <Text style={styles.statLabel}>Pending</Text>
         </View>
-        
+
         <View style={styles.statCard}>
           <VectorIcon name="close" size={24} color={COLORS.error} />
           <Text style={styles.statNumber}>{documentSummary.rejected}</Text>
           <Text style={styles.statLabel}>Rejected</Text>
         </View>
-        
+
         <View style={styles.statCard}>
           <VectorIcon name="document" size={24} color={COLORS.primary} />
           <Text style={styles.statNumber}>{documentSummary.total}</Text>
@@ -454,18 +616,19 @@ const DocumentManagement = ({ navigation }) => {
   const renderDocumentsList = () => (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>Your Documents</Text>
-      
+
       {documents.length === 0 ? (
         <View style={styles.emptyState}>
           <VectorIcon name="document" size={48} color={COLORS.textSecondary} />
           <Text style={styles.emptyStateTitle}>No documents uploaded</Text>
           <Text style={styles.emptyStateText}>
-            Start by uploading your first document using the quick upload section above
+            Start by uploading your first document using the quick upload
+            section above
           </Text>
         </View>
       ) : (
         <View style={styles.documentsList}>
-          {documents.map((document) => {
+          {documents.map(document => {
             const typeInfo = getTypeInfo(document.type);
             return (
               <TouchableOpacity
@@ -476,40 +639,63 @@ const DocumentManagement = ({ navigation }) => {
                 {/* Document Preview */}
                 <View style={styles.documentPreview}>
                   {isImageFile(document.url) ? (
-                    <Image 
-                      source={{ uri: document.url }} 
+                    <Image
+                      source={{ uri: document.url }}
                       style={styles.documentImage}
                       resizeMode="cover"
                     />
                   ) : (
-                    <View style={[styles.documentIcon, { backgroundColor: typeInfo.color + '20' }]}>
-                      <VectorIcon name={typeInfo.icon} size={24} color={typeInfo.color} />
+                    <View
+                      style={[
+                        styles.documentIcon,
+                        { backgroundColor: typeInfo.color + '20' },
+                      ]}
+                    >
+                      <VectorIcon
+                        name={typeInfo.icon}
+                        size={24}
+                        color={typeInfo.color}
+                      />
                     </View>
                   )}
-                  
+
                   {/* Status Badge */}
-                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(document.status) }]}>
-                    <VectorIcon 
-                      name={getStatusIcon(document.status)} 
-                      size={12} 
-                      color="#FFFFFF" 
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      { backgroundColor: getStatusColor(document.status) },
+                    ]}
+                  >
+                    <VectorIcon
+                      name={getStatusIcon(document.status)}
+                      size={12}
+                      color="#FFFFFF"
                     />
                   </View>
                 </View>
-                
+
                 {/* Document Info */}
                 <View style={styles.documentInfo}>
                   <Text style={styles.documentTitle}>{document.name}</Text>
                   <Text style={styles.documentType}>{typeInfo.name}</Text>
                   <View style={styles.documentMeta}>
-                    <Text style={styles.documentSize}>{document.size || 'Unknown size'}</Text>
-                    <Text style={styles.documentDate}>{formatDate(document.date)}</Text>
+                    <Text style={styles.documentSize}>
+                      {document.size || 'Unknown size'}
+                    </Text>
+                    <Text style={styles.documentDate}>
+                      {formatDate(document.date)}
+                    </Text>
                   </View>
-                  <Text style={[styles.documentStatus, { color: getStatusColor(document.status) }]}>
+                  <Text
+                    style={[
+                      styles.documentStatus,
+                      { color: getStatusColor(document.status) },
+                    ]}
+                  >
                     {document.status.toUpperCase()}
                   </Text>
                 </View>
-                
+
                 {/* Actions */}
                 <View style={styles.documentActions}>
                   <TouchableOpacity
@@ -518,7 +704,7 @@ const DocumentManagement = ({ navigation }) => {
                   >
                     <VectorIcon name="edit" size={16} color={COLORS.primary} />
                   </TouchableOpacity>
-                  
+
                   <TouchableOpacity
                     style={styles.actionButton}
                     onPress={() => handleDeleteDocument(document)}
@@ -551,26 +737,36 @@ const DocumentManagement = ({ navigation }) => {
                   style={styles.closeButton}
                   onPress={() => setShowDocumentModal(false)}
                 >
-                  <VectorIcon name="close" size={24} color={COLORS.textSecondary} />
+                  <VectorIcon
+                    name="close"
+                    size={24}
+                    color={COLORS.textSecondary}
+                  />
                 </TouchableOpacity>
               </View>
-              
+
               {/* Document Preview */}
               <View style={styles.modalPreview}>
                 {isImageFile(selectedDocument.url) ? (
-                  <Image 
-                    source={{ uri: selectedDocument.url }} 
+                  <Image
+                    source={{ uri: selectedDocument.url }}
                     style={styles.modalImage}
                     resizeMode="contain"
                   />
                 ) : (
                   <View style={styles.modalIconContainer}>
-                    <VectorIcon name="document" size={64} color={COLORS.textSecondary} />
-                    <Text style={styles.modalIconText}>Preview not available</Text>
+                    <VectorIcon
+                      name="document"
+                      size={64}
+                      color={COLORS.textSecondary}
+                    />
+                    <Text style={styles.modalIconText}>
+                      Preview not available
+                    </Text>
                   </View>
                 )}
               </View>
-              
+
               {/* Document Details */}
               <View style={styles.documentDetails}>
                 <View style={styles.detailRow}>
@@ -579,39 +775,41 @@ const DocumentManagement = ({ navigation }) => {
                     {getTypeInfo(selectedDocument.type).name}
                   </Text>
                 </View>
-                
+
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Size:</Text>
                   <Text style={styles.detailValue}>
                     {selectedDocument.size || 'Unknown'}
                   </Text>
                 </View>
-                
+
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Uploaded:</Text>
                   <Text style={styles.detailValue}>
                     {formatDate(selectedDocument.date)}
                   </Text>
                 </View>
-                
+
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Status:</Text>
                   <View style={styles.statusContainer}>
-                    <VectorIcon 
-                      name={getStatusIcon(selectedDocument.status)} 
-                      size={16} 
-                      color={getStatusColor(selectedDocument.status)} 
+                    <VectorIcon
+                      name={getStatusIcon(selectedDocument.status)}
+                      size={16}
+                      color={getStatusColor(selectedDocument.status)}
                     />
-                    <Text style={[
-                      styles.statusText, 
-                      { color: getStatusColor(selectedDocument.status) }
-                    ]}>
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: getStatusColor(selectedDocument.status) },
+                      ]}
+                    >
                       {selectedDocument.status.toUpperCase()}
                     </Text>
                   </View>
                 </View>
               </View>
-              
+
               {/* Action Buttons */}
               <View style={styles.modalActions}>
                 <Button
@@ -629,7 +827,10 @@ const DocumentManagement = ({ navigation }) => {
                     setShowDocumentModal(false);
                     handleDeleteDocument(selectedDocument);
                   }}
-                  style={[styles.modalActionButton, { backgroundColor: COLORS.error }]}
+                  style={[
+                    styles.modalActionButton,
+                    { backgroundColor: COLORS.error },
+                  ]}
                 />
               </View>
             </>
@@ -650,9 +851,9 @@ const DocumentManagement = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {renderHeader()}
-      
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -738,7 +939,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginLeft: SPACING.xs,
   },
-  
+
   // Quick Upload
   uploadGrid: {
     flexDirection: 'row',
@@ -787,7 +988,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginLeft: SPACING.xs,
   },
-  
+
   // Stats Grid
   statsGrid: {
     flexDirection: 'row',
@@ -813,7 +1014,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
   },
-  
+
   // Documents List
   documentsList: {
     gap: SPACING.md,
@@ -891,7 +1092,7 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.sm,
     backgroundColor: '#FFFFFF',
   },
-  
+
   // Empty State
   emptyState: {
     alignItems: 'center',
@@ -910,7 +1111,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  
+
   // Modal
   modalOverlay: {
     flex: 1,

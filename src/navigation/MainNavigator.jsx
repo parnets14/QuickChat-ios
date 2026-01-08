@@ -36,86 +36,31 @@ const TabNavigator = () => {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: COLORS.webPrimary[500], // Blue for active
+        tabBarActiveTintColor: COLORS.primary, // Blue for active
         tabBarInactiveTintColor: '#8A8D91', // Gray for inactive
         tabBarStyle: {
           backgroundColor: '#FFFFFF', // Clean white tab bar
           borderTopWidth: 1,
           borderTopColor: '#E4E6EB', // Light border
-          paddingBottom: 5,
-          paddingTop: 5,
-          height: 60,
+          paddingBottom: 8,
+          paddingTop: 8,
+          height: 70, // Slightly taller for better touch targets
+          elevation: 8,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.1,
+          shadowRadius: 8,
         },
         tabBarLabelStyle: {
           fontSize: 12,
-          fontWeight: '500',
+          fontWeight: '600',
+          marginTop: 4,
+        },
+        tabBarIconStyle: {
+          marginTop: 4,
         },
       }}
     >
-      <Tab.Screen
-        name="Home"
-        component={HomeScreenWebMatch}
-        options={{
-          tabBarLabel: 'Dashboard',
-          tabBarIcon: ({ focused, color }) => (
-            <VectorIcon 
-              name="home" 
-              size={24} 
-              color={color}
-              filled={focused}
-            />
-          ),
-        }}
-      />
-      
-      <Tab.Screen
-        name="Consultations"
-        component={ConsultationsScreen}
-        options={{
-          tabBarLabel: 'Consultations',
-          tabBarIcon: ({ focused, color }) => (
-            <VectorIcon 
-              name="call" 
-              size={24} 
-              color={color}
-              filled={focused}
-            />
-          ),
-        }}
-      />
-      
-      <Tab.Screen
-        name="Search"
-        component={SearchScreen}
-        options={{
-          tabBarLabel: 'Find Advisor',
-          tabBarIcon: ({ focused, color }) => (
-            <VectorIcon 
-              name="search" 
-              size={24} 
-              color={color}
-              filled={focused}
-            />
-          ),
-        }}
-      />
-      
-      <Tab.Screen
-        name="Wallet"
-        component={WalletScreen}
-        options={{
-          tabBarLabel: 'Wallet',
-          tabBarIcon: ({ focused, color }) => (
-            <VectorIcon 
-              name="wallet" 
-              size={24} 
-              color={color}
-              filled={focused}
-            />
-          ),
-        }}
-      />
-      
       {!isGuest && (
         <Tab.Screen
           name="Chat"
@@ -123,9 +68,9 @@ const TabNavigator = () => {
           options={{
             tabBarLabel: 'Chat',
             tabBarIcon: ({ focused, color }) => (
-              <VectorIcon 
-                name="chatbubble" 
-                size={24} 
+              <VectorIcon
+                name="chatbubble"
+                size={28}
                 color={color}
                 filled={focused}
               />
@@ -133,16 +78,32 @@ const TabNavigator = () => {
           }}
         />
       )}
-      
+
+      <Tab.Screen
+        name="Search"
+        component={SearchScreen}
+        options={{
+          tabBarLabel: 'Find Person',
+          tabBarIcon: ({ focused, color }) => (
+            <VectorIcon
+              name="search"
+              size={28}
+              color={color}
+              filled={focused}
+            />
+          ),
+        }}
+      />
+
       <Tab.Screen
         name="Profile"
         component={ProfileScreen}
         options={{
           tabBarLabel: 'Profile',
           tabBarIcon: ({ focused, color }) => (
-            <VectorIcon 
-              name="person" 
-              size={24} 
+            <VectorIcon
+              name="person"
+              size={28}
               color={color}
               filled={focused}
             />
@@ -163,59 +124,87 @@ const MainNavigator = () => {
       }}
     >
       <Stack.Screen name="Tabs" component={TabNavigator} />
-      
+
+      {/* Dashboard and main screens */}
+      <Stack.Screen
+        name="Home"
+        component={HomeScreenWebMatch}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+
+      <Stack.Screen
+        name="Consultations"
+        component={ConsultationsScreen}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+
+      <Stack.Screen
+        name="Wallet"
+        component={WalletScreen}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+
       {/* Regular stack screens */}
-      <Stack.Screen 
-        name="ProviderProfile" 
+      <Stack.Screen
+        name="ProviderProfile"
         component={ProviderProfileScreen}
         options={{
           cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       />
-      
-      <Stack.Screen 
-        name="ProviderProfileManagement" 
+
+      <Stack.Screen
+        name="ProviderProfileManagement"
         component={ProviderProfileManagement}
         options={{
           cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       />
-      
-      <Stack.Screen 
-        name="DocumentManagement" 
+
+      <Stack.Screen
+        name="DocumentManagement"
         component={DocumentManagement}
         options={{
           cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       />
-      
-      <Stack.Screen 
-        name="EarningsScreen" 
+
+      <Stack.Screen
+        name="EarningsScreen"
         component={EarningsManagement}
         options={{
           cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       />
-      
-      <Stack.Screen 
-        name="ReviewsScreen" 
+
+      <Stack.Screen
+        name="ReviewsScreen"
         component={ReviewsScreen}
         options={{
           cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       />
-      
-      <Stack.Screen 
-        name="ChatRoom" 
+
+      <Stack.Screen
+        name="ChatRoom"
         component={ChatRoomScreen}
         options={{
           cardStyle: { backgroundColor: '#E5DDD5' },
         }}
       />
-      
+
       {/* Modal screens */}
       <Stack.Group screenOptions={{ presentation: 'modal' }}>
-        <Stack.Screen name="ConsultationRoom" component={ConsultationRoomScreen} />
+        <Stack.Screen
+          name="ConsultationRoom"
+          component={ConsultationRoomScreen}
+        />
         <Stack.Screen name="RatingScreen" component={RatingScreen} />
       </Stack.Group>
     </Stack.Navigator>

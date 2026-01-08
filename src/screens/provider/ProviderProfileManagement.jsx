@@ -14,26 +14,36 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
-import { launchImageLibrary } from 'react-native-image-picker';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
-import { selectUser, selectTokens } from '../../store/slices/authSlice';
+import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
+import {
+  selectUser,
+  selectTokens,
+  setUser,
+} from '../../store/slices/authSlice';
 import VectorIcon from '../../components/common/VectorIcon';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import api from '../../services/api';
 import { API_BASE_URL } from '../../config/api';
 
 const ProviderProfileManagement = ({ navigation }) => {
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
   const tokens = useSelector(selectTokens);
-  
+
   const [loading, setLoading] = useState(false);
   const [showSkillModal, setShowSkillModal] = useState(false);
   const [showLanguageModal, setShowLanguageModal] = useState(false);
   const [newSkill, setNewSkill] = useState('');
   const [newLanguage, setNewLanguage] = useState('');
   const [showDocumentModal, setShowDocumentModal] = useState(false);
-  
+
   // Provider profile data state
   const [profileData, setProfileData] = useState({
     fullName: '',
@@ -74,6 +84,28 @@ const ProviderProfileManagement = ({ navigation }) => {
 
   useEffect(() => {
     if (user) {
+      // Initialize rates structure to match web app
+      const initialRates = {
+        chat: user.rates?.chat || 0,
+        perMinute: {
+          audioVideo: user.rates?.perMinute?.audioVideo || 50,
+          // Legacy fields for backward compatibility
+          audio: user.rates?.perMinute?.audio || 0,
+          video: user.rates?.perMinute?.video || 0,
+        },
+        perHour: {
+          audioVideo: user.rates?.perHour?.audioVideo || 3000,
+          // Legacy fields for backward compatibility
+          audio: user.rates?.perHour?.audio || 0,
+          video: user.rates?.perHour?.video || 0,
+        },
+        defaultChargeType: user.rates?.defaultChargeType || 'per-minute',
+        // Legacy fields for backward compatibility
+        chargeType: user.rates?.chargeType || 'per-minute',
+        audio: user.rates?.audio || 0,
+        video: user.rates?.video || 0,
+      };
+
       setProfileData(prev => ({
         ...prev,
         fullName: user.fullName || '',
@@ -84,7 +116,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         profilePhoto: user.profilePhoto || null,
         isProfileVisible: user.isProfileVisible !== false,
         consultationModes: user.consultationModes || prev.consultationModes,
-        rates: user.rates || prev.rates,
+        rates: initialRates,
         documents: user.documents || [],
         education: user.education || '',
         experience: user.experience || '',
@@ -132,7 +164,7 @@ const ProviderProfileManagement = ({ navigation }) => {
     }
   };
 
-  const handleRemoveSkill = (index) => {
+  const handleRemoveSkill = index => {
     setProfileData(prev => ({
       ...prev,
       skills: prev.skills.filter((_, i) => i !== index),
@@ -150,7 +182,7 @@ const ProviderProfileManagement = ({ navigation }) => {
     }
   };
 
-  const handleRemoveLanguage = (index) => {
+  const handleRemoveLanguage = index => {
     setProfileData(prev => ({
       ...prev,
       languagesKnown: prev.languagesKnown.filter((_, i) => i !== index),
@@ -158,37 +190,129 @@ const ProviderProfileManagement = ({ navigation }) => {
   };
 
   const handlePhotoUpload = () => {
+    Alert.alert(
+      'Update Profile Photo',
+      'Choose how you want to update your profile photo',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Camera', onPress: () => openCamera() },
+        { text: 'Gallery', onPress: () => openGallery() },
+      ],
+    );
+  };
+
+  const openCamera = () => {
     const options = {
       mediaType: 'photo',
       includeBase64: false,
       maxHeight: 2000,
       maxWidth: 2000,
+      quality: 0.8,
     };
 
-    launchImageLibrary(options, (response) => {
+    launchCamera(options, async response => {
       if (response.didCancel || response.error) {
         return;
       }
 
       if (response.assets && response.assets[0]) {
-        setProfileData(prev => ({
-          ...prev,
-          profilePhoto: response.assets[0].uri,
-        }));
+        await uploadProfilePhoto(response.assets[0]);
       }
     });
+  };
+
+  const openGallery = () => {
+    const options = {
+      mediaType: 'photo',
+      includeBase64: false,
+      maxHeight: 2000,
+      maxWidth: 2000,
+      quality: 0.8,
+    };
+
+    launchImageLibrary(options, async response => {
+      if (response.didCancel || response.error) {
+        return;
+      }
+
+      if (response.assets && response.assets[0]) {
+        await uploadProfilePhoto(response.assets[0]);
+      }
+    });
+  };
+
+  const uploadProfilePhoto = async asset => {
+    try {
+      setLoading(true);
+
+      const accessToken = tokens?.accessToken;
+      if (!accessToken) {
+        Alert.alert('Error', 'Authentication required. Please login again.');
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('photo', {
+        uri: asset.uri,
+        type: asset.type,
+        name: asset.fileName || 'profile.jpg',
+      });
+
+      console.log('🔍 DEBUG: Uploading profile photo:', {
+        uri: asset.uri,
+        type: asset.type,
+        name: asset.fileName || 'profile.jpg',
+      });
+
+      const response = await fetch(`${API_BASE_URL}/users/profile-photo`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'multipart/form-data',
+        },
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        // Update local state with new photo URL
+        const newPhotoUrl = result.data.profilePhoto;
+        setProfileData(prev => ({
+          ...prev,
+          profilePhoto: newPhotoUrl,
+        }));
+
+        // Update Redux store
+        dispatch(
+          setUser({
+            ...user,
+            profilePhoto: newPhotoUrl,
+          }),
+        );
+
+        Alert.alert('Success', 'Profile photo updated successfully!');
+      } else {
+        throw new Error(result.message || 'Upload failed');
+      }
+    } catch (error) {
+      console.error('❌ Error uploading profile photo:', error);
+      Alert.alert('Error', error.message || 'Failed to upload profile photo');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDocumentUpload = async () => {
     Alert.alert(
       'Document Upload',
       'Document upload feature will be available in the next update. For now, you can manage documents through the web version.',
-      [{ text: 'OK' }]
+      [{ text: 'OK' }],
     );
     setShowDocumentModal(false);
   };
 
-  const handleRemoveDocument = (index) => {
+  const handleRemoveDocument = index => {
     Alert.alert(
       'Remove Document',
       'Are you sure you want to remove this document?',
@@ -204,7 +328,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             }));
           },
         },
-      ]
+      ],
     );
   };
 
@@ -231,42 +355,145 @@ const ProviderProfileManagement = ({ navigation }) => {
         return;
       }
 
-      // Prepare profile data for API
-      const profileUpdateData = {
+      // Update basic profile info (same as web app)
+      const basicProfileData = {
         fullName: profileData.fullName,
         profession: profileData.profession,
-        bio: profileData.bio,
         skills: profileData.skills,
-        languagesKnown: profileData.languagesKnown,
-        isProfileVisible: profileData.isProfileVisible,
-        consultationModes: profileData.consultationModes,
-        rates: profileData.rates,
+        bio: profileData.bio,
+        // Additional mobile fields
         education: profileData.education,
         experience: profileData.experience,
+        languagesKnown: profileData.languagesKnown,
+      };
+
+      console.log('🔍 DEBUG: Updating basic profile data:', basicProfileData);
+      const profileResponse = await api.put('/users/profile', basicProfileData);
+
+      // Prepare rates data for backend (matching web app structure)
+      const ratesData = {
+        chat: 0, // Always free
+        perMinute: {
+          audioVideo: profileData.rates.perMinute.audioVideo || 0,
+          // Legacy fields for backward compatibility
+          audio: profileData.rates.perMinute.audioVideo || 0,
+          video: profileData.rates.perMinute.audioVideo || 0,
+        },
+        perHour: {
+          audioVideo: profileData.rates.perHour.audioVideo || 0,
+          // Legacy fields for backward compatibility
+          audio: profileData.rates.perHour.audioVideo || 0,
+          video: profileData.rates.perHour.audioVideo || 0,
+        },
+        defaultChargeType: profileData.rates.defaultChargeType || 'per-minute',
+        // Legacy fields for backward compatibility
+        chargeType: profileData.rates.defaultChargeType || 'per-minute',
+        audio:
+          profileData.rates.defaultChargeType === 'per-minute'
+            ? profileData.rates.perMinute.audioVideo || 0
+            : profileData.rates.perHour.audioVideo || 0,
+        video:
+          profileData.rates.defaultChargeType === 'per-minute'
+            ? profileData.rates.perMinute.audioVideo || 0
+            : profileData.rates.perHour.audioVideo || 0,
+      };
+
+      console.log(
+        '🔍 DEBUG: Sending rates to backend:',
+        JSON.stringify(ratesData, null, 2),
+      );
+
+      // Update provider-specific settings (same as web app)
+      const providerSettingsData = {
+        consultationModes: profileData.consultationModes,
+        rates: ratesData,
+        // Additional mobile fields
         availability: profileData.availability,
       };
 
-      const response = await fetch(`${API_BASE_URL}/users/profile`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(profileUpdateData),
-      });
+      console.log(
+        '🔍 DEBUG: Updating provider settings:',
+        providerSettingsData,
+      );
+      const providerResponse = await api.put(
+        '/users/provider-settings',
+        providerSettingsData,
+      );
 
-      const result = await response.json();
-      
-      if (result.success) {
+      // Update profile visibility if changed (same as web app)
+      if (user.isProfileVisible !== profileData.isProfileVisible) {
+        console.log('🔍 DEBUG: Toggling profile visibility');
+        const visibilityResponse = await api.put('/users/toggle-visibility');
+      }
+
+      // Fetch updated user data (same as web app)
+      console.log('🔍 DEBUG: Fetching updated user data');
+      const response = await api.get('/auth/me');
+
+      // Update Redux store with fresh data
+      if (response.data.success) {
+        const updatedUser = response.data.data;
+        console.log(
+          '🔍 DEBUG: Server returned updated user:',
+          JSON.stringify(updatedUser.rates, null, 2),
+        );
+
+        // Update Redux store (same as web app)
+        dispatch(setUser(updatedUser));
+
+        // Update local state with server data to match web app behavior
+        setProfileData(prev => ({
+          ...prev,
+          fullName: updatedUser.fullName || '',
+          profession: updatedUser.profession || '',
+          skills: updatedUser.skills || [],
+          bio: updatedUser.bio || '',
+          education: updatedUser.education || '',
+          experience: updatedUser.experience || '',
+          languagesKnown: updatedUser.languagesKnown || [],
+          consultationModes: {
+            chat: updatedUser.consultationModes?.chat ?? true,
+            audio: updatedUser.consultationModes?.audio ?? false,
+            video: updatedUser.consultationModes?.video ?? false,
+          },
+          rates: {
+            chat: updatedUser.rates?.chat || 0,
+            perMinute: {
+              audioVideo: updatedUser.rates?.perMinute?.audioVideo || 0,
+              // Legacy fields for backward compatibility
+              audio: updatedUser.rates?.perMinute?.audio || 0,
+              video: updatedUser.rates?.perMinute?.video || 0,
+            },
+            perHour: {
+              audioVideo: updatedUser.rates?.perHour?.audioVideo || 0,
+              // Legacy fields for backward compatibility
+              audio: updatedUser.rates?.perHour?.audio || 0,
+              video: updatedUser.rates?.perHour?.video || 0,
+            },
+            defaultChargeType:
+              updatedUser.rates?.defaultChargeType || 'per-minute',
+            // Legacy fields for backward compatibility
+            chargeType: updatedUser.rates?.chargeType || 'per-minute',
+            audio: updatedUser.rates?.audio || 0,
+            video: updatedUser.rates?.video || 0,
+          },
+          isProfileVisible: updatedUser.isProfileVisible !== false,
+          availability: updatedUser.availability || prev.availability,
+        }));
+
         Alert.alert('Success', 'Provider profile updated successfully!', [
-          { text: 'OK', onPress: () => navigation.goBack() }
+          { text: 'OK', onPress: () => navigation.goBack() },
         ]);
       } else {
-        Alert.alert('Error', result.message || 'Failed to update profile');
+        Alert.alert('Error', 'Failed to fetch updated profile data');
       }
     } catch (error) {
-      console.error('Error saving profile:', error);
-      Alert.alert('Error', 'Failed to update profile. Please try again.');
+      console.error('❌ Error saving profile:', error);
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        'Failed to update profile. Please try again.';
+      Alert.alert('Error', errorMessage);
     } finally {
       setLoading(false);
     }
@@ -282,7 +509,9 @@ const ProviderProfileManagement = ({ navigation }) => {
       </TouchableOpacity>
       <View style={styles.headerContent}>
         <Text style={styles.headerTitle}>Provider Profile</Text>
-        <Text style={styles.headerSubtitle}>Manage your professional profile</Text>
+        <Text style={styles.headerSubtitle}>
+          Manage your professional profile
+        </Text>
       </View>
     </View>
   );
@@ -299,7 +528,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         </View>
         <Switch
           value={profileData.isProfileVisible}
-          onValueChange={(value) => handleInputChange('isProfileVisible', value)}
+          onValueChange={value => handleInputChange('isProfileVisible', value)}
           trackColor={{ false: '#E5E7EB', true: COLORS.primary + '40' }}
           thumbColor={profileData.isProfileVisible ? COLORS.primary : '#9CA3AF'}
         />
@@ -310,15 +539,25 @@ const ProviderProfileManagement = ({ navigation }) => {
   const renderBasicInfo = () => (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>Basic Information</Text>
-      
+
       {/* Profile Photo */}
       <View style={styles.photoContainer}>
-        <TouchableOpacity style={styles.photoUpload} onPress={handlePhotoUpload}>
+        <TouchableOpacity
+          style={styles.photoUpload}
+          onPress={handlePhotoUpload}
+        >
           {profileData.profilePhoto ? (
-            <Image source={{ uri: profileData.profilePhoto }} style={styles.profilePhoto} />
+            <Image
+              source={{ uri: profileData.profilePhoto }}
+              style={styles.profilePhoto}
+            />
           ) : (
             <View style={styles.photoPlaceholder}>
-              <VectorIcon name="camera" size={32} color={COLORS.textSecondary} />
+              <VectorIcon
+                name="camera"
+                size={32}
+                color={COLORS.textSecondary}
+              />
               <Text style={styles.photoText}>Add Photo</Text>
             </View>
           )}
@@ -331,7 +570,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         <TextInput
           style={styles.textInput}
           value={profileData.fullName}
-          onChangeText={(value) => handleInputChange('fullName', value)}
+          onChangeText={value => handleInputChange('fullName', value)}
           placeholder="Enter your full name"
           placeholderTextColor={COLORS.textSecondary}
         />
@@ -343,7 +582,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         <TextInput
           style={styles.textInput}
           value={profileData.profession}
-          onChangeText={(value) => handleInputChange('profession', value)}
+          onChangeText={value => handleInputChange('profession', value)}
           placeholder="e.g., Software Developer, Doctor, Teacher"
           placeholderTextColor={COLORS.textSecondary}
         />
@@ -355,7 +594,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         <TextInput
           style={[styles.textInput, styles.textArea]}
           value={profileData.bio}
-          onChangeText={(value) => handleInputChange('bio', value)}
+          onChangeText={value => handleInputChange('bio', value)}
           placeholder="Tell clients about yourself and your expertise..."
           placeholderTextColor={COLORS.textSecondary}
           multiline
@@ -370,7 +609,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         <TextInput
           style={styles.textInput}
           value={profileData.education}
-          onChangeText={(value) => handleInputChange('education', value)}
+          onChangeText={value => handleInputChange('education', value)}
           placeholder="e.g., B.Tech Computer Science, MBA"
           placeholderTextColor={COLORS.textSecondary}
         />
@@ -382,7 +621,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         <TextInput
           style={[styles.textInput, styles.textArea]}
           value={profileData.experience}
-          onChangeText={(value) => handleInputChange('experience', value)}
+          onChangeText={value => handleInputChange('experience', value)}
           placeholder="Describe your professional experience..."
           placeholderTextColor={COLORS.textSecondary}
           multiline
@@ -404,7 +643,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           <VectorIcon name="add" size={20} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
-      
+
       <View style={styles.skillsContainer}>
         {profileData.skills.map((skill, index) => (
           <View key={index} style={styles.skillTag}>
@@ -435,7 +674,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           <VectorIcon name="add" size={20} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
-      
+
       <View style={styles.languagesContainer}>
         {profileData.languagesKnown.map((language, index) => (
           <View key={index} style={styles.languageTag}>
@@ -457,134 +696,367 @@ const ProviderProfileManagement = ({ navigation }) => {
 
   const renderConsultationModes = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Consultation Modes</Text>
-      
+      <Text style={styles.sectionTitle}>Advise Modes</Text>
+      <Text style={styles.sectionDescription}>
+        Click cards to toggle on/off
+      </Text>
+
       <View style={styles.modeContainer}>
-        <View style={styles.modeItem}>
-          <VectorIcon name="chatbubble" size={20} color="#2563EB" />
-          <View style={styles.modeInfo}>
-            <Text style={styles.modeLabel}>Chat Consultation</Text>
-            <Text style={styles.modeDescription}>Text-based messaging (Always Free)</Text>
+        {/* Chat Mode */}
+        <TouchableOpacity
+          style={[
+            styles.modeCard,
+            profileData.consultationModes.chat && styles.modeCardActive,
+            {
+              borderColor: profileData.consultationModes.chat
+                ? '#3B82F6'
+                : '#E5E7EB',
+            },
+          ]}
+          onPress={() =>
+            handleConsultationModeChange(
+              'chat',
+              !profileData.consultationModes.chat,
+            )
+          }
+        >
+          <View
+            style={[
+              styles.modeIcon,
+              {
+                backgroundColor: profileData.consultationModes.chat
+                  ? '#DBEAFE'
+                  : '#F3F4F6',
+              },
+            ]}
+          >
+            <VectorIcon
+              name="chatbubble"
+              size={24}
+              color={profileData.consultationModes.chat ? '#3B82F6' : '#9CA3AF'}
+            />
           </View>
-          <Switch
-            value={profileData.consultationModes.chat}
-            onValueChange={(value) => handleConsultationModeChange('chat', value)}
-            trackColor={{ false: '#E5E7EB', true: '#2563EB40' }}
-            thumbColor={profileData.consultationModes.chat ? '#2563EB' : '#9CA3AF'}
-          />
-        </View>
+          <View style={styles.modeInfo}>
+            <Text style={styles.modeLabel}>Chat Advise</Text>
+            <Text style={styles.modeDescription}>Text-based messaging</Text>
+          </View>
+          {profileData.consultationModes.chat && (
+            <VectorIcon name="checkmark-circle" size={24} color="#3B82F6" />
+          )}
+        </TouchableOpacity>
 
-        <View style={styles.modeItem}>
-          <VectorIcon name="mic" size={20} color="#7C3AED" />
-          <View style={styles.modeInfo}>
-            <Text style={styles.modeLabel}>Audio Calls</Text>
-            <Text style={styles.modeDescription}>Voice-only consultation</Text>
+        {/* Audio Mode */}
+        <TouchableOpacity
+          style={[
+            styles.modeCard,
+            profileData.consultationModes.audio && styles.modeCardActive,
+            {
+              borderColor: profileData.consultationModes.audio
+                ? '#10B981'
+                : '#E5E7EB',
+            },
+          ]}
+          onPress={() =>
+            handleConsultationModeChange(
+              'audio',
+              !profileData.consultationModes.audio,
+            )
+          }
+        >
+          <View
+            style={[
+              styles.modeIcon,
+              {
+                backgroundColor: profileData.consultationModes.audio
+                  ? '#D1FAE5'
+                  : '#F3F4F6',
+              },
+            ]}
+          >
+            <VectorIcon
+              name="mic"
+              size={24}
+              color={
+                profileData.consultationModes.audio ? '#10B981' : '#9CA3AF'
+              }
+            />
           </View>
-          <Switch
-            value={profileData.consultationModes.audio}
-            onValueChange={(value) => handleConsultationModeChange('audio', value)}
-            trackColor={{ false: '#E5E7EB', true: '#7C3AED40' }}
-            thumbColor={profileData.consultationModes.audio ? '#7C3AED' : '#9CA3AF'}
-          />
-        </View>
+          <View style={styles.modeInfo}>
+            <Text style={styles.modeLabel}>Audio Call</Text>
+            <Text style={styles.modeDescription}>Voice advise</Text>
+          </View>
+          {profileData.consultationModes.audio && (
+            <VectorIcon name="checkmark-circle" size={24} color="#10B981" />
+          )}
+        </TouchableOpacity>
 
-        <View style={styles.modeItem}>
-          <VectorIcon name="videocam" size={20} color="#DC2626" />
-          <View style={styles.modeInfo}>
-            <Text style={styles.modeLabel}>Video Calls</Text>
-            <Text style={styles.modeDescription}>Face-to-face consultation</Text>
+        {/* Video Mode */}
+        <TouchableOpacity
+          style={[
+            styles.modeCard,
+            profileData.consultationModes.video && styles.modeCardActive,
+            {
+              borderColor: profileData.consultationModes.video
+                ? '#8B5CF6'
+                : '#E5E7EB',
+            },
+          ]}
+          onPress={() =>
+            handleConsultationModeChange(
+              'video',
+              !profileData.consultationModes.video,
+            )
+          }
+        >
+          <View
+            style={[
+              styles.modeIcon,
+              {
+                backgroundColor: profileData.consultationModes.video
+                  ? '#EDE9FE'
+                  : '#F3F4F6',
+              },
+            ]}
+          >
+            <VectorIcon
+              name="videocam"
+              size={24}
+              color={
+                profileData.consultationModes.video ? '#8B5CF6' : '#9CA3AF'
+              }
+            />
           </View>
-          <Switch
-            value={profileData.consultationModes.video}
-            onValueChange={(value) => handleConsultationModeChange('video', value)}
-            trackColor={{ false: '#E5E7EB', true: '#DC262640' }}
-            thumbColor={profileData.consultationModes.video ? '#DC2626' : '#9CA3AF'}
-          />
-        </View>
+          <View style={styles.modeInfo}>
+            <Text style={styles.modeLabel}>Video Call</Text>
+            <Text style={styles.modeDescription}>Face-to-face advise</Text>
+          </View>
+          {profileData.consultationModes.video && (
+            <VectorIcon name="checkmark-circle" size={24} color="#8B5CF6" />
+          )}
+        </TouchableOpacity>
       </View>
     </View>
   );
 
   const renderRates = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Pricing</Text>
-      
+      <Text style={styles.sectionTitle}>Advise Rates</Text>
+
       {/* Default Charge Type */}
       <View style={styles.chargeTypeContainer}>
-        <Text style={styles.inputLabel}>Default Pricing Model</Text>
+        <Text style={styles.inputLabel}>Default Display Rate</Text>
         <View style={styles.chargeTypeButtons}>
           <TouchableOpacity
             style={[
               styles.chargeTypeButton,
-              profileData.rates.defaultChargeType === 'per-minute' && styles.chargeTypeButtonActive
+              profileData.rates.defaultChargeType === 'per-minute' &&
+                styles.chargeTypeButtonActive,
             ]}
-            onPress={() => handleInputChange('rates', { ...profileData.rates, defaultChargeType: 'per-minute' })}
+            onPress={() =>
+              handleInputChange('rates', {
+                ...profileData.rates,
+                defaultChargeType: 'per-minute',
+              })
+            }
           >
-            <Text style={[
-              styles.chargeTypeText,
-              profileData.rates.defaultChargeType === 'per-minute' && styles.chargeTypeTextActive
-            ]}>
-              Per Minute
+            <Text
+              style={[
+                styles.chargeTypeText,
+                profileData.rates.defaultChargeType === 'per-minute' &&
+                  styles.chargeTypeTextActive,
+              ]}
+            >
+              ⏱️ Per Minute
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[
               styles.chargeTypeButton,
-              profileData.rates.defaultChargeType === 'per-hour' && styles.chargeTypeButtonActive
+              profileData.rates.defaultChargeType === 'per-hour' &&
+                styles.chargeTypeButtonActive,
             ]}
-            onPress={() => handleInputChange('rates', { ...profileData.rates, defaultChargeType: 'per-hour' })}
+            onPress={() =>
+              handleInputChange('rates', {
+                ...profileData.rates,
+                defaultChargeType: 'per-hour',
+              })
+            }
           >
-            <Text style={[
-              styles.chargeTypeText,
-              profileData.rates.defaultChargeType === 'per-hour' && styles.chargeTypeTextActive
-            ]}>
-              Per Hour
+            <Text
+              style={[
+                styles.chargeTypeText,
+                profileData.rates.defaultChargeType === 'per-hour' &&
+                  styles.chargeTypeTextActive,
+              ]}
+            >
+              🕐 Per Hour
             </Text>
           </TouchableOpacity>
         </View>
+        <Text style={styles.rateHint}>
+          This is the default rate shown to users. You can set rates for all
+          types below.
+        </Text>
       </View>
 
-      {/* Per-Minute Rates */}
-      {profileData.rates.defaultChargeType === 'per-minute' && (
-        <View style={styles.rateCard}>
-          <Text style={styles.rateCardTitle}>⏱️ Per-Minute Rates</Text>
+      {/* Chat Rate - Always Free */}
+      {profileData.consultationModes.chat && (
+        <View
+          style={[
+            styles.rateCard,
+            { backgroundColor: '#EBF8FF', borderColor: '#3B82F6' },
+          ]}
+        >
+          <View style={styles.rateCardHeader}>
+            <Text style={styles.rateCardTitle}>💬 Chat Rate (₹)</Text>
+            <View style={styles.freeTag}>
+              <Text style={styles.freeTagText}>FREE</Text>
+            </View>
+          </View>
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>Audio & Video Call Rate (₹/minute)</Text>
+            <Text style={styles.inputLabel}>Chat Consultation</Text>
+            <TextInput
+              style={[styles.textInput, styles.disabledInput]}
+              value="0"
+              editable={false}
+              placeholder="0"
+              placeholderTextColor={COLORS.textSecondary}
+            />
+            <Text style={styles.rateHint}>
+              Chat advise is always free for users
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* Per-Minute Rates - Always show */}
+      {(profileData.consultationModes.audio ||
+        profileData.consultationModes.video) && (
+        <View
+          style={[
+            styles.rateCard,
+            {
+              backgroundColor:
+                profileData.rates.defaultChargeType === 'per-minute'
+                  ? '#F0FDF4'
+                  : '#F8F9FA',
+              borderColor:
+                profileData.rates.defaultChargeType === 'per-minute'
+                  ? '#10B981'
+                  : '#E5E7EB',
+            },
+          ]}
+        >
+          <View style={styles.rateCardHeader}>
+            <Text style={styles.rateCardTitle}>⏱️ Per-Minute Rates</Text>
+            {profileData.rates.defaultChargeType === 'per-minute' && (
+              <View style={styles.defaultTag}>
+                <Text style={styles.defaultTagText}>DEFAULT</Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.inputContainer}>
+            <Text style={styles.inputLabel}>Audio & Video Call (₹/minute)</Text>
             <TextInput
               style={styles.textInput}
               value={profileData.rates.perMinute.audioVideo.toString()}
-              onChangeText={(value) => handleRateChange('perMinute', 'audioVideo', value)}
+              onChangeText={value =>
+                handleRateChange('perMinute', 'audioVideo', value)
+              }
               placeholder="50"
               placeholderTextColor={COLORS.textSecondary}
               keyboardType="numeric"
             />
             <Text style={styles.rateHint}>
-              Recommended: ₹5-50 per minute for quick consultations
+              Same rate applies to both audio and video calls (₹0 = Free)
             </Text>
           </View>
         </View>
       )}
 
-      {/* Per-Hour Rates */}
-      {profileData.rates.defaultChargeType === 'per-hour' && (
-        <View style={styles.rateCard}>
-          <Text style={styles.rateCardTitle}>🕐 Per-Hour Rates</Text>
+      {/* Per-Hour Rates - Always show */}
+      {(profileData.consultationModes.audio ||
+        profileData.consultationModes.video) && (
+        <View
+          style={[
+            styles.rateCard,
+            {
+              backgroundColor:
+                profileData.rates.defaultChargeType === 'per-hour'
+                  ? '#EFF6FF'
+                  : '#F8F9FA',
+              borderColor:
+                profileData.rates.defaultChargeType === 'per-hour'
+                  ? '#3B82F6'
+                  : '#E5E7EB',
+            },
+          ]}
+        >
+          <View style={styles.rateCardHeader}>
+            <Text style={styles.rateCardTitle}>🕐 Per-Hour Rates</Text>
+            {profileData.rates.defaultChargeType === 'per-hour' && (
+              <View style={styles.defaultTag}>
+                <Text style={styles.defaultTagText}>DEFAULT</Text>
+              </View>
+            )}
+          </View>
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>Audio & Video Call Rate (₹/hour)</Text>
+            <Text style={styles.inputLabel}>Audio & Video Call (₹/hour)</Text>
             <TextInput
               style={styles.textInput}
               value={profileData.rates.perHour.audioVideo.toString()}
-              onChangeText={(value) => handleRateChange('perHour', 'audioVideo', value)}
+              onChangeText={value =>
+                handleRateChange('perHour', 'audioVideo', value)
+              }
               placeholder="3000"
               placeholderTextColor={COLORS.textSecondary}
               keyboardType="numeric"
             />
             <Text style={styles.rateHint}>
-              Recommended: ₹300-3000 per hour for detailed sessions
+              Same rate applies to both audio and video calls (₹0 = Free)
             </Text>
           </View>
         </View>
       )}
+
+      {/* Pricing Tips */}
+      <View style={styles.pricingTips}>
+        <Text style={styles.pricingTipsTitle}>💡 Unified Pricing Strategy</Text>
+        <View style={styles.pricingTipsGrid}>
+          <View style={styles.pricingTip}>
+            <Text style={styles.pricingTipTitle}>Per-Minute Pricing:</Text>
+            <Text style={styles.pricingTipText}>
+              • Quick consultations (5-30 minutes)
+            </Text>
+            <Text style={styles.pricingTipText}>• ₹5-50 per minute</Text>
+            <Text style={styles.pricingTipText}>• Good for beginners</Text>
+            <Text style={styles.pricingTipText}>• Easy for users to try</Text>
+          </View>
+          <View style={styles.pricingTip}>
+            <Text style={styles.pricingTipTitle}>Per-Hour Pricing:</Text>
+            <Text style={styles.pricingTipText}>
+              • Detailed sessions (1+ hours)
+            </Text>
+            <Text style={styles.pricingTipText}>• ₹300-3000 per hour</Text>
+            <Text style={styles.pricingTipText}>• Better for experts</Text>
+            <Text style={styles.pricingTipText}>
+              • Higher earning potential
+            </Text>
+          </View>
+        </View>
+        <View style={styles.currentModeInfo}>
+          <Text style={styles.currentModeText}>
+            💡 Unified Pricing: Audio and video calls now have the same rate,
+            making it simpler for users to understand your pricing.
+          </Text>
+          <Text style={styles.currentModeText}>
+            Current Mode:{' '}
+            {profileData.rates.defaultChargeType === 'per-minute'
+              ? '⏱️ Per-Minute Pricing'
+              : '🕐 Per-Hour Pricing'}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 
@@ -599,11 +1071,12 @@ const ProviderProfileManagement = ({ navigation }) => {
           <VectorIcon name="add" size={20} color={COLORS.primary} />
         </TouchableOpacity>
       </View>
-      
+
       <Text style={styles.sectionDescription}>
-        Upload certificates, licenses, degrees, or other professional documents to build trust with clients.
+        Upload certificates, licenses, degrees, or other professional documents
+        to build trust with clients.
       </Text>
-      
+
       <View style={styles.documentsContainer}>
         {profileData.documents.map((document, index) => (
           <View key={document.id} style={styles.documentItem}>
@@ -632,9 +1105,9 @@ const ProviderProfileManagement = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {renderHeader()}
-      
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -740,7 +1213,8 @@ const ProviderProfileManagement = ({ navigation }) => {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Upload Document</Text>
             <Text style={styles.modalDescription}>
-              Upload certificates, licenses, degrees, or other professional documents (PDF or Images)
+              Upload certificates, licenses, degrees, or other professional
+              documents (PDF or Images)
             </Text>
             <View style={styles.modalButtons}>
               <Button
@@ -835,7 +1309,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  
+
   // Profile Visibility
   visibilityContainer: {
     flexDirection: 'row',
@@ -855,7 +1329,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
   },
-  
+
   // Photo Upload
   photoContainer: {
     alignItems: 'center',
@@ -886,7 +1360,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: SPACING.xs,
   },
-  
+
   // Input Fields
   inputContainer: {
     marginBottom: SPACING.md,
@@ -916,7 +1390,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.xs,
     fontStyle: 'italic',
   },
-  
+
   // Skills
   skillsContainer: {
     flexDirection: 'row',
@@ -946,7 +1420,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  
+
   // Languages
   languagesContainer: {
     flexDirection: 'row',
@@ -976,16 +1450,41 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  
+
   emptyText: {
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
     fontStyle: 'italic',
   },
-  
+
   // Consultation Modes
   modeContainer: {
     gap: SPACING.md,
+  },
+  modeCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: SPACING.lg,
+    borderRadius: BORDER_RADIUS.xl,
+    borderWidth: 2,
+    backgroundColor: '#FFFFFF',
+    marginBottom: SPACING.md,
+  },
+  modeCardActive: {
+    backgroundColor: '#F8FAFC',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  modeIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.lg,
   },
   modeItem: {
     flexDirection: 'row',
@@ -1006,7 +1505,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
   },
-  
+
   // Rates
   chargeTypeContainer: {
     marginBottom: SPACING.lg,
@@ -1039,16 +1538,92 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8F9FA',
     borderRadius: BORDER_RADIUS.lg,
     padding: SPACING.lg,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderWidth: 2,
+    marginBottom: SPACING.md,
+  },
+  rateCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
   },
   rateCardTitle: {
     fontSize: FONT_SIZES.md,
     fontWeight: '600',
     color: COLORS.textPrimary,
+  },
+  freeTag: {
+    backgroundColor: '#10B981',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: BORDER_RADIUS.sm,
+  },
+  freeTagText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+  defaultTag: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: BORDER_RADIUS.sm,
+  },
+  defaultTagText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+  disabledInput: {
+    backgroundColor: '#F3F4F6',
+    color: COLORS.textSecondary,
+  },
+  pricingTips: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.lg,
+    borderWidth: 2,
+    borderColor: '#F59E0B',
+    marginTop: SPACING.md,
+  },
+  pricingTipsTitle: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: '#92400E',
     marginBottom: SPACING.md,
   },
-  
+  pricingTipsGrid: {
+    gap: SPACING.md,
+  },
+  pricingTip: {
+    marginBottom: SPACING.sm,
+  },
+  pricingTipTitle: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: '#92400E',
+    marginBottom: SPACING.xs,
+  },
+  pricingTipText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#92400E',
+    lineHeight: 16,
+  },
+  currentModeInfo: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    marginTop: SPACING.md,
+  },
+  currentModeText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#92400E',
+    lineHeight: 16,
+    marginBottom: SPACING.xs,
+  },
+
   // Documents
   documentsContainer: {
     gap: SPACING.md,
@@ -1079,7 +1654,7 @@ const styles = StyleSheet.create({
   removeDocumentButton: {
     padding: SPACING.sm,
   },
-  
+
   // Save Button
   saveButtonContainer: {
     position: 'absolute',
@@ -1097,7 +1672,7 @@ const styles = StyleSheet.create({
   saveButton: {
     width: '100%',
   },
-  
+
   // Modal
   modalOverlay: {
     flex: 1,

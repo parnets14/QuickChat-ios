@@ -1,11 +1,49 @@
+import { Platform } from 'react-native';
+
+// Function to detect if running on emulator
+const isEmulator = () => {
+  if (Platform.OS === 'android') {
+    return (
+      Platform.constants?.Brand === 'google' ||
+      Platform.constants?.Model?.includes('sdk') ||
+      Platform.constants?.Model?.includes('Emulator') ||
+      Platform.constants?.Fingerprint?.includes('generic')
+    );
+  }
+  if (Platform.OS === 'ios') {
+    return Platform.constants?.simulator || false;
+  }
+  return false;
+};
+
+// Get the appropriate network configuration
+const getNetworkConfig = () => {
+  if (__DEV__) {
+    if (isEmulator()) {
+      return {
+        baseUrl: 'http://10.0.2.2:5001/api',
+        socketUrl: 'http://10.0.2.2:5001',
+      };
+    } else {
+      return {
+        baseUrl: 'http://192.168.1.60:5001/api',
+        socketUrl: 'http://192.168.1.60:5001',
+      };
+    }
+  } else {
+    return {
+      baseUrl: 'https://skillhub-a00h.onrender.com/api',
+      socketUrl: 'https://skillhub-a00h.onrender.com',
+    };
+  }
+};
+
+const currentNetworkConfig = getNetworkConfig();
+
 // API Configuration
 export const API_CONFIG = {
-  BASE_URL: __DEV__ 
-    ? 'http://192.168.1.29:5001/api' // Your actual local IP address
-    : 'https://skillhub-a00h.onrender.com/api',
-  SOCKET_URL: __DEV__
-    ? 'http://192.168.1.29:5001' // Your actual local IP address
-    : 'https://skillhub-a00h.onrender.com',
+  BASE_URL: currentNetworkConfig.baseUrl,
+  SOCKET_URL: currentNetworkConfig.socketUrl,
   TIMEOUT: 10000,
 };
 
@@ -20,9 +58,14 @@ export const APP_CONFIG = {
 export const STORAGE_KEYS = {
   AUTH_TOKENS: 'auth_tokens',
   USER_DATA: 'user_data',
+  USER_INFO: 'user_data', // Alias for backward compatibility
   GUEST_DATA: 'guest_data',
   SETTINGS: 'app_settings',
   THEME: 'app_theme',
+  FCM_TOKEN: '@quickchat_fcm_token',
+  NOTIFICATION_PREFERENCES: '@quickchat_notification_preferences',
+  PAYMENT_PREFERENCES: '@quickchat_payment_preferences',
+  DOCUMENT_CACHE: '@quickchat_document_cache',
 };
 
 // Modern Color Palette - Matching Web App Exactly
@@ -32,35 +75,61 @@ export const COLORS = {
   primaryLight: '#3399FF',
   primaryDark: '#0752CC',
   primaryDarker: '#053D99',
-  
+
+  // Web Primary Colors (for compatibility)
+  webPrimary: {
+    50: '#eff6ff',
+    100: '#dbeafe',
+    200: '#bfdbfe',
+    300: '#93c5fd',
+    400: '#60a5fa',
+    500: '#3b82f6', // Main blue
+    600: '#2563eb',
+    700: '#1d4ed8',
+    800: '#1e40af',
+    900: '#1e3a8a',
+  },
+
   // Secondary Colors - Matching web app
   secondary: '#22c55e', // Success green
   secondaryLight: '#4ade80',
   secondaryDark: '#16a34a',
-  
+
   // Accent Colors
   accent: '#f59e0b', // Warning orange
   accentLight: '#fbbf24',
   accentDark: '#d97706',
-  
+
+  // Semantic Colors
+  success: '#22c55e',
+  warning: '#f59e0b',
+  error: '#ef4444',
+  info: '#3b82f6',
+
+  // Text Colors
+  textPrimary: '#1f2937',
+  textSecondary: '#6b7280',
+  textLight: '#ffffff',
+  textMuted: '#9ca3af',
+
   // Background Colors - Dark theme like web
   background: '#18191A', // Dark background like web
   backgroundSecondary: '#242526',
   backgroundTertiary: '#3A3B3C',
   surface: '#FFFFFF', // White cards
   surfaceElevated: '#FFFFFF',
-  
+
   // Text Colors
   textPrimary: '#18191A', // Dark text on light surfaces
   textSecondary: '#65676B',
   textTertiary: '#8A8D91',
   textLight: '#FFFFFF', // White text on dark surfaces
-  
+
   // Border Colors
   border: '#CED0D4',
   borderLight: '#E4E6EB',
   borderDark: '#8A8D91',
-  
+
   // Status Colors
   error: '#ef4444',
   errorLight: '#fee2e2',
@@ -70,7 +139,7 @@ export const COLORS = {
   warningLight: '#fef3c7',
   info: '#0966FF',
   infoLight: '#E6F2FF',
-  
+
   // Web App Specific Colors
   webPrimary: {
     50: '#E6F2FF',
@@ -84,7 +153,7 @@ export const COLORS = {
     800: '#042966',
     900: '#021433',
   },
-  
+
   webSecondary: {
     50: '#F0F2F5',
     100: '#E4E6EB',
@@ -97,7 +166,7 @@ export const COLORS = {
     800: '#242526',
     900: '#18191A',
   },
-  
+
   // Gradient Colors for Modern Effects
   gradients: {
     primary: ['#6366F1', '#8B5CF6'],
@@ -108,7 +177,7 @@ export const COLORS = {
     health: ['#22C55E', '#06D6A0'],
     premium: ['#8B5CF6', '#EC4899'],
   },
-  
+
   // Neumorphism Colors
   neomorphism: {
     light: '#FFFFFF',
@@ -116,7 +185,7 @@ export const COLORS = {
     shadow: 'rgba(148, 163, 184, 0.25)',
     highlight: 'rgba(255, 255, 255, 0.8)',
   },
-  
+
   // Dark theme colors
   dark: {
     primary: '#6366F1',
@@ -271,29 +340,29 @@ export const SOCKET_EVENTS = {
   // Connection
   CONNECT: 'connect',
   DISCONNECT: 'disconnect',
-  
+
   // Consultation
   CONSULTATION_JOIN: 'consultation:join',
   CONSULTATION_MESSAGE: 'consultation:message',
   CONSULTATION_STARTED: 'consultation:started',
   CONSULTATION_ENDED: 'consultation:ended',
   CONSULTATION_INCOMING_CALL: 'consultation:incoming-call',
-  
+
   // WebRTC
   WEBRTC_OFFER: 'webrtc:offer',
   WEBRTC_ANSWER: 'webrtc:answer',
   WEBRTC_ICE_CANDIDATE: 'webrtc:ice-candidate',
-  
+
   // Billing
   BILLING_JOIN_ROOM: 'billing:join-room',
   BILLING_UPDATE: 'billing:update',
   BILLING_STARTED: 'billing:started',
   BILLING_TERMINATED: 'billing:terminated',
-  
+
   // User Status
   USER_ONLINE: 'user:online',
   USER_OFFLINE: 'user:offline',
-  
+
   // Typing
   TYPING_START: 'typing:start',
   TYPING_STOP: 'typing:stop',

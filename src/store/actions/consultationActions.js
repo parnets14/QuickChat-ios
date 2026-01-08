@@ -4,43 +4,59 @@ import { apiService, handleApiError } from '../../services/api';
 // Create consultation
 export const createConsultation = createAsyncThunk(
   'consultation/createConsultation',
-  async ({ providerId, type, paymentCompleted = false }, { rejectWithValue }) => {
+  async (
+    { providerId, type, paymentCompleted = false },
+    { rejectWithValue },
+  ) => {
     try {
       const response = await apiService.createConsultation({
         providerId,
         type,
         paymentCompleted,
       });
-      return response.data.consultation;
+      return response.data.data;
     } catch (error) {
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Get consultations
 export const getConsultations = createAsyncThunk(
   'consultation/getConsultations',
-  async ({ page = 1, limit = 20, status = null, role = null }, { rejectWithValue }) => {
+  async (
+    { page = 1, limit = 20, status = null, role = null },
+    { rejectWithValue },
+  ) => {
     try {
-      console.log('Fetching consultations with params:', { page, limit, status, role });
-      
+      console.log('Fetching consultations with params:', {
+        page,
+        limit,
+        status,
+        role,
+      });
+
       const params = { page, limit };
       if (status) params.status = status;
       if (role) params.role = role;
-      
+
       const response = await apiService.getConsultations(params);
       console.log('Consultations API response:', response.data);
-      
+
       return {
         consultations: response.data.consultations || response.data.data || [],
-        pagination: response.data.pagination || { page: 1, limit: 20, total: 0, hasMore: false },
+        pagination: response.data.pagination || {
+          page: 1,
+          limit: 20,
+          total: 0,
+          hasMore: false,
+        },
       };
     } catch (error) {
       console.error('Error fetching consultations:', error);
       const errorMessage = handleApiError(error);
-      
+
       // For development, return mock data if API fails
       console.log('Returning mock consultation data for development');
       return {
@@ -56,7 +72,7 @@ export const getConsultations = createAsyncThunk(
               fullName: 'John Doe',
             },
             provider: {
-              _id: 'provider1', 
+              _id: 'provider1',
               fullName: 'Dr. Smith',
             },
           },
@@ -95,7 +111,7 @@ export const getConsultations = createAsyncThunk(
         pagination: { page: 1, limit: 20, total: 3, hasMore: false },
       };
     }
-  }
+  },
 );
 
 // Get consultation details
@@ -104,12 +120,12 @@ export const getConsultation = createAsyncThunk(
   async (consultationId, { rejectWithValue }) => {
     try {
       const response = await apiService.getConsultation(consultationId);
-      return response.data.consultation;
+      return response.data.data;
     } catch (error) {
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Start consultation
@@ -118,12 +134,12 @@ export const startConsultation = createAsyncThunk(
   async (consultationId, { rejectWithValue }) => {
     try {
       const response = await apiService.startConsultation(consultationId);
-      return response.data.consultation;
+      return response.data.data;
     } catch (error) {
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // End consultation
@@ -132,12 +148,12 @@ export const endConsultation = createAsyncThunk(
   async (consultationId, { rejectWithValue }) => {
     try {
       const response = await apiService.endConsultation(consultationId);
-      return response.data.consultation;
+      return response.data.data;
     } catch (error) {
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Cancel consultation
@@ -146,12 +162,12 @@ export const cancelConsultation = createAsyncThunk(
   async (consultationId, { rejectWithValue }) => {
     try {
       const response = await apiService.cancelConsultation(consultationId);
-      return response.data.consultation;
+      return response.data.data;
     } catch (error) {
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Submit rating
@@ -168,7 +184,7 @@ export const submitRating = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Check affordability
@@ -185,7 +201,7 @@ export const checkAffordability = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Send message
@@ -203,7 +219,7 @@ export const sendMessage = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Get consultation messages
@@ -211,10 +227,13 @@ export const getConsultationMessages = createAsyncThunk(
   'consultation/getConsultationMessages',
   async ({ consultationId, page = 1, limit = 50 }, { rejectWithValue }) => {
     try {
-      const response = await apiService.getConsultationMessages(consultationId, {
-        page,
-        limit,
-      });
+      const response = await apiService.getConsultationMessages(
+        consultationId,
+        {
+          page,
+          limit,
+        },
+      );
       return {
         messages: response.data.messages,
         pagination: response.data.pagination,
@@ -223,7 +242,7 @@ export const getConsultationMessages = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Accept call
@@ -240,7 +259,7 @@ export const acceptCall = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Decline call
@@ -257,7 +276,7 @@ export const declineCall = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // Start billing
@@ -274,7 +293,7 @@ export const startBilling = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );
 
 // End billing
@@ -290,5 +309,5 @@ export const endBilling = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );

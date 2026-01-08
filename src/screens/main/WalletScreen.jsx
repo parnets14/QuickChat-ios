@@ -14,9 +14,19 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, FONT_WEIGHTS, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  FONT_WEIGHTS,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { apiService } from '../../services/api';
-import { getWalletBalance, getTransactions } from '../../store/actions/walletActions';
+import paymentService from '../../services/paymentService';
+import {
+  getWalletBalance,
+  getTransactions,
+} from '../../store/actions/walletActions';
 import {
   selectBalance,
   selectTransactions,
@@ -38,7 +48,7 @@ import VectorIcon from '../../components/common/VectorIcon';
 
 const WalletScreen = ({ navigation }) => {
   const dispatch = useDispatch();
-  
+
   // Selectors
   const balance = useSelector(selectBalance);
   const transactions = useSelector(selectTransactions);
@@ -49,34 +59,34 @@ const WalletScreen = ({ navigation }) => {
   const isGuest = useSelector(selectIsGuest);
   const user = useSelector(selectUser);
   const guest = useSelector(selectGuest);
-  
+
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [addMoneyAmount, setAddMoneyAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  
+
   // Provider earnings stats (matching web EarningsWallet)
   const [stats, setStats] = useState({
     totalEarnings: earnings || 0,
     thisMonth: 0,
     walletBalance: balance || 0,
     withdrawn: 0,
-    totalSpent: totalSpent || 0
+    totalSpent: totalSpent || 0,
   });
   const [withdrawalHistory, setWithdrawalHistory] = useState([]);
 
   const isProvider = user?.isServiceProvider;
 
   useEffect(() => {
-    console.log('🎯 WalletScreen mounted', { 
-      isGuest, 
-      isProvider, 
+    console.log('🎯 WalletScreen mounted', {
+      isGuest,
+      isProvider,
       user: user?.fullName,
       userType: user?.isServiceProvider ? 'provider' : 'regular',
       balance,
       earnings,
-      totalSpent 
+      totalSpent,
     });
     loadWalletData();
     if (isProvider) {
@@ -90,18 +100,22 @@ const WalletScreen = ({ navigation }) => {
     const newStats = {
       totalEarnings: earnings || 0,
       walletBalance: balance || 0,
-      totalSpent: totalSpent || 0
+      totalSpent: totalSpent || 0,
     };
     console.log('📊 New stats calculated:', newStats);
     setStats(prev => ({
       ...prev,
-      ...newStats
+      ...newStats,
     }));
   }, [earnings, balance, totalSpent]);
 
   const loadWalletData = async () => {
     try {
-      console.log('🔄 Loading wallet data...', { isGuest, isProvider, user: user?.fullName });
+      console.log('🔄 Loading wallet data...', {
+        isGuest,
+        isProvider,
+        user: user?.fullName,
+      });
       await Promise.all([
         dispatch(getWalletBalance()),
         dispatch(getTransactions({ page: 1, limit: 20 })),
@@ -134,13 +148,34 @@ const WalletScreen = ({ navigation }) => {
 
     setSubmitting(true);
     try {
-      // TODO: Implement earningsService.addMoneyToWallet API call
-      Alert.alert('Success', `₹${addMoneyAmount} added to wallet successfully!`);
-      setAddMoneyAmount('');
-      await loadWalletData();
+      console.log('💳 Processing wallet recharge...', {
+        amount: addMoneyAmount,
+      });
+
+      const result = await paymentService.addMoneyToWallet(
+        parseFloat(addMoneyAmount),
+        user?._id || guest?._id,
+      );
+
+      if (result.success) {
+        Alert.alert('Success', result.message);
+        setAddMoneyAmount('');
+        await loadWalletData();
+
+        // Update stats
+        setStats(prev => ({
+          ...prev,
+          walletBalance:
+            result.newBalance ||
+            prev.walletBalance + parseFloat(addMoneyAmount),
+        }));
+      }
     } catch (error) {
-      console.error('Error adding money:', error);
-      Alert.alert('Error', 'Failed to add money to wallet');
+      console.error('❌ Payment error:', error);
+      Alert.alert(
+        'Payment Failed',
+        error.message || 'Failed to add money to wallet',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -153,25 +188,62 @@ const WalletScreen = ({ navigation }) => {
     }
 
     if (parseFloat(withdrawAmount) > stats.walletBalance) {
-      Alert.alert('Insufficient Balance', 'Insufficient wallet balance');
+      Alert.alert(
+        'Insufficient Balance',
+        'Withdrawal amount cannot exceed wallet balance',
+      );
       return;
     }
 
-    if (!user?.bankDetails?.accountNumber) {
-      Alert.alert('Bank Details Required', 'Please add bank details in your profile first');
+    // Check if bank details are available
+    if (!user?.bankDetails || !user.bankDetails.accountNumber) {
+      Alert.alert(
+        'Bank Details Required',
+        'Please add your bank details first to request withdrawal.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Add Bank Details',
+            onPress: () => {
+              // Navigate to bank details screen or show modal
+              Alert.alert(
+                'Feature Coming Soon',
+                'Bank details management will be available soon.',
+              );
+            },
+          },
+        ],
+      );
       return;
     }
 
     setSubmitting(true);
     try {
-      // TODO: Implement earningsService.requestWithdrawal API call
-      Alert.alert('Success', 'Withdrawal request submitted successfully! It will be processed after admin approval.');
-      setWithdrawAmount('');
-      await loadWalletData();
-      await fetchWithdrawalHistory();
+      console.log('💸 Processing withdrawal request...', {
+        amount: withdrawAmount,
+      });
+
+      const result = await paymentService.requestWithdrawal(
+        parseFloat(withdrawAmount),
+        user.bankDetails,
+        user._id,
+      );
+
+      if (result.success) {
+        Alert.alert(
+          'Success',
+          `${result.message}\n\nEstimated time: ${result.estimatedTime}`,
+        );
+        setWithdrawAmount('');
+        await loadWalletData();
+        await fetchWithdrawalHistory();
+      }
     } catch (error) {
-      console.error('Error requesting withdrawal:', error);
-      Alert.alert('Error', 'Failed to submit withdrawal request');
+      console.error('❌ Withdrawal error:', error);
+      Alert.alert(
+        'Withdrawal Failed',
+        error.message || 'Failed to process withdrawal request',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -180,66 +252,88 @@ const WalletScreen = ({ navigation }) => {
   const fetchWithdrawalHistory = async () => {
     try {
       console.log('💸 Fetching withdrawal history...');
-      const response = await apiService.getWithdrawals({ page: 1, limit: 50 });
-      console.log('✅ Withdrawal history response:', response.data);
-      
-      // Handle the response structure (similar to other API calls)
-      const withdrawals = response.data.data || response.data.withdrawals || [];
+      const history = await paymentService.getWithdrawalHistory(1, 50);
+      console.log('✅ Withdrawal history loaded:', history);
+
+      const withdrawals = history.withdrawals || [];
       console.log('📋 Withdrawal details:', {
         withdrawalCount: withdrawals.length,
         firstWithdrawal: withdrawals[0],
-        withdrawalStructure: withdrawals[0] ? Object.keys(withdrawals[0]) : 'No withdrawals'
       });
-      
+
       setWithdrawalHistory(withdrawals);
     } catch (error) {
       console.error('❌ Error fetching withdrawal history:', error);
-      console.error('❌ Error details:', {
-        message: error.message,
-        status: error.response?.status,
-        data: error.response?.data
-      });
       setWithdrawalHistory([]);
     }
   };
 
-  const handleTransactionPress = (transaction) => {
+  const handleTransactionPress = transaction => {
     // TODO: Show transaction details
     console.log('Transaction pressed:', transaction);
   };
 
-  const formatDate = (dateString) => {
+  const formatDate = dateString => {
     return new Date(dateString).toLocaleDateString('en-IN', {
       year: 'numeric',
       month: 'short',
-      day: 'numeric'
+      day: 'numeric',
     });
   };
 
-  const formatTransactionDescription = (transaction) => {
+  const formatTransactionDescription = transaction => {
     if (transaction.type === 'withdrawal') {
-      return `Bank Transfer - ${transaction.description?.split(' - ')[1] || 'Bank Account'}`;
+      return `Bank Transfer - ${
+        transaction.description?.split(' - ')[1] || 'Bank Account'
+      }`;
     }
     return transaction.description || 'Transaction';
   };
 
   const renderTransactionItem = ({ item }) => {
     const getTransactionIcon = () => {
-      if (['earning', 'deposit', 'credit', 'bonus', 'refund', 'wallet_credit'].includes(item.type)) {
+      if (
+        [
+          'earning',
+          'deposit',
+          'credit',
+          'bonus',
+          'refund',
+          'wallet_credit',
+        ].includes(item.type)
+      ) {
         return 'arrow-up';
       }
       return 'arrow-down';
     };
 
     const getTransactionColor = () => {
-      if (['earning', 'deposit', 'credit', 'bonus', 'refund', 'wallet_credit'].includes(item.type)) {
+      if (
+        [
+          'earning',
+          'deposit',
+          'credit',
+          'bonus',
+          'refund',
+          'wallet_credit',
+        ].includes(item.type)
+      ) {
         return '#10B981';
       }
       return '#EF4444';
     };
 
     const formatAmount = () => {
-      const prefix = ['earning', 'deposit', 'credit', 'bonus', 'refund', 'wallet_credit'].includes(item.type) ? '+' : '-';
+      const prefix = [
+        'earning',
+        'deposit',
+        'credit',
+        'bonus',
+        'refund',
+        'wallet_credit',
+      ].includes(item.type)
+        ? '+'
+        : '-';
       return `${prefix}₹${Math.abs(item.amount)}`;
     };
 
@@ -248,10 +342,19 @@ const WalletScreen = ({ navigation }) => {
         style={styles.transactionItem}
         onPress={() => handleTransactionPress(item)}
       >
-        <View style={[styles.transactionIconContainer, { backgroundColor: getTransactionColor() + '20' }]}>
-          <VectorIcon name={getTransactionIcon()} size={16} color={getTransactionColor()} />
+        <View
+          style={[
+            styles.transactionIconContainer,
+            { backgroundColor: getTransactionColor() + '20' },
+          ]}
+        >
+          <VectorIcon
+            name={getTransactionIcon()}
+            size={16}
+            color={getTransactionColor()}
+          />
         </View>
-        
+
         <View style={styles.transactionDetails}>
           <Text style={styles.transactionTitle} numberOfLines={1}>
             {formatTransactionDescription(item)}
@@ -263,9 +366,14 @@ const WalletScreen = ({ navigation }) => {
             <Text style={styles.transactionStatus}>{item.status}</Text>
           </View>
         </View>
-        
+
         <View style={styles.transactionAmountContainer}>
-          <Text style={[styles.transactionAmountText, { color: getTransactionColor() }]}>
+          <Text
+            style={[
+              styles.transactionAmountText,
+              { color: getTransactionColor() },
+            ]}
+          >
             {formatAmount()}
           </Text>
         </View>
@@ -302,25 +410,33 @@ const WalletScreen = ({ navigation }) => {
             <View style={styles.quickStatItem}>
               <VectorIcon name="trending-up" size={16} color="#10B981" />
               <Text style={styles.quickStatLabel}>Total Earnings</Text>
-              <Text style={styles.quickStatValue}>₹{stats.totalEarnings.toLocaleString()}</Text>
+              <Text style={styles.quickStatValue}>
+                ₹{stats.totalEarnings.toLocaleString()}
+              </Text>
             </View>
-            
+
             <View style={styles.quickStatItem}>
               <VectorIcon name="calendar" size={16} color="#3B82F6" />
               <Text style={styles.quickStatLabel}>This Month</Text>
-              <Text style={styles.quickStatValue}>₹{stats.thisMonth.toLocaleString()}</Text>
+              <Text style={styles.quickStatValue}>
+                ₹{stats.thisMonth.toLocaleString()}
+              </Text>
             </View>
-            
+
             <View style={styles.quickStatItem}>
               <VectorIcon name="wallet" size={16} color="#6366F1" />
               <Text style={styles.quickStatLabel}>Available Balance</Text>
-              <Text style={styles.quickStatValue}>₹{stats.walletBalance.toLocaleString()}</Text>
+              <Text style={styles.quickStatValue}>
+                ₹{stats.walletBalance.toLocaleString()}
+              </Text>
             </View>
-            
+
             <View style={styles.quickStatItem}>
               <VectorIcon name="arrow-down" size={16} color="#EF4444" />
               <Text style={styles.quickStatLabel}>Total Spent</Text>
-              <Text style={styles.quickStatValue}>₹{stats.totalSpent.toLocaleString()}</Text>
+              <Text style={styles.quickStatValue}>
+                ₹{stats.totalSpent.toLocaleString()}
+              </Text>
             </View>
           </View>
         </View>
@@ -330,14 +446,18 @@ const WalletScreen = ({ navigation }) => {
           <Text style={styles.cardTitle}>Recent Transactions</Text>
           {(transactions?.length || 0) === 0 ? (
             <View style={styles.emptyState}>
-              <VectorIcon name="wallet" size={32} color={COLORS.textSecondary} />
+              <VectorIcon
+                name="wallet"
+                size={32}
+                color={COLORS.textSecondary}
+              />
               <Text style={styles.emptyStateText}>No transactions yet</Text>
             </View>
           ) : (
             <FlatList
               data={(transactions || []).slice(0, 5)}
               renderItem={renderTransactionItem}
-              keyExtractor={(item) => item._id}
+              keyExtractor={item => item._id}
               scrollEnabled={false}
             />
           )}
@@ -353,19 +473,28 @@ const WalletScreen = ({ navigation }) => {
           <VectorIcon name="add" size={24} color="#3B82F6" />
           <View style={styles.cardHeaderText}>
             <Text style={styles.cardTitle}>Add Money to Wallet</Text>
-            <Text style={styles.cardSubtitle}>Recharge your wallet for consultations</Text>
+            <Text style={styles.cardSubtitle}>
+              Recharge your wallet for consultations
+            </Text>
           </View>
         </View>
 
         <View style={styles.balanceDisplay}>
           <Text style={styles.balanceLabel}>Current Balance</Text>
-          <Text style={styles.balanceAmount}>₹{stats.walletBalance.toLocaleString()}</Text>
+          <Text style={styles.balanceAmount}>
+            ₹{stats.walletBalance.toLocaleString()}
+          </Text>
         </View>
 
         <View style={styles.inputSection}>
           <Text style={styles.inputLabel}>Amount to Add</Text>
           <View style={styles.inputContainer}>
-            <VectorIcon name="wallet" size={20} color={COLORS.textSecondary} style={styles.inputIcon} />
+            <VectorIcon
+              name="wallet"
+              size={20}
+              color={COLORS.textSecondary}
+              style={styles.inputIcon}
+            />
             <TextInput
               style={styles.textInput}
               value={addMoneyAmount}
@@ -380,7 +509,7 @@ const WalletScreen = ({ navigation }) => {
 
         {/* Quick Amount Buttons */}
         <View style={styles.quickAmounts}>
-          {[500, 1000, 2000, 5000].map((amount) => (
+          {[500, 1000, 2000, 5000].map(amount => (
             <TouchableOpacity
               key={amount}
               onPress={() => setAddMoneyAmount(amount.toString())}
@@ -394,14 +523,17 @@ const WalletScreen = ({ navigation }) => {
         <View style={styles.infoBox}>
           <VectorIcon name="info" size={16} color="#3B82F6" />
           <Text style={styles.infoText}>
-            Currently using manual recharge. PhonePe integration will be added soon for seamless payments.
+            Currently using manual recharge. PhonePe integration will be added
+            soon for seamless payments.
           </Text>
         </View>
 
         <Button
           title={submitting ? 'Processing...' : 'Add Money to Wallet'}
           onPress={handleAddMoney}
-          disabled={submitting || !addMoneyAmount || parseFloat(addMoneyAmount) < 100}
+          disabled={
+            submitting || !addMoneyAmount || parseFloat(addMoneyAmount) < 100
+          }
           loading={submitting}
           style={styles.actionButton}
         />
@@ -416,19 +548,28 @@ const WalletScreen = ({ navigation }) => {
           <VectorIcon name="send" size={24} color="#10B981" />
           <View style={styles.cardHeaderText}>
             <Text style={styles.cardTitle}>Withdraw Funds</Text>
-            <Text style={styles.cardSubtitle}>Transfer money to your bank account</Text>
+            <Text style={styles.cardSubtitle}>
+              Transfer money to your bank account
+            </Text>
           </View>
         </View>
 
         <View style={styles.balanceDisplay}>
           <Text style={styles.balanceLabel}>Current Wallet Balance</Text>
-          <Text style={styles.balanceAmount}>₹{stats.walletBalance.toLocaleString()}</Text>
+          <Text style={styles.balanceAmount}>
+            ₹{stats.walletBalance.toLocaleString()}
+          </Text>
         </View>
 
         <View style={styles.inputSection}>
           <Text style={styles.inputLabel}>Amount to Withdraw</Text>
           <View style={styles.inputContainer}>
-            <VectorIcon name="wallet" size={20} color={COLORS.textSecondary} style={styles.inputIcon} />
+            <VectorIcon
+              name="wallet"
+              size={20}
+              color={COLORS.textSecondary}
+              style={styles.inputIcon}
+            />
             <TextInput
               style={styles.textInput}
               value={withdrawAmount}
@@ -447,7 +588,8 @@ const WalletScreen = ({ navigation }) => {
             <VectorIcon name="card" size={20} color={COLORS.textSecondary} />
             {user?.bankDetails?.accountNumber ? (
               <Text style={styles.bankDetailsText}>
-                {user.bankDetails.bankName} - ****{user.bankDetails.accountNumber.slice(-4)}
+                {user.bankDetails.bankName} - ****
+                {user.bankDetails.accountNumber.slice(-4)}
               </Text>
             ) : (
               <Text style={styles.noBankDetailsText}>
@@ -460,14 +602,20 @@ const WalletScreen = ({ navigation }) => {
         <View style={styles.infoBox}>
           <VectorIcon name="info" size={16} color="#3B82F6" />
           <Text style={styles.infoText}>
-            All withdrawal requests require admin approval and are processed within 2-3 business days.
+            All withdrawal requests require admin approval and are processed
+            within 2-3 business days.
           </Text>
         </View>
 
         <Button
           title={submitting ? 'Processing...' : 'Request Withdrawal'}
           onPress={handleWithdrawal}
-          disabled={submitting || !withdrawAmount || parseFloat(withdrawAmount) < 100 || parseFloat(withdrawAmount) > stats.walletBalance}
+          disabled={
+            submitting ||
+            !withdrawAmount ||
+            parseFloat(withdrawAmount) < 100 ||
+            parseFloat(withdrawAmount) > stats.walletBalance
+          }
           loading={submitting}
           style={styles.actionButton}
         />
@@ -479,17 +627,21 @@ const WalletScreen = ({ navigation }) => {
     <View style={styles.tabContent}>
       <View style={styles.withdrawalsCard}>
         <Text style={styles.cardTitle}>Withdrawal History</Text>
-        
+
         {(withdrawalHistory?.length || 0) === 0 ? (
           <View style={styles.emptyState}>
-            <VectorIcon name="download" size={32} color={COLORS.textSecondary} />
+            <VectorIcon
+              name="download"
+              size={32}
+              color={COLORS.textSecondary}
+            />
             <Text style={styles.emptyStateText}>No withdrawals yet</Text>
           </View>
         ) : (
           <FlatList
             data={withdrawalHistory}
             renderItem={renderWithdrawalItem}
-            keyExtractor={(item) => item._id}
+            keyExtractor={item => item._id}
             scrollEnabled={false}
           />
         )}
@@ -503,16 +655,29 @@ const WalletScreen = ({ navigation }) => {
         <VectorIcon name="download" size={20} color="#6366F1" />
         <View style={styles.withdrawalDetails}>
           <Text style={styles.withdrawalBank}>
-            {item.bankDetails?.bankName || 'Unknown Bank'} ****{item.bankDetails?.accountNumber?.slice(-4) || '0000'}
+            {item.bankDetails?.bankName || 'Unknown Bank'} ****
+            {item.bankDetails?.accountNumber?.slice(-4) || '0000'}
           </Text>
           <Text style={styles.withdrawalDate}>
             {formatDate(item.createdAt)}
           </Text>
         </View>
         <View style={styles.withdrawalAmountContainer}>
-          <Text style={styles.withdrawalAmount}>₹{(item.amount || 0).toLocaleString()}</Text>
-          <View style={[styles.withdrawalStatus, getWithdrawalStatusStyle(item.status)]}>
-            <Text style={[styles.withdrawalStatusText, getWithdrawalStatusTextStyle(item.status)]}>
+          <Text style={styles.withdrawalAmount}>
+            ₹{(item.amount || 0).toLocaleString()}
+          </Text>
+          <View
+            style={[
+              styles.withdrawalStatus,
+              getWithdrawalStatusStyle(item.status),
+            ]}
+          >
+            <Text
+              style={[
+                styles.withdrawalStatusText,
+                getWithdrawalStatusTextStyle(item.status),
+              ]}
+            >
               {item.status || 'pending'}
             </Text>
           </View>
@@ -521,7 +686,7 @@ const WalletScreen = ({ navigation }) => {
     </View>
   );
 
-  const getWithdrawalStatusStyle = (status) => {
+  const getWithdrawalStatusStyle = status => {
     switch (status) {
       case 'processed':
         return { backgroundColor: '#10B981' + '20' };
@@ -534,7 +699,7 @@ const WalletScreen = ({ navigation }) => {
     }
   };
 
-  const getWithdrawalStatusTextStyle = (status) => {
+  const getWithdrawalStatusTextStyle = status => {
     switch (status) {
       case 'processed':
         return { color: '#10B981' };
@@ -551,8 +716,10 @@ const WalletScreen = ({ navigation }) => {
     <View style={styles.guestWallet}>
       <View style={styles.guestBalanceCard}>
         <Text style={styles.guestBalanceLabel}>Guest Wallet Balance</Text>
-        <Text style={styles.guestBalanceAmount}>₹{(balance || 0).toLocaleString()}</Text>
-        
+        <Text style={styles.guestBalanceAmount}>
+          ₹{(balance || 0).toLocaleString()}
+        </Text>
+
         <View style={styles.guestActions}>
           <Button
             title="Add Funds"
@@ -561,7 +728,7 @@ const WalletScreen = ({ navigation }) => {
           />
         </View>
       </View>
-      
+
       {renderTransactions()}
     </View>
   );
@@ -575,7 +742,7 @@ const WalletScreen = ({ navigation }) => {
             <Text style={styles.seeAllText}>See All</Text>
           </TouchableOpacity>
         </View>
-        
+
         {loading && (transactions?.length || 0) === 0 ? (
           <LoadingSpinner text="Loading transactions..." />
         ) : (transactions?.length || 0) === 0 ? (
@@ -590,7 +757,7 @@ const WalletScreen = ({ navigation }) => {
           <FlatList
             data={transactions || []}
             renderItem={renderTransactionItem}
-            keyExtractor={(item) => item._id}
+            keyExtractor={item => item._id}
             showsVerticalScrollIndicator={false}
             scrollEnabled={false}
           />
@@ -603,43 +770,91 @@ const WalletScreen = ({ navigation }) => {
     <View style={styles.header}>
       <View>
         <Text style={styles.headerTitle}>
-          {isGuest ? 'Guest Wallet' : isProvider ? 'Earnings & Wallet' : 'Wallet'}
+          {isGuest
+            ? 'Guest Wallet'
+            : isProvider
+            ? 'Earnings & Wallet'
+            : 'Wallet'}
         </Text>
         <Text style={styles.headerSubtitle}>
-          {isProvider ? 'Manage your earnings and transactions' : 'Manage your wallet and transactions'}
+          {isProvider
+            ? 'Manage your earnings and transactions'
+            : 'Manage your wallet and transactions'}
         </Text>
       </View>
     </View>
   );
 
   const renderStatsCards = () => {
-    const statsData = isProvider ? [
-      { icon: 'trending-up', label: 'Total Earnings', value: stats.totalEarnings, color: 'green' },
-      { icon: 'calendar', label: 'This Month', value: stats.thisMonth, color: 'blue' },
-      { icon: 'wallet', label: 'Wallet Balance', value: stats.walletBalance, color: 'indigo' },
-      { icon: 'arrow-down', label: 'Total Spent', value: stats.totalSpent, color: 'red' },
-      { icon: 'download', label: 'Total Withdrawn', value: stats.withdrawn, color: 'purple' }
-    ] : [
-      { icon: 'wallet', label: 'Wallet Balance', value: stats.walletBalance, color: 'indigo' },
-      { icon: 'arrow-down', label: 'Total Spent', value: stats.totalSpent, color: 'red' }
-    ];
+    const statsData = isProvider
+      ? [
+          {
+            icon: 'trending-up',
+            label: 'Total Earnings',
+            value: stats.totalEarnings,
+            color: 'green',
+          },
+          {
+            icon: 'calendar',
+            label: 'This Month',
+            value: stats.thisMonth,
+            color: 'blue',
+          },
+          {
+            icon: 'wallet',
+            label: 'Wallet Balance',
+            value: stats.walletBalance,
+            color: 'indigo',
+          },
+          {
+            icon: 'arrow-down',
+            label: 'Total Spent',
+            value: stats.totalSpent,
+            color: 'red',
+          },
+          {
+            icon: 'download',
+            label: 'Total Withdrawn',
+            value: stats.withdrawn,
+            color: 'purple',
+          },
+        ]
+      : [
+          {
+            icon: 'wallet',
+            label: 'Wallet Balance',
+            value: stats.walletBalance,
+            color: 'indigo',
+          },
+          {
+            icon: 'arrow-down',
+            label: 'Total Spent',
+            value: stats.totalSpent,
+            color: 'red',
+          },
+        ];
 
-    console.log('💳 Rendering stats cards:', { 
-      isProvider, 
+    console.log('💳 Rendering stats cards:', {
+      isProvider,
       statsData: statsData.map(s => ({ label: s.label, value: s.value })),
-      currentStats: stats 
+      currentStats: stats,
     });
 
     return (
-      <ScrollView 
-        horizontal 
+      <ScrollView
+        horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.statsContainer}
         contentContainerStyle={styles.statsContent}
       >
         {statsData.map((stat, index) => (
           <View key={index} style={styles.statCard}>
-            <View style={[styles.statIcon, { backgroundColor: getStatColor(stat.color) }]}>
+            <View
+              style={[
+                styles.statIcon,
+                { backgroundColor: getStatColor(stat.color) },
+              ]}
+            >
               <VectorIcon name={stat.icon} size={20} color="#FFFFFF" />
             </View>
             <Text style={styles.statLabel}>{stat.label}</Text>
@@ -650,52 +865,55 @@ const WalletScreen = ({ navigation }) => {
     );
   };
 
-  const getStatColor = (color) => {
+  const getStatColor = color => {
     const colors = {
       green: '#10B981',
       blue: '#3B82F6',
       indigo: '#6366F1',
       red: '#EF4444',
-      purple: '#8B5CF6'
+      purple: '#8B5CF6',
     };
     return colors[color] || colors.indigo;
   };
 
   const renderTabs = () => {
-    const tabs = isProvider ? [
-      { id: 'overview', label: 'Overview' },
-      { id: 'addmoney', label: 'Add Money' },
-      { id: 'withdraw', label: 'Withdraw' },
-      { id: 'transactions', label: 'Transactions' },
-      { id: 'withdrawals', label: 'Withdrawals' }
-    ] : isGuest ? [] : [
-      { id: 'overview', label: 'Overview' },
-      { id: 'addmoney', label: 'Add Money' },
-      { id: 'transactions', label: 'Transactions' }
-    ];
+    const tabs = isProvider
+      ? [
+          { id: 'overview', label: 'Overview' },
+          { id: 'addmoney', label: 'Add Money' },
+          { id: 'withdraw', label: 'Withdraw' },
+          { id: 'transactions', label: 'Transactions' },
+          { id: 'withdrawals', label: 'Withdrawals' },
+        ]
+      : isGuest
+      ? []
+      : [
+          { id: 'overview', label: 'Overview' },
+          { id: 'addmoney', label: 'Add Money' },
+          { id: 'transactions', label: 'Transactions' },
+        ];
 
     if (tabs.length === 0) return null;
 
     return (
-      <ScrollView 
-        horizontal 
+      <ScrollView
+        horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.tabsContainer}
         contentContainerStyle={styles.tabsContent}
       >
-        {tabs.map((tab) => (
+        {tabs.map(tab => (
           <TouchableOpacity
             key={tab.id}
             onPress={() => setActiveTab(tab.id)}
-            style={[
-              styles.tab,
-              activeTab === tab.id && styles.activeTab
-            ]}
+            style={[styles.tab, activeTab === tab.id && styles.activeTab]}
           >
-            <Text style={[
-              styles.tabText,
-              activeTab === tab.id && styles.activeTabText
-            ]}>
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === tab.id && styles.activeTabText,
+              ]}
+            >
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -707,9 +925,9 @@ const WalletScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {renderHeader()}
-      
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -725,13 +943,13 @@ const WalletScreen = ({ navigation }) => {
       >
         {/* Stats Cards for Provider */}
         {isProvider && renderStatsCards()}
-        
+
         {/* Tabs */}
         {renderTabs()}
-        
+
         {/* Tab Content */}
         {renderTabContent()}
-        
+
         {/* Guest Simple Wallet */}
         {isGuest && renderGuestWallet()}
       </ScrollView>
@@ -753,7 +971,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: SPACING.xl,
   },
-  
+
   // Header
   header: {
     flexDirection: 'row',
@@ -778,7 +996,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: SPACING.xs,
   },
-  
+
   // Stats Cards
   statsContainer: {
     marginVertical: SPACING.lg,
@@ -819,7 +1037,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     textAlign: 'center',
   },
-  
+
   // Tabs
   tabsContainer: {
     marginVertical: SPACING.md,
@@ -850,13 +1068,13 @@ const styles = StyleSheet.create({
   activeTabText: {
     color: COLORS.surface,
   },
-  
+
   // Tab Content
   tabContent: {
     paddingHorizontal: SPACING.lg,
     marginBottom: SPACING.lg,
   },
-  
+
   // Overview
   overviewGrid: {
     gap: SPACING.lg,
@@ -906,7 +1124,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     textAlign: 'center',
   },
-  
+
   // Cards
   recentTransactionsCard: {
     backgroundColor: COLORS.surface,
@@ -958,7 +1176,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
   },
-  
+
   // Card Header
   cardHeader: {
     flexDirection: 'row',
@@ -968,7 +1186,7 @@ const styles = StyleSheet.create({
   cardHeaderText: {
     marginLeft: SPACING.md,
   },
-  
+
   // Balance Display
   balanceDisplay: {
     backgroundColor: '#F0F9FF',
@@ -987,7 +1205,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: COLORS.primary,
   },
-  
+
   // Input Section
   inputSection: {
     marginBottom: SPACING.lg,
@@ -1021,7 +1239,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: SPACING.xs,
   },
-  
+
   // Quick Amounts
   quickAmounts: {
     flexDirection: 'row',
@@ -1042,7 +1260,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.textPrimary,
   },
-  
+
   // Info Box
   infoBox: {
     flexDirection: 'row',
@@ -1059,7 +1277,7 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 18,
   },
-  
+
   // Bank Details
   bankDetailsContainer: {
     flexDirection: 'row',
@@ -1081,12 +1299,12 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     marginLeft: SPACING.sm,
   },
-  
+
   // Action Button
   actionButton: {
     marginTop: SPACING.md,
   },
-  
+
   // Transactions
   sectionHeader: {
     flexDirection: 'row',
@@ -1147,7 +1365,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     fontWeight: 'bold',
   },
-  
+
   // Withdrawals
   withdrawalItem: {
     backgroundColor: '#F8FAFC',
@@ -1191,7 +1409,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.xs,
     fontWeight: '600',
   },
-  
+
   // Guest Wallet
   guestWallet: {
     paddingHorizontal: SPACING.lg,
@@ -1221,7 +1439,7 @@ const styles = StyleSheet.create({
   guestActionButton: {
     backgroundColor: COLORS.surface,
   },
-  
+
   // Empty State
   emptyState: {
     alignItems: 'center',

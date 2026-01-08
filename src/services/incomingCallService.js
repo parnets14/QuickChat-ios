@@ -1,0 +1,567 @@
+import { Alert, Vibration } from 'react-native';
+import chatSocketService from './chatSocket';
+import notificationService from './notificationService';
+import { store } from '../store/store';
+
+class IncomingCallService {
+  constructor() {
+    this.isInitialized = false;
+    this.currentCall = null;
+    this.listeners = new Map();
+  }
+
+  // Initialize the service
+  async initialize() {
+    if (this.isInitialized) return;
+
+    console.log('📞 Initializing incoming call service...');
+
+    // Request notification permissions (optional - don't block if it fails)
+    try {
+      const hasPermission = await notificationService.requestPermission();
+      if (hasPermission) {
+        console.log('✅ Notification permissions granted');
+      } else {
+        console.log(
+          'ℹ️ Notification permissions not available, continuing without them',
+        );
+      }
+    } catch (error) {
+      console.log(
+        'ℹ️ Could not request notification permissions, continuing without them:',
+        error.message,
+      );
+    }
+
+    // Connect to socket first
+    this.connectSocket();
+
+    this.isInitialized = true;
+    console.log('✅ Incoming call service initialized');
+  }
+
+  // Connect to socket and setup listeners
+  async connectSocket() {
+    try {
+      console.log('📞 Connecting socket for incoming call service...');
+
+      // Get socket from chatSocketService
+      await chatSocketService.connect();
+      const socket = chatSocketService.getSocket();
+
+      if (!socket) {
+        console.warn('⚠️ Socket not available for incoming call service');
+        // Retry after delay
+        setTimeout(() => this.connectSocket(), 2000);
+        return;
+      }
+
+      if (!socket.connected) {
+        console.warn('⚠️ Socket not connected yet, waiting...');
+
+        // Wait for connection
+        socket.on('connect', () => {
+          console.log(
+            '📞 Socket connected, setting up incoming call listeners...',
+          );
+          this.setupSocketListeners(socket);
+        });
+
+        // If already connecting, just setup listeners when ready
+        if (socket.connecting) {
+          return;
+        }
+
+        // Retry after delay
+        setTimeout(() => this.connectSocket(), 2000);
+        return;
+      }
+
+      console.log(
+        '📞 Socket already connected, setting up incoming call listeners...',
+      );
+      this.setupSocketListeners(socket);
+    } catch (error) {
+      console.error('❌ Error connecting socket for incoming calls:', error);
+      // Retry after delay
+      setTimeout(() => this.connectSocket(), 5000);
+    }
+  }
+
+  // Setup socket listeners for incoming calls
+  setupSocketListeners(socket) {
+    if (!socket) {
+      console.warn('⚠️ No socket provided for incoming call service');
+      return;
+    }
+
+    console.log('📞 Setting up socket listeners for incoming calls...');
+
+    // Listen for incoming call requests (PRIMARY EVENT)
+    socket.on('consultation:call-request', data => {
+      console.log('📞 consultation:call-request received:', data);
+      this.handleIncomingCall(data);
+    });
+
+    // Listen for incoming call requests (ALTERNATIVE EVENT NAME)
+    socket.on('consultation:incoming-call', data => {
+      console.log('📞 consultation:incoming-call received:', data);
+      this.handleIncomingCall(data);
+    });
+
+    // Listen for ring notifications (WEB APP STYLE)
+    socket.on('consultation:ring', data => {
+      console.log('📞 consultation:ring received:', data);
+      // Convert ring data to call data format
+      const callData = {
+        consultationId: data.consultationId,
+        type: 'audio', // Default to audio, will be updated by consultation details
+        clientName: 'Incoming Call',
+        amount: 0,
+        timestamp: new Date().toISOString(),
+        source: 'ring-notification',
+      };
+      this.handleIncomingCall(callData);
+    });
+
+    // Listen for call cancellation
+    socket.on('consultation:call-cancelled', data => {
+      console.log('📞 Call cancelled:', data);
+      this.handleCallCancelled(data);
+    });
+
+    // Listen for call timeout
+    socket.on('consultation:call-timeout', data => {
+      console.log('📞 Call timed out:', data);
+      this.handleCallTimeout(data);
+    });
+
+    // Listen for call acceptance confirmation
+    socket.on('consultation:call-accepted', data => {
+      console.log('📞 Call accepted confirmation:', data);
+      this.emit('call_accepted_confirmation', data);
+    });
+
+    // Listen for call rejection confirmation
+    socket.on('consultation:call-rejected', data => {
+      console.log('📞 Call rejected confirmation:', data);
+      this.emit('call_rejected_confirmation', data);
+    });
+
+    // Test socket connection with ping
+    socket.emit('ping', response => {
+      console.log('📞 Socket ping response:', response);
+    });
+
+    console.log('✅ Socket listeners set up for incoming calls');
+  }
+
+  // Handle incoming call
+  handleIncomingCall(callData) {
+    try {
+      console.log('📞 ===== INCOMING CALL DEBUG =====');
+      console.log(
+        '📞 Raw call data received:',
+        JSON.stringify(callData, null, 2),
+      );
+
+      const state = store.getState();
+      const currentUser = state.auth.user;
+      const currentUserId = currentUser?._id || currentUser?.id;
+
+      console.log('📞 Current user info:', {
+        currentUserId,
+        userFullName: currentUser?.fullName,
+        userName: currentUser?.name,
+      });
+
+      // Handle different call data formats
+      const callerId = callData.from || callData.clientId;
+      const targetUserId = callData.to || callData.providerId || currentUserId; // Default to current user if no target
+      const callerName = callData.fromName || callData.clientName;
+      const targetName =
+        callData.toName ||
+        currentUser?.fullName ||
+        currentUser?.name ||
+        'Provider';
+
+      // Convert IDs to strings for comparison
+      const currentUserIdStr = currentUserId ? currentUserId.toString() : '';
+      const callerIdStr = callerId ? callerId.toString() : '';
+      const targetUserIdStr = targetUserId ? targetUserId.toString() : '';
+
+      console.log('📞 Processing incoming call:', {
+        callerId: callerIdStr,
+        targetUserId: targetUserIdStr,
+        currentUserId: currentUserIdStr,
+        callerName,
+        targetName,
+        isForCurrentUser: targetUserIdStr === currentUserIdStr,
+        isFromCurrentUser: callerIdStr === currentUserIdStr,
+        callData,
+      });
+
+      // Normalize call data for consistent format
+      const normalizedCallData = {
+        ...callData,
+        from: callerId,
+        to: targetUserId,
+        fromName: callerName,
+        toName: targetName, // Add provider name
+        callType: callData.callType || callData.type || 'audio',
+        rate: callData.rate || callData.amount || 0,
+        amount: callData.amount || callData.rate || 0,
+        clientPhoto: callData.clientPhoto || callData.fromPhoto,
+        timestamp: Date.now(),
+      };
+
+      // Show incoming call if:
+      // 1. It's specifically for current user, OR
+      // 2. No target specified (assume it's for current user), OR
+      // 3. Missing user ID information (show anyway with warning)
+      const shouldShowCall =
+        targetUserIdStr === currentUserIdStr || // Explicitly for current user
+        !targetUserId || // No target specified
+        (!callerId && !targetUserId); // Missing user ID info
+
+      if (shouldShowCall) {
+        console.log('📞 ✅ Showing incoming call notification');
+
+        // Store current call data
+        this.currentCall = normalizedCallData;
+
+        // Emit event to show incoming call modal
+        this.emit('incoming_call', this.currentCall);
+
+        // Show system notification as backup
+        this.showSystemNotification(normalizedCallData);
+      } else if (callerIdStr === currentUserIdStr) {
+        console.log('📞 ❌ Ignoring call - self-call detected');
+      } else {
+        console.log('📞 ⚠️ Missing user ID information, showing call anyway');
+
+        // Store current call data
+        this.currentCall = normalizedCallData;
+
+        // Emit event to show incoming call modal
+        this.emit('incoming_call', this.currentCall);
+
+        // Show system notification as backup
+        this.showSystemNotification(normalizedCallData);
+      }
+    } catch (error) {
+      console.error('❌ Error handling incoming call:', error);
+    }
+  }
+
+  // Handle call cancellation
+  handleCallCancelled(data) {
+    if (
+      this.currentCall &&
+      this.currentCall.consultationId === data.consultationId
+    ) {
+      console.log('📞 Current call was cancelled');
+      this.currentCall = null;
+      this.emit('call_cancelled', data);
+    }
+  }
+
+  // Handle call timeout
+  handleCallTimeout(data) {
+    if (
+      this.currentCall &&
+      this.currentCall.consultationId === data.consultationId
+    ) {
+      console.log('📞 Current call timed out');
+      this.currentCall = null;
+      this.emit('call_timeout', data);
+    }
+  }
+
+  // Show system notification
+  showSystemNotification(callData) {
+    try {
+      // Add vibration for incoming calls
+      const vibrationPattern = [0, 1000, 500, 1000, 500, 1000]; // Ring pattern
+      Vibration.vibrate(vibrationPattern, true); // Repeat until stopped
+
+      // Use the notification service for better UX
+      notificationService.showIncomingCallNotification(callData);
+    } catch (error) {
+      console.error('❌ Error showing system notification:', error);
+
+      // Fallback to basic alert
+      const callerName =
+        callData.fromName || callData.clientName || 'Unknown Caller';
+      const callType = callData.callType || callData.type || 'audio';
+
+      Alert.alert(
+        `Incoming ${callType} call`,
+        `${callerName} is calling you`,
+        [
+          {
+            text: 'Decline',
+            style: 'cancel',
+            onPress: () => this.rejectCall(),
+          },
+          {
+            text: 'Accept',
+            onPress: () => this.acceptCall(),
+          },
+        ],
+        { cancelable: false },
+      );
+    }
+  }
+
+  // Accept current call
+  acceptCall() {
+    if (!this.currentCall) {
+      console.warn('⚠️ No current call to accept');
+      return;
+    }
+
+    console.log('📞 Accepting call:', this.currentCall.consultationId);
+
+    // Stop vibration
+    try {
+      Vibration.cancel();
+    } catch (error) {
+      console.log('Could not cancel vibration:', error);
+    }
+
+    const socket = chatSocketService.getSocket();
+    if (socket && socket.connected) {
+      // Send acceptance to the caller (web user)
+      socket.emit('consultation:call-accept', {
+        consultationId: this.currentCall.consultationId,
+        from: this.currentCall.to, // Provider (mobile user)
+        to: this.currentCall.from, // Client (web user)
+        providerId: this.currentCall.to,
+        clientId: this.currentCall.from,
+        accepted: true,
+        acceptedBy: 'provider',
+        timestamp: new Date().toISOString(),
+      });
+
+      console.log('📞 Call acceptance sent to caller');
+    } else {
+      console.warn('⚠️ Socket not connected, cannot send acceptance');
+    }
+
+    // Emit event for UI to handle
+    this.emit('call_accepted', this.currentCall);
+
+    // Clear current call
+    this.currentCall = null;
+  }
+
+  // Reject current call
+  rejectCall() {
+    if (!this.currentCall) {
+      console.warn('⚠️ No current call to reject');
+      return;
+    }
+
+    console.log('📞 Rejecting call:', this.currentCall.consultationId);
+
+    // Stop vibration
+    try {
+      Vibration.cancel();
+    } catch (error) {
+      console.log('Could not cancel vibration:', error);
+    }
+
+    const socket = chatSocketService.getSocket();
+    if (socket && socket.connected) {
+      socket.emit('consultation:call-reject', {
+        consultationId: this.currentCall.consultationId,
+        from: this.currentCall.to, // Provider (mobile user)
+        to: this.currentCall.from, // Client (web user)
+        providerId: this.currentCall.to,
+        clientId: this.currentCall.from,
+        reason: 'Call declined by provider',
+        rejected: true,
+        rejectedBy: 'provider',
+        timestamp: new Date().toISOString(),
+      });
+
+      console.log('📞 Call rejection sent to caller');
+    } else {
+      console.warn('⚠️ Socket not connected, cannot send rejection');
+    }
+
+    // Emit event for UI to handle
+    this.emit('call_rejected', this.currentCall);
+
+    // Clear current call
+    this.currentCall = null;
+  }
+
+  // Ignore current call (same as reject but different reason)
+  ignoreCall() {
+    if (!this.currentCall) {
+      console.warn('⚠️ No current call to ignore');
+      return;
+    }
+
+    console.log('📞 Ignoring call:', this.currentCall.consultationId);
+
+    // Stop vibration
+    try {
+      Vibration.cancel();
+    } catch (error) {
+      console.log('Could not cancel vibration:', error);
+    }
+
+    const socket = chatSocketService.getSocket();
+    if (socket && socket.connected) {
+      socket.emit('consultation:call-reject', {
+        consultationId: this.currentCall.consultationId,
+        from: this.currentCall.to, // Provider (mobile user)
+        to: this.currentCall.from, // Client (web user)
+        providerId: this.currentCall.to,
+        clientId: this.currentCall.from,
+        reason: 'Call ignored by provider',
+        ignored: true,
+        ignoredBy: 'provider',
+        timestamp: new Date().toISOString(),
+      });
+
+      console.log('📞 Call ignore sent to caller');
+    } else {
+      console.warn('⚠️ Socket not connected, cannot send ignore');
+    }
+
+    // Emit event for UI to handle
+    this.emit('call_ignored', this.currentCall);
+
+    // Clear current call
+    this.currentCall = null;
+  }
+
+  // Get current call data
+  getCurrentCall() {
+    return this.currentCall;
+  }
+
+  // Check if there's an active incoming call
+  hasIncomingCall() {
+    return this.currentCall !== null;
+  }
+
+  // Event listener management
+  addListener(event, callback) {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, []);
+    }
+    this.listeners.get(event).push(callback);
+
+    // Return unsubscribe function
+    return () => {
+      this.removeListener(event, callback);
+    };
+  }
+
+  removeListener(event, callback) {
+    if (this.listeners.has(event)) {
+      const callbacks = this.listeners.get(event);
+      const index = callbacks.indexOf(callback);
+      if (index > -1) {
+        callbacks.splice(index, 1);
+      }
+    }
+  }
+
+  emit(event, data) {
+    if (this.listeners.has(event)) {
+      this.listeners.get(event).forEach(callback => {
+        try {
+          callback(data);
+        } catch (error) {
+          console.error('❌ Error in incoming call listener:', error);
+        }
+      });
+    }
+  }
+
+  // Cleanup
+  cleanup() {
+    console.log('🧹 Cleaning up incoming call service...');
+
+    this.currentCall = null;
+    this.listeners.clear();
+
+    // Remove socket listeners
+    const socket = chatSocketService.getSocket();
+    if (socket) {
+      socket.off('consultation:call-request');
+      socket.off('consultation:incoming-call');
+      socket.off('consultation:ring');
+      socket.off('consultation:call-cancelled');
+      socket.off('consultation:call-timeout');
+      socket.off('consultation:call-accepted');
+      socket.off('consultation:call-rejected');
+    }
+
+    this.isInitialized = false;
+    console.log('✅ Incoming call service cleaned up');
+  }
+
+  // Reconnect after network issues
+  reconnect() {
+    console.log('🔄 Reconnecting incoming call service...');
+    this.cleanup();
+    this.initialize();
+  }
+
+  // Debug method to test incoming call functionality
+  debugIncomingCall(testData = null) {
+    const defaultTestData = {
+      consultationId: 'TEST_CONSULTATION_' + Date.now(),
+      from: '6943aa41a517365ff302e849', // Test user ID
+      to: 'current_user_id', // Will be replaced with actual current user ID
+      fromName: 'Test Caller',
+      toName: 'Current User',
+      callType: 'audio',
+      rate: 0,
+      amount: 0,
+      clientPhoto: null,
+    };
+
+    const callData = testData || defaultTestData;
+
+    // Replace with actual current user ID
+    if (callData.to === 'current_user_id') {
+      const state = store.getState();
+      const currentUser = state.auth.user;
+      const currentUserId = currentUser?._id || currentUser?.id;
+      callData.to = currentUserId;
+    }
+
+    console.log('🧪 Debug: Triggering incoming call with data:', callData);
+    this.handleIncomingCall(callData);
+  }
+
+  // Get debug info
+  getDebugInfo() {
+    const socket = chatSocketService.getSocket();
+    const state = store.getState();
+    const currentUser = state.auth.user;
+
+    return {
+      isInitialized: this.isInitialized,
+      hasCurrentCall: !!this.currentCall,
+      currentCall: this.currentCall,
+      socketConnected: socket?.connected || false,
+      socketId: socket?.id || null,
+      currentUser: {
+        id: currentUser?._id || currentUser?.id,
+        name: currentUser?.fullName || currentUser?.name,
+      },
+      listenersCount: this.listeners.size,
+    };
+  }
+}
+
+export default new IncomingCallService();

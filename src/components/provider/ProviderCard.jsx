@@ -1,16 +1,20 @@
 import React from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Image,
-} from 'react-native';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import VectorIcon from '../common/VectorIcon';
 import { fixImageUrl } from '../../services/api';
 
-const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) => {
+const ProviderCard = ({
+  provider,
+  onPress,
+  onConsultationPress,
+  style = {},
+}) => {
   // Helper function to get rating value
   const getRatingValue = () => {
     if (typeof provider.rating === 'number') {
@@ -33,7 +37,7 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
   const isAvailable = provider.consultationStatus === 'available';
 
   // Helper function to get valid image URL
-  const getValidImageUrl = (imageUrl) => {
+  const getValidImageUrl = imageUrl => {
     return fixImageUrl(imageUrl);
   };
 
@@ -42,16 +46,20 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
     const reviewCount = getReviewCount();
     const stars = Math.floor(ratingValue);
     const hasHalfStar = ratingValue % 1 >= 0.5;
-    
+
     return (
       <View style={styles.ratingContainer}>
         <View style={styles.starsContainer}>
           {[...Array(5)].map((_, index) => (
-            <VectorIcon 
-              key={index} 
-              name="star" 
-              size={14} 
-              color={index < stars || (index === stars && hasHalfStar) ? '#FFD700' : '#E5E7EB'} 
+            <VectorIcon
+              key={index}
+              name="star"
+              size={14}
+              color={
+                index < stars || (index === stars && hasHalfStar)
+                  ? '#FFD700'
+                  : '#E5E7EB'
+              }
               filled={index < stars || (index === stars && hasHalfStar)}
             />
           ))}
@@ -59,20 +67,33 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
         <Text style={styles.ratingText}>
           {ratingValue > 0 ? ratingValue.toFixed(1) : '0.0'}
         </Text>
-        <Text style={styles.reviewCount}>
-          ({reviewCount})
-        </Text>
+        <Text style={styles.reviewCount}>({reviewCount})</Text>
       </View>
     );
   };
 
   const renderOnlineStatus = () => {
     const isAvailable = provider.consultationStatus === 'available';
-    
+
     return (
-      <View style={[styles.statusBadge, isAvailable ? styles.available : styles.unavailable]}>
-        <View style={[styles.statusDot, isAvailable ? styles.availableDot : styles.unavailableDot]} />
-        <Text style={[styles.statusText, isAvailable ? styles.availableText : styles.unavailableText]}>
+      <View
+        style={[
+          styles.statusBadge,
+          isAvailable ? styles.available : styles.unavailable,
+        ]}
+      >
+        <View
+          style={[
+            styles.statusDot,
+            isAvailable ? styles.availableDot : styles.unavailableDot,
+          ]}
+        />
+        <Text
+          style={[
+            styles.statusText,
+            isAvailable ? styles.availableText : styles.unavailableText,
+          ]}
+        >
           {isAvailable ? 'Available' : provider.consultationStatus || 'Offline'}
         </Text>
       </View>
@@ -90,17 +111,42 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
         <View style={styles.avatarContainer}>
           {(() => {
             const validImageUrl = getValidImageUrl(provider.profilePhoto);
+            console.log('🖼️ ProviderCard Image URL:', {
+              providerId: provider._id,
+              originalUrl: provider.profilePhoto,
+              fixedUrl: validImageUrl,
+            });
             return validImageUrl ? (
               <Image
                 source={{ uri: validImageUrl }}
                 style={styles.avatar}
-                onError={(error) => {
-                  console.log('Image failed to load:', validImageUrl);
+                onError={error => {
+                  console.log('❌ ProviderCard Image failed to load:', {
+                    url: validImageUrl,
+                    error: error.nativeEvent.error,
+                    provider: provider.fullName || provider.name,
+                  });
+                }}
+                onLoad={() => {
+                  console.log('✅ ProviderCard Image loaded:', {
+                    url: validImageUrl,
+                    provider: provider.fullName || provider.name,
+                  });
+                }}
+                onLoadStart={() => {
+                  console.log(
+                    '🔄 ProviderCard Image loading started:',
+                    validImageUrl,
+                  );
                 }}
               />
             ) : (
               <View style={styles.avatarPlaceholder}>
-                <VectorIcon name="person" size={32} color={COLORS.textSecondary} />
+                <Text style={styles.avatarText}>
+                  {(provider.fullName || provider.name || 'P')
+                    .charAt(0)
+                    .toUpperCase()}
+                </Text>
               </View>
             );
           })()}
@@ -110,7 +156,7 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
             </View>
           )}
         </View>
-        
+
         <View style={styles.providerInfo}>
           <Text style={styles.name} numberOfLines={1}>
             {provider.fullName}
@@ -119,26 +165,31 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
             {provider.profession}
           </Text>
           {renderRating()}
-          
+
           {/* Location */}
-          {provider.place && (
+          {(provider.place || provider.location) && (
             <View style={styles.locationContainer}>
-              <VectorIcon name="location" size={12} color={COLORS.textSecondary} />
+              <VectorIcon
+                name="location"
+                size={12}
+                color={COLORS.textSecondary}
+              />
               <Text style={styles.locationText} numberOfLines={1}>
-                {provider.place.city && provider.place.state 
-                  ? `${provider.place.city}, ${provider.place.state}`
-                  : provider.place.city || provider.place.state || 'India'
-                }
+                {provider.place
+                  ? `${provider.place.city || ''}, ${
+                      provider.place.state || ''
+                    }`
+                      .trim()
+                      .replace(/^,|,$/, '') || 'India'
+                  : provider.location || 'India'}
               </Text>
             </View>
           )}
         </View>
-        
-        <View style={styles.statusContainer}>
-          {renderOnlineStatus()}
-        </View>
+
+        <View style={styles.statusContainer}>{renderOnlineStatus()}</View>
       </View>
-      
+
       {/* Skills and Languages in one row */}
       <View style={styles.infoRow}>
         {/* Skills */}
@@ -153,13 +204,15 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
               ))}
               {provider.skills.length > 2 && (
                 <View style={styles.skillTag}>
-                  <Text style={styles.skillText}>+{provider.skills.length - 2}</Text>
+                  <Text style={styles.skillText}>
+                    +{provider.skills.length - 2}
+                  </Text>
                 </View>
               )}
             </View>
           </View>
         )}
-        
+
         {/* Languages */}
         {provider.languagesKnown && provider.languagesKnown.length > 0 && (
           <View style={styles.infoSection}>
@@ -172,14 +225,16 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
               ))}
               {provider.languagesKnown.length > 2 && (
                 <View style={styles.languageTag}>
-                  <Text style={styles.languageText}>+{provider.languagesKnown.length - 2}</Text>
+                  <Text style={styles.languageText}>
+                    +{provider.languagesKnown.length - 2}
+                  </Text>
                 </View>
               )}
             </View>
           </View>
         )}
       </View>
-      
+
       {/* Simplified Pricing */}
       <View style={styles.pricingRow}>
         <View style={styles.priceItem}>
@@ -187,8 +242,9 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
           <Text style={styles.priceLabel}>Chat</Text>
           <Text style={styles.priceValue}>FREE</Text>
         </View>
-        
-        {(provider.consultationModes?.audio || provider.consultationModes?.video) && (
+
+        {(provider.consultationModes?.audio ||
+          provider.consultationModes?.video) && (
           <View style={styles.priceItem}>
             <View style={styles.callIcons}>
               <VectorIcon name="mic" size={12} color="#7C3AED" />
@@ -196,44 +252,95 @@ const ProviderCard = ({ provider, onPress, onConsultationPress, style = {} }) =>
             </View>
             <Text style={styles.priceLabel}>Audio & Video</Text>
             <Text style={styles.priceValue}>
-              ₹{provider.rates?.perMinute?.audioVideo ?? provider.rates?.perMinute?.audio ?? provider.rates?.audio ?? provider.rates?.video ?? 50}/min
+              ₹
+              {provider.rates?.perMinute?.audioVideo ??
+                provider.rates?.perMinute?.audio ??
+                provider.rates?.audio ??
+                provider.rates?.video ??
+                50}
+              /min
             </Text>
           </View>
         )}
       </View>
-      
+
       {/* Quick Actions - Simplified */}
       <View style={styles.quickActionsRow}>
         {provider.consultationModes?.chat && (
           <TouchableOpacity
-            style={[styles.quickActionBtn, styles.chatBtn, !isAvailable && styles.disabledBtn]}
-            onPress={() => isAvailable && onConsultationPress && onConsultationPress(provider, 'chat')}
+            style={[
+              styles.quickActionBtn,
+              styles.chatBtn,
+              !isAvailable && styles.disabledBtn,
+            ]}
+            onPress={() =>
+              isAvailable &&
+              onConsultationPress &&
+              onConsultationPress(provider, 'chat')
+            }
             disabled={!isAvailable}
           >
             <VectorIcon name="chatbubble" size={16} color="#FFFFFF" />
-            <Text style={[styles.actionBtnText, !isAvailable && styles.disabledText]}>Chat</Text>
+            <Text
+              style={[
+                styles.actionBtnText,
+                !isAvailable && styles.disabledText,
+              ]}
+            >
+              Chat
+            </Text>
           </TouchableOpacity>
         )}
-        
+
         {provider.consultationModes?.audio && (
           <TouchableOpacity
-            style={[styles.quickActionBtn, styles.audioBtn, !isAvailable && styles.disabledBtn]}
-            onPress={() => isAvailable && onConsultationPress && onConsultationPress(provider, 'audio')}
+            style={[
+              styles.quickActionBtn,
+              styles.audioBtn,
+              !isAvailable && styles.disabledBtn,
+            ]}
+            onPress={() =>
+              isAvailable &&
+              onConsultationPress &&
+              onConsultationPress(provider, 'audio')
+            }
             disabled={!isAvailable}
           >
             <VectorIcon name="mic" size={16} color="#FFFFFF" />
-            <Text style={[styles.actionBtnText, !isAvailable && styles.disabledText]}>Audio</Text>
+            <Text
+              style={[
+                styles.actionBtnText,
+                !isAvailable && styles.disabledText,
+              ]}
+            >
+              Audio
+            </Text>
           </TouchableOpacity>
         )}
-        
+
         {provider.consultationModes?.video && (
           <TouchableOpacity
-            style={[styles.quickActionBtn, styles.videoBtn, !isAvailable && styles.disabledBtn]}
-            onPress={() => isAvailable && onConsultationPress && onConsultationPress(provider, 'video')}
+            style={[
+              styles.quickActionBtn,
+              styles.videoBtn,
+              !isAvailable && styles.disabledBtn,
+            ]}
+            onPress={() =>
+              isAvailable &&
+              onConsultationPress &&
+              onConsultationPress(provider, 'video')
+            }
             disabled={!isAvailable}
           >
             <VectorIcon name="videocam" size={16} color="#FFFFFF" />
-            <Text style={[styles.actionBtnText, !isAvailable && styles.disabledText]}>Video</Text>
+            <Text
+              style={[
+                styles.actionBtnText,
+                !isAvailable && styles.disabledText,
+              ]}
+            >
+              Video
+            </Text>
           </TouchableOpacity>
         )}
       </View>
@@ -255,7 +362,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F3F4F6',
   },
-  
+
   // Header Section
   header: {
     flexDirection: 'row',
@@ -279,6 +386,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  avatarText: {
+    fontSize: FONT_SIZES.xl,
+    fontWeight: 'bold',
+    color: COLORS.textSecondary,
   },
   verifiedBadge: {
     position: 'absolute',
@@ -376,8 +488,7 @@ const styles = StyleSheet.create({
   unavailableText: {
     color: '#EF4444',
   },
-  
-  
+
   // Info Row (Skills & Languages)
   infoRow: {
     flexDirection: 'row',
@@ -425,7 +536,7 @@ const styles = StyleSheet.create({
     color: '#3B82F6',
     fontWeight: '600',
   },
-  
+
   // Pricing Row
   pricingRow: {
     flexDirection: 'row',
@@ -456,7 +567,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginLeft: SPACING.xs,
   },
-  
+
   // Quick Actions Row
   quickActionsRow: {
     flexDirection: 'row',

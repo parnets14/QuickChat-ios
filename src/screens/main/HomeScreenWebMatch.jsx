@@ -13,29 +13,42 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { createSelector } from '@reduxjs/toolkit';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
-import { searchProviders, getCategories } from '../../store/actions/providerActions';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+  API_CONFIG,
+} from '../../config/constants';
+import {
+  searchProviders,
+  getCategories,
+} from '../../store/actions/providerActions';
 import { getWalletBalance } from '../../store/actions/walletActions';
-import { selectProviders, selectProviderLoading } from '../../store/slices/providerSlice';
+import {
+  selectProviders,
+  selectProviderLoading,
+} from '../../store/slices/providerSlice';
 import { selectBalance } from '../../store/slices/walletSlice';
-import { selectUser, selectIsGuest } from '../../store/slices/authSlice';
+import {
+  selectUser,
+  selectIsGuest,
+  selectTokens,
+} from '../../store/slices/authSlice';
 
 // Import components
-import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import ProviderCard from '../../components/provider/ProviderCard';
 import VectorIcon from '../../components/common/VectorIcon';
+import IncomingCallTest from '../../components/debug/IncomingCallTest';
 
 const { width: screenWidth } = Dimensions.get('window');
 
 // Memoized selector for providers to prevent re-renders
-const selectLimitedProviders = createSelector(
-  [selectProviders],
-  (providers) => {
-    // Transform and limit providers for home screen
-    return (providers || []).slice(0, 3);
-  }
-);
+const selectLimitedProviders = createSelector([selectProviders], providers => {
+  // Transform and limit providers for home screen
+  return (providers || []).slice(0, 3);
+});
 
 const HomeScreenWebMatch = ({ navigation }) => {
   const dispatch = useDispatch();
@@ -44,8 +57,17 @@ const HomeScreenWebMatch = ({ navigation }) => {
   const walletBalance = useSelector(selectBalance);
   const user = useSelector(selectUser);
   const isGuest = useSelector(selectIsGuest);
+  const tokens = useSelector(selectTokens);
 
   const [refreshing, setRefreshing] = useState(false);
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedRole, setSelectedRole] = useState('provider'); // 'provider', 'user', 'both'
+
+  // Get the access token
+  const getAccessToken = () => {
+    return tokens?.accessToken || null;
+  };
 
   useEffect(() => {
     loadInitialData();
@@ -57,9 +79,54 @@ const HomeScreenWebMatch = ({ navigation }) => {
         dispatch(searchProviders({ limit: 10 })),
         dispatch(getCategories()),
         dispatch(getWalletBalance()),
+        loadDashboardData(),
       ]);
     } catch (error) {
       console.error('Error loading initial data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadDashboardData = async () => {
+    try {
+      const accessToken = getAccessToken();
+      if (!accessToken) {
+        console.log('⚠️ No access token available for dashboard data');
+        return;
+      }
+
+      console.log(
+        '📊 Loading dashboard data from:',
+        `${API_CONFIG.BASE_URL}/users/dashboard`,
+      );
+
+      const response = await fetch(`${API_CONFIG.BASE_URL}/users/dashboard`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      const result = await response.json();
+      if (result.success) {
+        console.log('📊 Dashboard data loaded successfully:', result.data);
+        setDashboardData(result.data);
+      } else {
+        throw new Error(result.message || 'Failed to load dashboard data');
+      }
+    } catch (error) {
+      console.error('❌ Error loading dashboard data:', error);
+
+      // Show user-friendly error message
+      if (error.message.includes('Network request failed')) {
+        console.log('🌐 Network connectivity issue detected');
+        // You could show a toast or alert here
+      }
     }
   };
 
@@ -69,7 +136,7 @@ const HomeScreenWebMatch = ({ navigation }) => {
     setRefreshing(false);
   };
 
-  const handleProviderPress = (provider) => {
+  const handleProviderPress = provider => {
     navigation.navigate('ProviderProfile', { providerId: provider._id });
   };
 
@@ -85,13 +152,54 @@ const HomeScreenWebMatch = ({ navigation }) => {
     navigation.navigate('Consultations');
   };
 
-  // Stats data matching web dashboard
-  const stats = {
-    totalEarnings: 2290, // From web dashboard
-    walletBalance: walletBalance || 300, // From web dashboard
-    totalChats: 11, // From web dashboard
-    rating: 4.5, // From web dashboard
+  // Get role-based stats
+  const getStatsForRole = () => {
+    if (!dashboardData) {
+      return {
+        totalEarnings: 0,
+        walletBalance: walletBalance || 0,
+        totalConsultations: 0,
+        rating: 0,
+        totalSpent: 0,
+        clientConsultations: 0,
+        providerConsultations: 0,
+        notifications: 0,
+      };
+    }
+
+    const stats = {
+      // Provider stats
+      totalEarnings: dashboardData.providerStats?.totalEarnings || 0,
+      providerConsultations:
+        dashboardData.providerStats?.totalConsultations || 0,
+
+      // User/Client stats
+      totalSpent: dashboardData.clientStats?.totalSpent || 0,
+      clientConsultations: dashboardData.clientStats?.totalConsultations || 0,
+
+      // Common stats
+      walletBalance: dashboardData.wallet?.balance || walletBalance || 0,
+      rating: dashboardData.rating || 0,
+      notifications: dashboardData.notifications?.unreadCount || 0,
+
+      // Combined stats
+      totalConsultations:
+        (dashboardData.providerStats?.totalConsultations || 0) +
+        (dashboardData.clientStats?.totalConsultations || 0),
+    };
+
+    return stats;
   };
+
+  const stats = getStatsForRole();
+  const isProvider = user?.isServiceProvider;
+
+  // Role toggle options
+  const roleOptions = [
+    { key: 'provider', label: 'Provider', icon: 'briefcase' },
+    { key: 'user', label: 'User', icon: 'person' },
+    { key: 'both', label: 'Both', icon: 'apps' },
+  ];
 
   const renderHeader = () => (
     <View style={styles.header}>
@@ -99,116 +207,216 @@ const HomeScreenWebMatch = ({ navigation }) => {
       <View style={styles.headerContent}>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>Dashboard</Text>
+          <Text style={styles.headerSubtitle}>
+            Welcome back,{' '}
+            {isGuest ? 'Guest' : user?.fullName?.split(' ')[0] || 'User'}!
+          </Text>
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity style={styles.notificationButton}>
-            <VectorIcon name="notifications" size={24} color="#6B7280" filled={false} />
-            <View style={styles.notificationBadge}>
-              <Text style={styles.notificationCount}>1</Text>
-            </View>
+            <VectorIcon
+              name="notifications"
+              size={24}
+              color="#6B7280"
+              filled={false}
+            />
+            {stats.notifications > 0 && (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationCount}>
+                  {stats.notifications}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
       </View>
     </View>
   );
 
-  const renderCongratulationsCard = () => (
-    <View style={styles.congratulationsCard}>
-      <View style={styles.congratulationsContent}>
-        <View style={styles.congratulationsText}>
-          <Text style={styles.congratulationsTitle}>Congratulations!</Text>
-          <Text style={styles.congratulationsSubtitle}>
-            You are cleared to provide at QuickChat
-          </Text>
-          <TouchableOpacity style={styles.learnMoreButton}>
-            <Text style={styles.learnMoreText}>Learn More →</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.congratulationsIcon}>
-          <VectorIcon name="checkmark-circle" size={40} color="#22C55E" filled={true} />
-        </View>
-      </View>
-    </View>
-  );
+  const renderRoleToggle = () => {
+    if (isGuest || !isProvider) return null;
 
-  const renderStatsGrid = () => (
-    <View style={styles.statsContainer}>
-      <View style={styles.statsGrid}>
-        {/* Total Earnings */}
-        <View style={[styles.statCard, styles.earningsCard]}>
-          <View style={styles.statIcon}>
-            <VectorIcon name="cash" size={20} color={COLORS.webPrimary[500]} />
-          </View>
-          <Text style={styles.statLabel}>Total Earnings</Text>
-          <Text style={styles.statValue}>₹{stats.totalEarnings.toLocaleString()}</Text>
-        </View>
-
-        {/* Wallet Balance */}
-        <TouchableOpacity 
-          style={[styles.statCard, styles.walletCard]}
-          onPress={handleWalletPress}
-        >
-          <View style={styles.statIcon}>
-            <VectorIcon name="wallet" size={20} color={COLORS.success} />
-          </View>
-          <Text style={styles.statLabel}>Wallet Balance</Text>
-          <Text style={styles.statValue}>₹{stats.walletBalance}</Text>
-        </TouchableOpacity>
-
-        {/* Total Chats/Calls */}
-        <TouchableOpacity 
-          style={[styles.statCard, styles.chatsCard]}
-          onPress={handleConsultationsPress}
-        >
-          <View style={styles.statIcon}>
-            <VectorIcon name="chatbubble" size={20} color={COLORS.warning} />
-          </View>
-          <Text style={styles.statLabel}>Total Chats/Calls</Text>
-          <Text style={styles.statValue}>{stats.totalChats}</Text>
-        </TouchableOpacity>
-
-        {/* Rating */}
-        <View style={[styles.statCard, styles.ratingCard]}>
-          <View style={styles.statIcon}>
-            <VectorIcon name="star" size={20} color={COLORS.accent} />
-          </View>
-          <Text style={styles.statLabel}>Rating</Text>
-          <Text style={styles.statValue}>{stats.rating}</Text>
+    return (
+      <View style={styles.roleToggleContainer}>
+        <Text style={styles.roleToggleTitle}>View as:</Text>
+        <View style={styles.roleToggle}>
+          {roleOptions.map(option => (
+            <TouchableOpacity
+              key={option.key}
+              style={[
+                styles.roleOption,
+                selectedRole === option.key && styles.roleOptionActive,
+              ]}
+              onPress={() => setSelectedRole(option.key)}
+            >
+              <VectorIcon
+                name={option.icon}
+                size={16}
+                color={
+                  selectedRole === option.key
+                    ? COLORS.webPrimary[500]
+                    : '#6B7280'
+                }
+              />
+              <Text
+                style={[
+                  styles.roleOptionText,
+                  selectedRole === option.key && styles.roleOptionTextActive,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 
-  const renderUserStats = () => (
-    <View style={styles.userStatsContainer}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>User Stats</Text>
-        <TouchableOpacity>
-          <Text style={styles.viewAllText}>View All</Text>
-        </TouchableOpacity>
-      </View>
-      
-      <View style={styles.userStatsCard}>
-        <View style={styles.userStatsContent}>
-          <View style={styles.userAvatar}>
-            <VectorIcon name="person" size={24} color="#6B7280" />
-          </View>
-          <View style={styles.userInfo}>
-            <Text style={styles.userStatsTitle}>On Fire! 🔥</Text>
-            <Text style={styles.userStatsSubtitle}>
-              You stats are improved by state of On Fire!
-            </Text>
-          </View>
+  const renderStatsGrid = () => {
+    const getStatsToShow = () => {
+      switch (selectedRole) {
+        case 'provider':
+          return [
+            {
+              key: 'earnings',
+              label: 'Total Earnings',
+              value: `₹${stats.totalEarnings.toLocaleString()}`,
+              icon: 'cash',
+              color: COLORS.webPrimary[500],
+              onPress: () => navigation.navigate('EarningsScreen'),
+            },
+            {
+              key: 'consultations',
+              label: 'Consultations Given',
+              value: stats.providerConsultations,
+              icon: 'call',
+              color: COLORS.success,
+              onPress: handleConsultationsPress,
+            },
+            {
+              key: 'wallet',
+              label: 'Wallet Balance',
+              value: `₹${stats.walletBalance}`,
+              icon: 'wallet',
+              color: COLORS.warning,
+              onPress: handleWalletPress,
+            },
+            {
+              key: 'rating',
+              label: 'Rating',
+              value: stats.rating > 0 ? stats.rating.toFixed(1) : '0.0',
+              icon: 'star',
+              color: COLORS.accent,
+            },
+          ];
+        case 'user':
+          return [
+            {
+              key: 'spent',
+              label: 'Total Spent',
+              value: `₹${stats.totalSpent.toLocaleString()}`,
+              icon: 'card',
+              color: COLORS.error,
+              onPress: handleWalletPress,
+            },
+            {
+              key: 'consultations',
+              label: 'Consultations Taken',
+              value: stats.clientConsultations,
+              icon: 'chatbubble',
+              color: COLORS.info,
+              onPress: handleConsultationsPress,
+            },
+            {
+              key: 'wallet',
+              label: 'Wallet Balance',
+              value: `₹${stats.walletBalance}`,
+              icon: 'wallet',
+              color: COLORS.success,
+              onPress: handleWalletPress,
+            },
+            {
+              key: 'saved',
+              label: 'Money Saved',
+              value: `₹${Math.floor(stats.totalSpent * 0.15)}`,
+              icon: 'trending-up',
+              color: COLORS.webPrimary[500],
+            },
+          ];
+        case 'both':
+        default:
+          return [
+            {
+              key: 'earnings',
+              label: 'Total Earnings',
+              value: `₹${stats.totalEarnings.toLocaleString()}`,
+              icon: 'cash',
+              color: COLORS.webPrimary[500],
+              onPress: () => navigation.navigate('EarningsScreen'),
+            },
+            {
+              key: 'spent',
+              label: 'Total Spent',
+              value: `₹${stats.totalSpent.toLocaleString()}`,
+              icon: 'card',
+              color: COLORS.error,
+              onPress: handleWalletPress,
+            },
+            {
+              key: 'consultations',
+              label: 'Total Consultations',
+              value: stats.totalConsultations,
+              icon: 'call',
+              color: COLORS.success,
+              onPress: handleConsultationsPress,
+            },
+            {
+              key: 'wallet',
+              label: 'Wallet Balance',
+              value: `₹${stats.walletBalance}`,
+              icon: 'wallet',
+              color: COLORS.warning,
+              onPress: handleWalletPress,
+            },
+          ];
+      }
+    };
+
+    const statsToShow = getStatsToShow();
+
+    return (
+      <View style={styles.statsContainer}>
+        <View style={styles.statsGrid}>
+          {statsToShow.map(stat => (
+            <TouchableOpacity
+              key={stat.key}
+              style={styles.statCard}
+              onPress={stat.onPress}
+              disabled={!stat.onPress}
+            >
+              <View
+                style={[
+                  styles.statIcon,
+                  { backgroundColor: `${stat.color}15` },
+                ]}
+              >
+                <VectorIcon name={stat.icon} size={20} color={stat.color} />
+              </View>
+              <Text style={styles.statLabel}>{stat.label}</Text>
+              <Text style={styles.statValue}>{stat.value}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderQuickActions = () => (
     <View style={styles.quickActionsContainer}>
       <Text style={styles.sectionTitle}>Quick Actions</Text>
       <View style={styles.quickActionsGrid}>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.quickActionCard}
           onPress={handleSearchPress}
         >
@@ -216,7 +424,7 @@ const HomeScreenWebMatch = ({ navigation }) => {
           <Text style={styles.quickActionTitle}>Find Advisor</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.quickActionCard}
           onPress={handleConsultationsPress}
         >
@@ -224,7 +432,7 @@ const HomeScreenWebMatch = ({ navigation }) => {
           <Text style={styles.quickActionTitle}>Consultations</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.quickActionCard}
           onPress={handleWalletPress}
         >
@@ -232,7 +440,7 @@ const HomeScreenWebMatch = ({ navigation }) => {
           <Text style={styles.quickActionTitle}>Wallet</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.quickActionCard}
           onPress={() => navigation.navigate('Profile')}
         >
@@ -245,7 +453,7 @@ const HomeScreenWebMatch = ({ navigation }) => {
 
   const renderTopExperts = () => {
     const providersList = providers || [];
-    
+
     return (
       <View style={styles.expertsContainer}>
         <View style={styles.sectionHeader}>
@@ -267,13 +475,21 @@ const HomeScreenWebMatch = ({ navigation }) => {
                 style={styles.providerCard}
               />
             )}
-            keyExtractor={(item) => item._id}
+            keyExtractor={item => item._id}
             scrollEnabled={false}
           />
         )}
       </View>
     );
   };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <LoadingSpinner text="Loading dashboard..." />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -290,12 +506,40 @@ const HomeScreenWebMatch = ({ navigation }) => {
           />
         }
       >
-        {!isGuest && renderCongratulationsCard()}
+        {!isGuest && isProvider && (
+          <View style={styles.congratulationsCard}>
+            <View style={styles.congratulationsContent}>
+              <View style={styles.congratulationsText}>
+                <Text style={styles.congratulationsTitle}>
+                  Congratulations!
+                </Text>
+                <Text style={styles.congratulationsSubtitle}>
+                  You are cleared to provide at QuickChat
+                </Text>
+                <TouchableOpacity style={styles.learnMoreButton}>
+                  <Text style={styles.learnMoreText}>Learn More →</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.congratulationsIcon}>
+                <VectorIcon
+                  name="checkmark-circle"
+                  size={40}
+                  color="#22C55E"
+                  filled={true}
+                />
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Debug Component for Testing Incoming Calls */}
+        <IncomingCallTest />
+
+        {renderRoleToggle()}
         {renderStatsGrid()}
-        {renderUserStats()}
         {renderQuickActions()}
         {renderTopExperts()}
-        
+
         {/* Bottom spacing for tab bar */}
         <View style={styles.bottomSpacing} />
       </ScrollView>
@@ -333,9 +577,60 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#1F2937', // Dark text for white background
   },
+  headerSubtitle: {
+    fontSize: FONT_SIZES.sm,
+    color: '#6B7280',
+    marginTop: 2,
+  },
   headerRight: {
     position: 'relative',
   },
+
+  // Role toggle styles
+  roleToggleContainer: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  roleToggleTitle: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.sm,
+    fontWeight: '600',
+  },
+  roleToggle: {
+    flexDirection: 'row',
+    backgroundColor: '#F3F4F6',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: 4,
+  },
+  roleOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+  },
+  roleOptionActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  roleOptionText: {
+    fontSize: FONT_SIZES.sm,
+    color: '#6B7280',
+    marginLeft: SPACING.xs,
+    fontWeight: '500',
+  },
+  roleOptionTextActive: {
+    color: COLORS.webPrimary[500],
+    fontWeight: '600',
+  },
+
   notificationButton: {
     position: 'relative',
     padding: SPACING.sm,

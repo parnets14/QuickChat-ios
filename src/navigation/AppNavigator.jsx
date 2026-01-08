@@ -6,7 +6,12 @@ import { useSelector, useDispatch } from 'react-redux';
 import AuthNavigator from './AuthNavigator';
 import MainNavigator from './MainNavigator';
 import LoadingSpinner from '../components/common/LoadingSpinner';
-import { selectIsAuthenticated, selectIsGuest, selectAuthLoading } from '../store/slices/authSlice';
+import IncomingCallProvider from '../components/providers/IncomingCallProvider';
+import {
+  selectIsAuthenticated,
+  selectIsGuest,
+  selectAuthLoading,
+} from '../store/slices/authSlice';
 import { autoLogin } from '../store/actions/authActions';
 
 const Stack = createStackNavigator();
@@ -29,13 +34,15 @@ const AppNavigator = () => {
 
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {isAuthenticated || isGuest ? (
-          <Stack.Screen name="Main" component={MainNavigator} />
-        ) : (
-          <Stack.Screen name="Auth" component={AuthNavigator} />
-        )}
-      </Stack.Navigator>
+      <IncomingCallProvider>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          {isAuthenticated || isGuest ? (
+            <Stack.Screen name="Main" component={MainNavigator} />
+          ) : (
+            <Stack.Screen name="Auth" component={AuthNavigator} />
+          )}
+        </Stack.Navigator>
+      </IncomingCallProvider>
     </NavigationContainer>
   );
 };

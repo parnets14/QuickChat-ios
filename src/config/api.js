@@ -1,5 +1,5 @@
 // API Configuration
-export const API_BASE_URL = 'http://192.168.1.29:5001/api';
+export const API_BASE_URL = 'http://192.168.0.127:5001/api';
 
 // API Endpoints
 export const API_ENDPOINTS = {
@@ -7,16 +7,16 @@ export const API_ENDPOINTS = {
   LOGIN: '/auth/login',
   REGISTER: '/auth/register',
   LOGOUT: '/auth/logout',
-  
+
   // User
   PROFILE: '/users/profile',
   UPDATE_PROFILE: '/users/profile',
-  
+
   // Consultations
   CONSULTATIONS: '/consultations',
   CREATE_CONSULTATION: '/consultations',
   JOIN_CONSULTATION: '/consultations/join',
-  
+
   // Earnings
   EARNINGS_OVERVIEW: '/earnings/overview',
   EARNINGS_TRANSACTIONS: '/earnings/transactions',
@@ -24,15 +24,15 @@ export const API_ENDPOINTS = {
   EARNINGS_WITHDRAW: '/earnings/withdraw',
   EARNINGS_ADD_MONEY: '/earnings/add-money',
   EARNINGS_WITHDRAWAL_LIMITS: '/earnings/withdrawal-limits',
-  
+
   // Reviews
   REVIEWS: '/reviews',
   PROVIDER_REVIEWS: '/reviews/provider',
-  
+
   // Documents (when implemented)
   DOCUMENTS: '/documents',
   UPLOAD_DOCUMENT: '/documents/upload',
-  
+
   // Chat/Messages
   MESSAGES: '/consultations/:id/messages',
 };
@@ -47,24 +47,24 @@ export const HTTP_METHODS = {
 };
 
 // Request Headers
-export const getAuthHeaders = (token) => ({
-  'Authorization': `Bearer ${token}`,
+export const getAuthHeaders = token => ({
+  Authorization: `Bearer ${token}`,
   'Content-Type': 'application/json',
 });
 
 // API Helper Functions
 export const buildUrl = (endpoint, params = {}) => {
   let url = `${API_BASE_URL}${endpoint}`;
-  
+
   // Replace path parameters
   Object.keys(params).forEach(key => {
     url = url.replace(`:${key}`, params[key]);
   });
-  
+
   return url;
 };
 
-export const buildQueryString = (params) => {
+export const buildQueryString = params => {
   const searchParams = new URLSearchParams();
   Object.keys(params).forEach(key => {
     if (params[key] !== undefined && params[key] !== null) {
@@ -85,7 +85,7 @@ export const apiRequest = async (endpoint, options = {}) => {
   } = options;
 
   let url = buildUrl(endpoint, params);
-  
+
   if (Object.keys(query).length > 0) {
     url += `?${buildQueryString(query)}`;
   }
@@ -105,11 +105,11 @@ export const apiRequest = async (endpoint, options = {}) => {
   try {
     const response = await fetch(url, config);
     const data = await response.json();
-    
+
     if (!response.ok) {
       throw new Error(data.message || `HTTP error! status: ${response.status}`);
     }
-    
+
     return data;
   } catch (error) {
     console.error('API Request Error:', error);

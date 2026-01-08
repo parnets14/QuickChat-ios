@@ -12,13 +12,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import { loginWithPassword } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError, clearError } from '../../store/slices/authSlice';
+import {
+  selectAuthLoading,
+  selectAuthError,
+  clearError,
+} from '../../store/slices/authSlice';
 import { validateEmail, validateMobile } from '../../utils/validation';
 
 // Import components
 import Input from '../../components/common/Input';
 import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
+import NetworkTest from '../../components/debug/NetworkTest';
 
 const WelcomeScreen = ({ navigation }) => {
   const dispatch = useDispatch();
@@ -75,7 +80,9 @@ const WelcomeScreen = ({ navigation }) => {
       const isEmail = formData.emailOrMobile.includes('@');
       const loginData = {
         password: formData.password,
-        ...(isEmail ? { email: formData.emailOrMobile } : { mobile: formData.emailOrMobile }),
+        ...(isEmail
+          ? { email: formData.emailOrMobile }
+          : { mobile: formData.emailOrMobile }),
       };
       await dispatch(loginWithPassword(loginData)).unwrap();
     } catch (err) {
@@ -100,21 +107,36 @@ const WelcomeScreen = ({ navigation }) => {
       <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
 
       {/* Main Content */}
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         style={styles.mainContent}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
+        {/* Debug Panel - Remove in production */}
+        {/* {__DEV__ && <NetworkTest />} */}
+
         <View style={styles.loginCard}>
           {/* Logo */}
           <View style={styles.logoSection}>
             <View style={styles.logoContainer}>
-              <VectorIcon name="chatbubble" size={26} color="#FFFFFF" filled={true} />
+              <VectorIcon
+                name="chatbubble"
+                size={26}
+                color="#FFFFFF"
+                filled={true}
+              />
             </View>
             <Text style={styles.logoText}>Quick Chat</Text>
             <Text style={styles.logoSubtext}>Talk & Earn</Text>
           </View>
 
-          {error && <InlineAlert type="error" message={error} style={styles.errorAlert} onDismiss={handleErrorDismiss} />}
+          {error && (
+            <InlineAlert
+              type="error"
+              message={error}
+              style={styles.errorAlert}
+              onDismiss={handleErrorDismiss}
+            />
+          )}
 
           {/* Form */}
           <View style={styles.form}>
@@ -122,7 +144,7 @@ const WelcomeScreen = ({ navigation }) => {
               label="Mobile No. or Email"
               placeholder="Enter your email or mobile"
               value={formData.emailOrMobile}
-              onChangeText={(value) => handleInputChange('emailOrMobile', value)}
+              onChangeText={value => handleInputChange('emailOrMobile', value)}
               keyboardType="email-address"
               autoCapitalize="none"
               error={validationErrors.emailOrMobile}
@@ -133,44 +155,70 @@ const WelcomeScreen = ({ navigation }) => {
               label="Password"
               placeholder="Enter your password"
               value={formData.password}
-              onChangeText={(value) => handleInputChange('password', value)}
+              onChangeText={value => handleInputChange('password', value)}
               secureTextEntry={true}
               error={validationErrors.password}
-              leftIcon={<VectorIcon name="lock-closed" size={18} color="#6B7280" />}
+              leftIcon={
+                <VectorIcon name="lock-closed" size={18} color="#6B7280" />
+              }
               rightIcon={<VectorIcon name="eye" size={18} color="#6B7280" />}
             />
 
             {/* Login Button */}
             <TouchableOpacity
-              style={[styles.loginButton, loading && styles.loginButtonDisabled]}
+              style={[
+                styles.loginButton,
+                loading && styles.loginButtonDisabled,
+              ]}
               onPress={handleLogin}
               disabled={loading}
               activeOpacity={0.8}
             >
-              <Text style={styles.loginButtonText}>{loading ? 'Signing In...' : 'Login'}</Text>
-              {!loading && <VectorIcon name="arrow-forward" size={18} color="#FFFFFF" />}
+              <Text style={styles.loginButtonText}>
+                {loading ? 'Signing In...' : 'Login'}
+              </Text>
+              {!loading && (
+                <VectorIcon name="arrow-forward" size={18} color="#FFFFFF" />
+              )}
             </TouchableOpacity>
 
             {/* Forgot Password */}
-            <TouchableOpacity style={styles.forgotPasswordButton} onPress={handleForgotPassword}>
-              <Text style={styles.forgotPasswordText}>Forgotten Password? →</Text>
+            <TouchableOpacity
+              style={styles.forgotPasswordButton}
+              onPress={handleForgotPassword}
+            >
+              <Text style={styles.forgotPasswordText}>
+                Forgotten Password? →
+              </Text>
             </TouchableOpacity>
 
             {/* Guest Login */}
-            <TouchableOpacity style={styles.guestButton} onPress={handleGuestLogin} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.guestButton}
+              onPress={handleGuestLogin}
+              activeOpacity={0.8}
+            >
               <VectorIcon name="person" size={16} color="#6B7280" />
               <Text style={styles.guestButtonText}>Login as Guest</Text>
             </TouchableOpacity>
 
             {/* Guest Register */}
-            <TouchableOpacity style={styles.guestRegisterButton} onPress={handleGuestRegister} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.guestRegisterButton}
+              onPress={handleGuestRegister}
+              activeOpacity={0.8}
+            >
               <VectorIcon name="person" size={16} color="#1E40AF" />
-              <Text style={styles.guestRegisterButtonText}>Create Guest Account</Text>
+              <Text style={styles.guestRegisterButtonText}>
+                Create Guest Account
+              </Text>
             </TouchableOpacity>
 
             {/* Register Link */}
             <View style={styles.registerLinkContainer}>
-              <Text style={styles.registerLinkText}>Don't have an account? </Text>
+              <Text style={styles.registerLinkText}>
+                Don't have an account?{' '}
+              </Text>
               <TouchableOpacity onPress={handleRegister}>
                 <Text style={styles.registerLinkButton}>Register Now</Text>
               </TouchableOpacity>

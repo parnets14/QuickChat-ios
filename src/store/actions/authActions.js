@@ -21,7 +21,10 @@ import {
 // Send OTP for registration
 export const sendOTP = createAsyncThunk(
   'auth/sendOTP',
-  async ({ mobile, email, purpose = 'registration' }, { dispatch, rejectWithValue }) => {
+  async (
+    { mobile, email, purpose = 'registration' },
+    { dispatch, rejectWithValue },
+  ) => {
     try {
       dispatch(setLoading(true));
       dispatch(setError(null));
@@ -49,13 +52,16 @@ export const sendOTP = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Verify OTP (separate step)
 export const verifyOTP = createAsyncThunk(
   'auth/verifyOTP',
-  async ({ mobile, email, otp, purpose = 'registration' }, { dispatch, rejectWithValue }) => {
+  async (
+    { mobile, email, otp, purpose = 'registration' },
+    { dispatch, rejectWithValue },
+  ) => {
     try {
       dispatch(setLoading(true));
       dispatch(setError(null));
@@ -81,7 +87,7 @@ export const verifyOTP = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Register user (after OTP verification)
@@ -113,7 +119,7 @@ export const registerUser = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Login with email/password (direct login, no OTP)
@@ -124,10 +130,24 @@ export const loginWithPassword = createAsyncThunk(
       dispatch(setLoading(true));
       dispatch(setError(null));
 
+      console.log('🔐 Starting login with:', {
+        email,
+        mobile,
+        hasPassword: !!password,
+      });
+
       const response = await apiService.login({
         mobile,
         email,
         password,
+      });
+
+      console.log('✅ Login API response received:', response.status);
+      console.log('📦 Response data structure:', {
+        hasData: !!response.data,
+        hasDataData: !!response.data?.data,
+        hasUser: !!response.data?.data?.user,
+        hasToken: !!response.data?.data?.token,
       });
 
       const { user, token, refreshToken } = response.data.data;
@@ -141,15 +161,24 @@ export const loginWithPassword = createAsyncThunk(
       dispatch(setTokens({ accessToken: token, refreshToken }));
       dispatch(setUser(user));
 
+      console.log('✅ Login successful for user:', user.fullName);
+
       return { user, tokens: { accessToken: token, refreshToken } };
     } catch (error) {
+      console.error('❌ Login error details:', {
+        message: error.message,
+        status: error.response?.status,
+        data: error.response?.data,
+        code: error.code,
+      });
+
       const errorMessage = handleApiError(error);
       dispatch(setError(errorMessage));
       return rejectWithValue(errorMessage);
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Send OTP for guest
@@ -180,7 +209,7 @@ export const sendGuestOTP = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Register guest (with OTP)
@@ -213,7 +242,7 @@ export const registerGuest = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Login guest (with OTP)
@@ -244,7 +273,7 @@ export const loginGuest = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Auto login (check stored credentials)
@@ -280,7 +309,7 @@ export const autoLogin = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Logout
@@ -311,7 +340,7 @@ export const logout = createAsyncThunk(
     } finally {
       dispatch(setLoading(false));
     }
-  }
+  },
 );
 
 // Refresh user data
@@ -331,5 +360,5 @@ export const refreshUserData = createAsyncThunk(
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
-  }
+  },
 );

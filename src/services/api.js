@@ -1,6 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_CONFIG, STORAGE_KEYS, ERROR_MESSAGES } from '../config/constants';
+import networkService from './networkService';
 
 // Create axios instance
 const api = axios.create({
@@ -11,9 +12,51 @@ const api = axios.create({
   },
 });
 
+// Network-aware request queue
+let requestQueue = [];
+let isProcessingQueue = false;
+
+// Add network change listener for API requests
+networkService.addListener((event, data) => {
+  console.log('🌐 API service received network event:', event);
+
+  if (event === 'connected' || event === 'reconnect') {
+    processRequestQueue();
+  }
+});
+
+// Process queued requests when network is restored
+const processRequestQueue = async () => {
+  if (isProcessingQueue || requestQueue.length === 0) return;
+
+  isProcessingQueue = true;
+  console.log(`🌐 Processing ${requestQueue.length} queued API requests...`);
+
+  const queue = [...requestQueue];
+  requestQueue = [];
+
+  for (const { config, resolve, reject } of queue) {
+    try {
+      const response = await api(config);
+      resolve(response);
+    } catch (error) {
+      reject(error);
+    }
+  }
+
+  isProcessingQueue = false;
+};
+
 // Request interceptor to add auth token
 api.interceptors.request.use(
-  async (config) => {
+  async config => {
+    console.log('🌐 Making API request:', {
+      method: config.method?.toUpperCase(),
+      url: config.url,
+      baseURL: config.baseURL,
+      fullURL: `${config.baseURL}${config.url}`,
+    });
+
     try {
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
       if (tokens) {
@@ -25,18 +68,50 @@ api.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
+  error => {
+    console.error('🌐 Request interceptor error:', error);
     return Promise.reject(error);
-  }
+  },
 );
 
-// Response interceptor to handle token refresh
+// Response interceptor to handle token refresh and network errors
 api.interceptors.response.use(
-  (response) => {
+  response => {
+    console.log('✅ API response received:', {
+      status: response.status,
+      url: response.config.url,
+      method: response.config.method?.toUpperCase(),
+    });
     return response;
   },
-  async (error) => {
+  async error => {
+    console.error('❌ API response error:', {
+      message: error.message,
+      status: error.response?.status,
+      url: error.config?.url,
+      method: error.config?.method?.toUpperCase(),
+      code: error.code,
+    });
+
     const originalRequest = error.config;
+
+    // Handle network errors
+    if (!error.response && error.code === 'NETWORK_ERROR') {
+      console.log('🌐 Network error detected, checking connectivity...');
+
+      const networkState = await networkService.checkConnection();
+      if (!networkState.isConnected) {
+        console.log('🌐 No network connection, queuing request...');
+
+        return new Promise((resolve, reject) => {
+          requestQueue.push({
+            config: originalRequest,
+            resolve,
+            reject,
+          });
+        });
+      }
+    }
 
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
@@ -45,13 +120,19 @@ api.interceptors.response.use(
         const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
         if (tokens) {
           const { refreshToken } = JSON.parse(tokens);
-          
-          const response = await axios.post(`${API_CONFIG.BASE_URL}/auth/refresh-token`, {
-            refreshToken,
-          });
+
+          const response = await axios.post(
+            `${API_CONFIG.BASE_URL}/auth/refresh-token`,
+            {
+              refreshToken,
+            },
+          );
 
           const newTokens = response.data.tokens;
-          await AsyncStorage.setItem(STORAGE_KEYS.AUTH_TOKENS, JSON.stringify(newTokens));
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.AUTH_TOKENS,
+            JSON.stringify(newTokens),
+          );
 
           // Retry original request with new token
           originalRequest.headers.Authorization = `Bearer ${newTokens.accessToken}`;
@@ -59,138 +140,180 @@ api.interceptors.response.use(
         }
       } catch (refreshError) {
         // Refresh failed, redirect to login
-        await AsyncStorage.multiRemove([STORAGE_KEYS.AUTH_TOKENS, STORAGE_KEYS.USER_DATA]);
+        await AsyncStorage.multiRemove([
+          STORAGE_KEYS.AUTH_TOKENS,
+          STORAGE_KEYS.USER_DATA,
+        ]);
         // You can dispatch a logout action here if using Redux
         console.error('Token refresh failed:', refreshError);
       }
     }
 
     return Promise.reject(error);
-  }
+  },
 );
 
 // API service methods
 export const apiService = {
   // Auth endpoints
-  sendOTP: (data) => api.post('/auth/send-otp', data),
-  verifyOTP: (data) => api.post('/auth/verify-otp', data),
-  register: (data) => api.post('/auth/register', data),
-  login: (data) => api.post('/auth/login', data),
+  sendOTP: data => api.post('/auth/send-otp', data),
+  verifyOTP: data => api.post('/auth/verify-otp', data),
+  register: data => api.post('/auth/register', data),
+  login: data => api.post('/auth/login', data),
   // Test backend connection
   getMe: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
-  refreshToken: (refreshToken) => api.post('/auth/refresh-token', { refreshToken }),
-  updateFCMToken: (fcmToken) => api.post('/auth/fcm-token', { fcmToken }),
+  refreshToken: refreshToken =>
+    api.post('/auth/refresh-token', { refreshToken }),
+  updateFCMToken: fcmToken => api.post('/auth/fcm-token', { fcmToken }),
 
   // Guest Auth endpoints (separate from main auth)
-  sendGuestOTP: (data) => api.post('/guest-auth/send-otp', data),
-  registerGuest: (data) => api.post('/guest-auth/register', data),
-  loginGuest: (data) => api.post('/guest-auth/login', data),
+  sendGuestOTP: data => api.post('/guest-auth/send-otp', data),
+  registerGuest: data => api.post('/guest-auth/register', data),
+  loginGuest: data => api.post('/guest-auth/login', data),
 
   // User endpoints
-  searchProviders: (params) => api.get('/users/search', { params }),
-  getProviderProfile: (id) => api.get(`/users/profile/${id}`),
-  updateProfile: (data) => api.put('/users/profile', data),
-  uploadProfilePhoto: (formData) => api.post('/users/profile-photo', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
-  uploadAadhar: (formData) => api.post('/users/aadhar', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
-  uploadPortfolio: (formData) => api.post('/users/portfolio', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
-  becomeProvider: (data) => api.post('/users/become-provider', data),
-  updateProviderSettings: (data) => api.put('/users/provider-settings', data),
+  searchProviders: params => api.get('/users/search', { params }),
+  getProviderProfile: id => api.get(`/users/profile/${id}`),
+  updateProfile: data => api.put('/users/profile', data),
+  uploadProfilePhoto: formData =>
+    api.post('/users/profile-photo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  uploadAadhar: formData =>
+    api.post('/users/aadhar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  uploadPortfolio: formData =>
+    api.post('/users/portfolio', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  becomeProvider: data => api.post('/users/become-provider', data),
+  updateProviderSettings: data => api.put('/users/provider-settings', data),
   toggleVisibility: () => api.put('/users/toggle-visibility'),
   getDashboard: () => api.get('/users/dashboard'),
-  updateBankDetails: (data) => api.put('/users/bank-details', data),
+  updateBankDetails: data => api.put('/users/bank-details', data),
+  getBankDetails: () => api.get('/users/bank-details'),
   getDocuments: () => api.get('/users/documents'),
 
   // Consultation endpoints
-  createConsultation: (data) => api.post('/consultations', data),
-  getConsultations: (params) => api.get('/consultations', { params }),
-  getConsultation: (id) => api.get(`/consultations/${id}`),
-  getConsultationHistory: (params) => api.get('/consultations/history', { params }),
-  startConsultation: (id) => api.put(`/consultations/${id}/start`),
-  endConsultation: (id) => api.put(`/consultations/${id}/end`),
-  cancelConsultation: (id) => api.put(`/consultations/${id}/cancel`),
+  createConsultation: data => api.post('/consultations', data),
+  getConsultations: params => api.get('/consultations', { params }),
+  getConsultation: id => api.get(`/consultations/${id}`),
+  getConsultationHistory: params =>
+    api.get('/consultations/history', { params }),
+  startConsultation: id => api.put(`/consultations/${id}/start`),
+  endConsultation: id => api.put(`/consultations/${id}/end`),
+  cancelConsultation: id => api.put(`/consultations/${id}/cancel`),
+  approveConsultation: id => api.put(`/consultations/${id}/approve`),
+  rejectConsultation: id => api.put(`/consultations/${id}/reject`),
   submitRating: (id, data) => api.post(`/consultations/${id}/rating`, data),
-  getProviderRatings: (providerId, params) => api.get(`/consultations/provider/${providerId}/ratings`, { params }),
-  
+  getProviderRatings: (providerId, params) =>
+    api.get(`/consultations/provider/${providerId}/ratings`, { params }),
+
   // Consultation messaging
-  sendConsultationMessage: (data) => api.post('/consultations/messages', data),
-  getConsultationMessages: (consultationId, params) => api.get(`/consultations/${consultationId}/messages`, { params }),
-  
+  sendConsultationMessage: data => api.post('/consultations/messages', data),
+  getConsultationMessages: (consultationId, params) =>
+    api.get(`/consultations/${consultationId}/messages`, { params }),
+
   // Call management
-  acceptCall: (data) => api.post('/consultations/accept-call', data),
-  declineCall: (data) => api.post('/consultations/decline-call', data),
+  acceptCall: data => api.post('/consultations/accept-call', data),
+  declineCall: data => api.post('/consultations/decline-call', data),
 
   // Real-time billing endpoints
-  checkAffordability: (data) => api.post('/billing/check-affordability', data),
-  startBilling: (data) => api.post('/billing/start', data),
-  acceptCall: (data) => api.post('/billing/accept', data),
-  billMinute: (data) => api.post('/billing/bill-minute', data),
-  endBilling: (data) => api.post('/billing/end', data),
-  getBillingStatus: (id) => api.get(`/billing/status/${id}`),
+  checkAffordability: data => api.post('/billing/check-affordability', data),
+  startBilling: data => api.post('/billing/start', data),
+  acceptCall: data => api.post('/billing/accept', data),
+  billMinute: data => api.post('/billing/bill-minute', data),
+  endBilling: data => api.post('/billing/end', data),
+  getBillingStatus: id => api.get(`/billing/status/${id}`),
   getOngoingConsultations: () => api.get('/billing/ongoing'),
 
   // Wallet endpoints
   getWalletBalance: () => api.get('/wallet/balance'),
-  getTransactions: (params) => api.get('/payment/transactions', { params }),
+  getTransactions: params => api.get('/payment/transactions', { params }),
 
   // Guest endpoints
   getGuestBalance: () => api.get('/guest-wallet/balance'),
 
   // Notification endpoints
-  getNotifications: (params) => api.get('/notifications', { params }),
-  markNotificationAsRead: (id) => api.put(`/notifications/${id}/read`),
-  deleteNotification: (id) => api.delete(`/notifications/${id}`),
+  getNotifications: params => api.get('/notifications', { params }),
+  markNotificationAsRead: id => api.put(`/notifications/${id}/read`),
+  deleteNotification: id => api.delete(`/notifications/${id}`),
 
   // Earnings endpoints (for providers)
-  getEarnings: (params) => api.get('/earnings', { params }),
+  getEarnings: params => api.get('/earnings', { params }),
   getEarningsDashboard: () => api.get('/earnings/dashboard'),
-  requestWithdrawal: (data) => api.post('/earnings/withdraw', data),
-  getWithdrawals: (params) => api.get('/payment/withdrawals', { params }),
+  requestWithdrawal: data => api.post('/earnings/withdraw', data),
+  getWithdrawals: params => api.get('/payment/withdrawals', { params }),
 
   // Categories
   getCategories: () => api.get('/categories'),
-
-  // Chat endpoints
-  getChatHistory: (providerId) => api.get(`/chat/history/${providerId}`),
-  sendChatMessage: (data) => api.post('/chat/send', data),
+  getChatHistory: providerId => api.get(`/chat/history/${providerId}`),
+  sendChatMessage: data => api.post('/chat/send', data),
   getConversations: () => api.get('/chat/conversations'),
-  markMessagesAsRead: (data) => api.post('/chat/mark-read', data),
+  markMessagesAsRead: data => api.post('/chat/mark-read', data),
 
   // Reviews
-  getReviews: (params) => api.get('/reviews', { params }),
-  getProviderReviews: (providerId, params) => api.get(`/reviews/provider/${providerId}`, { params }),
+  getReviews: params => api.get('/reviews', { params }),
+  getProviderReviews: (providerId, params) =>
+    api.get(`/reviews/provider/${providerId}`, { params }),
 };
 
 // Utility function to fix image URLs for mobile
-export const fixImageUrl = (url) => {
-  if (!url) return null;
-  
-  // If URL contains localhost, replace with the actual IP
-  if (url.includes('localhost:5001')) {
-    return url.replace('localhost:5001', '192.168.1.29:5001');
+export const fixImageUrl = url => {
+  console.log('🖼️ fixImageUrl called with:', url);
+
+  if (!url) {
+    console.log('🖼️ No URL provided, returning null');
+    return null;
   }
-  
-  // If URL is relative, prepend the base URL
+
+  // Skip blob URLs as they won't work in mobile
+  if (url.startsWith('blob:')) {
+    console.log('🖼️ Blob URL detected, returning null (will show placeholder)');
+    return null;
+  }
+
+  let fixedUrl = url;
+
+  // If URL contains localhost or old IPs, replace with the actual host machine IP
+  if (
+    url.includes('localhost:5001') ||
+    url.includes('10.0.2.2:5001') ||
+    url.includes('192.168.0.127:5001')
+  ) {
+    fixedUrl = url.replace(
+      /localhost:5001|10\.0\.2\.2:5001|192\.168\.0\.127:5001/g,
+      '192.168.1.60:5001',
+    );
+    console.log('🖼️ Replaced localhost/IP with host machine IP:', fixedUrl);
+  }
+
+  // If URL is relative, prepend the base URL with host machine IP
   if (url.startsWith('/uploads/')) {
-    const baseUrl = __DEV__ ? 'http://192.168.1.29:5001' : 'https://skillhub-a00h.onrender.com';
-    return `${baseUrl}${url}`;
+    const baseUrl = __DEV__
+      ? 'http://192.168.1.60:5001'
+      : 'https://skillhub-a00h.onrender.com';
+    fixedUrl = `${baseUrl}${url}`;
+    console.log('🖼️ Added base URL to relative path:', fixedUrl);
   }
-  
-  return url;
+
+  // If URL is already absolute and valid, use as is
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    console.log('🖼️ URL is already absolute:', fixedUrl);
+  }
+
+  console.log('🖼️ Final fixed URL:', fixedUrl);
+  return fixedUrl;
 };
 
 // Error handler utility
-export const handleApiError = (error) => {
+export const handleApiError = error => {
   if (error.response) {
     // Server responded with error status
     const { status, data } = error.response;
-    
+
     switch (status) {
       case 400:
         return data.message || ERROR_MESSAGES.VALIDATION_ERROR;
@@ -206,7 +329,10 @@ export const handleApiError = (error) => {
         return data.message || ERROR_MESSAGES.UNKNOWN_ERROR;
     }
   } else if (error.request) {
-    // Network error
+    // Network error - check if it's due to network connectivity
+    if (error.code === 'NETWORK_ERROR' || error.code === 'ECONNABORTED') {
+      return 'Network connection lost. Please check your internet connection and try again.';
+    }
     return ERROR_MESSAGES.NETWORK_ERROR;
   } else {
     // Other error

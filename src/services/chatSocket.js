@@ -1,12 +1,154 @@
 import io from 'socket.io-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_CONFIG, STORAGE_KEYS } from '../config/constants';
+import networkService from './networkService';
 
 class ChatSocketService {
   constructor() {
     this.socket = null;
     this.isConnected = false;
     this.listeners = new Map();
+    this.reconnectAttempts = 0;
+    this.maxReconnectAttempts = 5;
+    this.reconnectTimeout = null;
+    this.isReconnecting = false;
+    this.lastConnectionParams = null;
+
+    // Listen for network changes
+    this.setupNetworkListener();
+  }
+
+  // Setup network change listener
+  setupNetworkListener() {
+    networkService.addListener((event, data) => {
+      console.log('💬 Socket received network event:', event, data);
+
+      switch (event) {
+        case 'disconnected':
+          this.handleNetworkDisconnection();
+          break;
+
+        case 'connected':
+        case 'reconnect':
+          this.handleNetworkReconnection();
+          break;
+
+        case 'network_type_changed':
+          this.handleNetworkTypeChange(data);
+          break;
+      }
+    });
+  }
+
+  // Handle network disconnection
+  handleNetworkDisconnection() {
+    console.log(
+      '💬 Network disconnected, socket will be handled by socket.io reconnection',
+    );
+    // Socket.io will handle reconnection automatically, but we track the state
+    this.isReconnecting = true;
+  }
+
+  // Handle network reconnection
+  async handleNetworkReconnection() {
+    console.log('💬 Network reconnected, checking socket connection...');
+
+    if (!this.socket || !this.isConnected) {
+      console.log('💬 Socket not connected, attempting to reconnect...');
+      await this.reconnect();
+    } else {
+      console.log('💬 Socket already connected');
+    }
+
+    this.isReconnecting = false;
+    this.reconnectAttempts = 0;
+  }
+
+  // Handle network type change (WiFi ↔ Mobile Data)
+  async handleNetworkTypeChange(data) {
+    console.log('💬 Network type changed, checking socket stability...', data);
+
+    // Give the connection a moment to stabilize
+    setTimeout(async () => {
+      if (!this.socket || !this.isConnected) {
+        console.log(
+          '💬 Socket disconnected after network change, reconnecting...',
+        );
+        await this.reconnect();
+      } else {
+        // Test the connection
+        this.testConnection();
+      }
+    }, 2000);
+  }
+
+  // Test socket connection
+  testConnection() {
+    if (this.socket && this.isConnected) {
+      console.log('💬 Testing socket connection...');
+
+      const timeout = setTimeout(() => {
+        console.log('💬 Connection test timeout, reconnecting...');
+        this.reconnect();
+      }, 5000);
+
+      this.socket.emit('ping', response => {
+        clearTimeout(timeout);
+        console.log('💬 Connection test successful:', response);
+      });
+    }
+  }
+
+  // Join user room for incoming call notifications
+  async joinUserRoom() {
+    try {
+      // Get current user from storage
+      const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      const userInfo = await AsyncStorage.getItem(STORAGE_KEYS.USER_DATA);
+
+      if (!tokens || !userInfo) {
+        console.log('💬 No user info available, cannot join user room');
+        return;
+      }
+
+      const user = JSON.parse(userInfo);
+      const userId = user._id || user.id;
+
+      if (!userId) {
+        console.log('💬 No user ID available, cannot join user room');
+        return;
+      }
+
+      console.log('💬 Joining user room for incoming calls:', userId);
+
+      if (this.socket && this.isConnected) {
+        // User room is automatically joined by backend on connection
+        // No need to emit user:join as backend handles this in socket connection
+        console.log(
+          '💬 User room automatically joined by backend on connection',
+        );
+
+        // Join provider room if user is a service provider
+        if (user.isServiceProvider) {
+          console.log('💬 Also joining provider room:', userId);
+          // Temporarily disable to debug bind error
+          // this.socket.emit('provider:join', {
+          //   providerId: userId,
+          // });
+          console.log(
+            '💬 Provider room join temporarily disabled for debugging',
+          );
+        }
+
+        console.log(
+          '✅ User room setup complete for incoming call notifications',
+        );
+      } else {
+        console.log('💬 Socket not connected, cannot join user room');
+      }
+    } catch (error) {
+      console.error('❌ Error joining user room:', error);
+    }
   }
 
   async connect() {
@@ -16,41 +158,44 @@ class ChatSocketService {
         return this.socket;
       }
 
+      // Check network connectivity first
+      const networkState = await networkService.checkConnection();
+      if (!networkState.isConnected) {
+        throw new Error('No internet connection available');
+      }
+
       // Get auth token
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
       let token = null;
-      
+
       if (tokens) {
         const { accessToken } = JSON.parse(tokens);
         token = accessToken;
       }
 
+      // Store connection params for reconnection
+      this.lastConnectionParams = { token };
+
       console.log('💬 Connecting to chat socket...', {
         url: API_CONFIG.SOCKET_URL,
-        hasToken: !!token
+        hasToken: !!token,
+        networkType: networkState.type,
       });
 
       this.socket = io(API_CONFIG.SOCKET_URL, {
         auth: { token },
         transports: ['websocket', 'polling'],
         timeout: 10000,
+        reconnection: true,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
+        maxReconnectionAttempts: 5,
+        randomizationFactor: 0.5,
       });
 
       // Set up event listeners
-      this.socket.on('connect', () => {
-        console.log('💬 Chat socket connected');
-        this.isConnected = true;
-      });
-
-      this.socket.on('connect_error', (error) => {
-        console.error('💬 Chat socket connection error:', error);
-        this.isConnected = false;
-      });
-
-      this.socket.on('disconnect', (reason) => {
-        console.log('💬 Chat socket disconnected:', reason);
-        this.isConnected = false;
-      });
+      this.setupSocketListeners();
 
       return this.socket;
     } catch (error) {
@@ -59,9 +204,158 @@ class ChatSocketService {
     }
   }
 
+  // Setup socket event listeners
+  setupSocketListeners() {
+    if (!this.socket) return;
+
+    this.socket.on('connect', () => {
+      console.log('💬 Chat socket connected');
+      this.isConnected = true;
+      this.isReconnecting = false;
+      this.reconnectAttempts = 0;
+
+      if (this.reconnectTimeout) {
+        clearTimeout(this.reconnectTimeout);
+        this.reconnectTimeout = null;
+      }
+
+      // Join user room for incoming call notifications
+      this.joinUserRoom();
+    });
+
+    this.socket.on('connect_error', error => {
+      console.error('💬 Chat socket connection error:', error);
+      this.isConnected = false;
+      this.handleConnectionError(error);
+    });
+
+    this.socket.on('disconnect', reason => {
+      console.log('💬 Chat socket disconnected:', reason);
+      this.isConnected = false;
+
+      // Handle different disconnect reasons
+      if (reason === 'io server disconnect') {
+        // Server initiated disconnect, try to reconnect
+        this.scheduleReconnect();
+      } else if (reason === 'transport close' || reason === 'transport error') {
+        // Network issues, wait for network service to handle
+        console.log(
+          '💬 Network-related disconnect, waiting for network service...',
+        );
+      }
+    });
+
+    this.socket.on('reconnect', attemptNumber => {
+      console.log('💬 Socket reconnected after', attemptNumber, 'attempts');
+      this.isConnected = true;
+      this.isReconnecting = false;
+      this.reconnectAttempts = 0;
+
+      // Rejoin user room after reconnection
+      this.joinUserRoom();
+    });
+
+    this.socket.on('reconnect_attempt', attemptNumber => {
+      console.log('💬 Socket reconnection attempt:', attemptNumber);
+    });
+
+    this.socket.on('reconnect_error', error => {
+      console.error('💬 Socket reconnection error:', error);
+    });
+
+    this.socket.on('reconnect_failed', () => {
+      console.error('💬 Socket reconnection failed after all attempts');
+      this.isConnected = false;
+      this.isReconnecting = false;
+    });
+  }
+
+  // Handle connection errors
+  handleConnectionError(error) {
+    console.error('💬 Socket connection error:', error);
+
+    // Check if it's a network issue
+    networkService.checkConnection().then(state => {
+      if (!state.isConnected) {
+        console.log('💬 Connection error due to network issue');
+      } else {
+        console.log('💬 Connection error despite network being available');
+        this.scheduleReconnect();
+      }
+    });
+  }
+
+  // Schedule reconnection with exponential backoff
+  scheduleReconnect() {
+    if (
+      this.isReconnecting ||
+      this.reconnectAttempts >= this.maxReconnectAttempts
+    ) {
+      return;
+    }
+
+    this.isReconnecting = true;
+    this.reconnectAttempts++;
+
+    const delay = Math.min(
+      1000 * Math.pow(2, this.reconnectAttempts - 1),
+      10000,
+    );
+    console.log(
+      `💬 Scheduling reconnect in ${delay}ms (attempt ${this.reconnectAttempts})`,
+    );
+
+    this.reconnectTimeout = setTimeout(() => {
+      this.reconnect();
+    }, delay);
+  }
+
+  // Reconnect to socket
+  async reconnect() {
+    try {
+      console.log('💬 Attempting to reconnect socket...');
+
+      // Disconnect existing socket
+      if (this.socket) {
+        this.socket.removeAllListeners();
+        this.socket.disconnect();
+        this.socket = null;
+      }
+
+      this.isConnected = false;
+
+      // Wait a moment before reconnecting
+      await new Promise(resolve => setTimeout(resolve, 1000));
+
+      // Reconnect
+      await this.connect();
+
+      console.log('💬 Socket reconnection successful');
+    } catch (error) {
+      console.error('💬 Socket reconnection failed:', error);
+
+      if (this.reconnectAttempts < this.maxReconnectAttempts) {
+        this.scheduleReconnect();
+      } else {
+        console.error('💬 Max reconnection attempts reached');
+        this.isReconnecting = false;
+      }
+    }
+  }
+
   disconnect() {
+    console.log('💬 Disconnecting chat socket');
+
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+
+    this.isReconnecting = false;
+    this.reconnectAttempts = 0;
+
     if (this.socket) {
-      console.log('💬 Disconnecting chat socket');
+      this.socket.removeAllListeners();
       this.socket.disconnect();
       this.socket = null;
       this.isConnected = false;
@@ -72,11 +366,15 @@ class ChatSocketService {
   // Join a consultation room (for chat messages)
   joinConsultation(consultationId, providerId, userId) {
     if (this.socket && this.isConnected) {
-      console.log('💬 Joining consultation room:', { consultationId, providerId, userId });
+      console.log('💬 Joining consultation room:', {
+        consultationId,
+        providerId,
+        userId,
+      });
       this.socket.emit('consultation:join', {
         consultationId,
         providerId,
-        userId
+        userId,
       });
     }
   }

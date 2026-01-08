@@ -4,59 +4,62 @@ import {
   Text,
   StyleSheet,
   StatusBar,
-  ScrollView,
   TouchableOpacity,
   FlatList,
   TextInput,
-  Modal,
   RefreshControl,
   Alert,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
-import { searchProviders, getCategories } from '../../store/actions/providerActions';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
+import {
+  searchProviders,
+  getCategories,
+} from '../../store/actions/providerActions';
 import {
   selectProviders,
-  selectCategories,
   selectProviderLoading,
   selectPagination,
-  selectSearchParams,
 } from '../../store/slices/providerSlice';
-import { selectUser, selectIsAuthenticated } from '../../store/slices/authSlice';
+import {
+  selectUser,
+  selectIsAuthenticated,
+} from '../../store/slices/authSlice';
 
 // Import components
-import ProviderCard from '../../components/provider/ProviderCard';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
 import VectorIcon from '../../components/common/VectorIcon';
+import CallRequestModal from '../../components/call/CallRequestModal';
+import { fixImageUrl } from '../../services/api';
 
 const SearchScreen = ({ route, navigation }) => {
   const dispatch = useDispatch();
   const { category, quickChat } = route.params || {};
-  
+
   // Selectors
   const providers = useSelector(selectProviders);
-  const categories = useSelector(selectCategories);
   const loading = useSelector(selectProviderLoading);
   const pagination = useSelector(selectPagination);
-  const searchParams = useSelector(selectSearchParams);
   const user = useSelector(selectUser);
   const isAuthenticated = useSelector(selectIsAuthenticated);
-  
+
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('fees'); // Default to fees like web
-  const [showFilters, setShowFilters] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [availableLanguages, setAvailableLanguages] = useState([]);
-  const [filters, setFilters] = useState({
-    profession: '',
-    language: '',
-    maxPrice: '',
-    consultationType: quickChat ? 'chat' : '',
-  });
-  const [tempFilters, setTempFilters] = useState(filters);
+
+  // Call modal state
+  const [showCallModal, setShowCallModal] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState(null);
+  const [selectedCallType, setSelectedCallType] = useState(null);
 
   useEffect(() => {
     loadInitialData();
@@ -64,134 +67,116 @@ const SearchScreen = ({ route, navigation }) => {
 
   useEffect(() => {
     if (category || quickChat) {
-      handleSearch();
+      fetchProviders();
     }
   }, [category, quickChat]);
 
   // Debounced search like web version
   useEffect(() => {
     const searchTimeout = setTimeout(() => {
-      handleSearch();
+      fetchProviders();
     }, 500); // Debounce search
 
     return () => clearTimeout(searchTimeout);
-  }, [searchQuery, filters, sortBy]);
+  }, [searchQuery, sortBy]);
 
   const loadInitialData = useCallback(async () => {
     try {
       console.log('🔄 Loading initial data...');
       await dispatch(getCategories());
-      await handleSearch();
+      await fetchProviders();
       console.log('✅ Initial data loaded');
     } catch (error) {
       console.error('❌ Error loading initial data:', error);
     }
-  }, [dispatch, handleSearch]);
+  }, [dispatch, fetchProviders]);
 
-  const handleSearch = useCallback(async (loadMore = false) => {
-    try {
-      const searchFilters = {
-        page: loadMore ? (pagination?.page || 1) + 1 : 1,
-        limit: 20,
-      };
+  // Fetch providers from API
+  const fetchProviders = useCallback(
+    async (loadMore = false) => {
+      try {
+        const searchFilters = {
+          page: loadMore ? (pagination?.page || 1) + 1 : 1,
+          limit: 10, // Show 10 providers per page
+        };
 
-      // Add search query
-      if (searchQuery.trim()) {
-        searchFilters.q = searchQuery.trim();
-      }
+        // Add search query
+        if (searchQuery.trim()) {
+          searchFilters.q = searchQuery.trim();
+        }
 
-      // Add filters (matching web API)
-      if (filters.profession) {
-        searchFilters.profession = filters.profession;
+        const response = await dispatch(searchProviders(searchFilters));
+      } catch (error) {
+        console.error('Error searching providers:', error);
+        Alert.alert('Error', 'Failed to search advisors. Please try again.');
       }
-      if (filters.language) {
-        searchFilters.language = filters.language;
-      }
-      if (filters.maxPrice) {
-        searchFilters.maxPrice = filters.maxPrice;
-      }
-      if (filters.consultationType) {
-        searchFilters.consultationType = filters.consultationType;
-      }
-
-      console.log('🔍 Searching with filters:', searchFilters);
-      
-      const result = await dispatch(searchProviders(searchFilters));
-      
-      console.log('🔍 Search result:', result);
-      
-      // Extract languages from results for filter dropdown (like web)
-      if (result.payload && result.payload.providers) {
-        const allLanguages = new Set();
-        result.payload.providers.forEach(provider => {
-          if (provider.languagesKnown && Array.isArray(provider.languagesKnown)) {
-            provider.languagesKnown.forEach(lang => {
-              if (lang && lang.trim()) {
-                allLanguages.add(lang.trim());
-              }
-            });
-          }
-        });
-        setAvailableLanguages(Array.from(allLanguages).sort());
-      }
-    } catch (error) {
-      console.error('Error searching providers:', error);
-      Alert.alert('Error', 'Failed to search advisors. Please try again.');
-    }
-  }, [dispatch, searchQuery, filters, pagination?.page]);
+    },
+    [dispatch, searchQuery], // Remove pagination and providers dependencies to prevent infinite loops
+  );
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await handleSearch();
+    await fetchProviders();
     setRefreshing(false);
-  }, [handleSearch]);
+  }, [fetchProviders]);
 
-  const handleConsultationPress = useCallback((provider, mode) => {
-    // Check if provider is available
-    if (provider.consultationStatus !== 'available') {
-      Alert.alert(
-        'Provider Unavailable',
-        `${provider.fullName || provider.name} is currently ${provider.consultationStatus}. Please try again later or choose another provider.`
-      );
-      return;
-    }
+  const handleConsultationPress = useCallback(
+    (provider, mode) => {
+      // Check if provider is available
+      if (provider.consultationStatus !== 'available') {
+        Alert.alert(
+          'Provider Unavailable',
+          `${provider.fullName || provider.name} is currently ${
+            provider.consultationStatus
+          }. Please try again later or choose another provider.`,
+        );
+        return;
+      }
 
-    // Check authentication like web version
-    if (!isAuthenticated) {
-      Alert.alert(
-        'Authentication Required',
-        'Please log in or continue as guest to send consultation requests.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Login', onPress: () => navigation.navigate('Auth') },
-        ]
-      );
-      return;
-    }
+      // Check authentication like web version
+      if (!isAuthenticated) {
+        Alert.alert(
+          'Authentication Required',
+          'Please log in or continue as guest to send consultation requests.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Login', onPress: () => navigation.navigate('Auth') },
+          ],
+        );
+        return;
+      }
 
-    // Handle different consultation types
-    if (mode === 'chat') {
-      // Navigate to chat (free)
-      navigation.navigate('Chat', {
-        providerId: provider._id,
-        providerName: provider.fullName || provider.name,
-      });
-    } else if (mode === 'audio' || mode === 'video') {
-      // Navigate to provider profile for paid consultations
-      navigation.navigate('ProviderProfile', {
-        providerId: provider._id,
-        selectedMode: mode,
-      });
-    }
-  }, [isAuthenticated, navigation]);
+      // Handle different consultation types like web version
+      if (mode === 'chat') {
+        // Navigate directly to consultation room for free chat (like web)
+        navigation.navigate('ConsultationRoom', {
+          providerId: provider._id,
+          providerName: provider.fullName || provider.name,
+          mode: 'chat',
+          consultationType: 'chat',
+          isDirectChat: true, // Free chat
+        });
+      } else if (mode === 'audio' || mode === 'video') {
+        // Show call modal like web app
+        setSelectedProvider(provider);
+        setSelectedCallType(mode);
+        setShowCallModal(true);
+      }
+    },
+    [isAuthenticated, navigation],
+  );
 
   // Sort providers like web version - memoized to prevent re-renders
   const sortedProviders = useMemo(() => {
     let sorted = [...providers];
-    
+
     switch (sortBy) {
       case 'name':
-        sorted.sort((a, b) => (a.fullName || a.name || '').localeCompare(b.fullName || b.name || ''));
+        sorted.sort((a, b) =>
+          (a.fullName || a.name || '').localeCompare(
+            b.fullName || b.name || '',
+          ),
+        );
         break;
       case 'language':
         sorted.sort((a, b) => {
@@ -201,50 +186,368 @@ const SearchScreen = ({ route, navigation }) => {
         });
         break;
       case 'rating':
-        sorted.sort((a, b) => (b.rating?.average || 0) - (a.rating?.average || 0));
+        sorted.sort(
+          (a, b) => (b.rating?.average || 0) - (a.rating?.average || 0),
+        );
         break;
       case 'fees':
         // Sort by lowest fees (like web)
         sorted.sort((a, b) => {
-          const getMainRate = (provider) => {
+          const getMainRate = provider => {
             const rates = provider.rates || {};
-            return rates.perMinute?.audioVideo ?? rates.audio ?? rates.video ?? rates.chat ?? 0;
+            return (
+              rates.perMinute?.audioVideo ??
+              rates.audio ??
+              rates.video ??
+              rates.chat ??
+              0
+            );
           };
           return getMainRate(a) - getMainRate(b);
+        });
+        break;
+      case 'place':
+        // Sort by place alphabetically (like web)
+        sorted.sort((a, b) => {
+          const aPlace = a.place
+            ? `${a.place.city || ''}, ${a.place.state || ''}`
+                .trim()
+                .replace(/^,|,$/, '')
+            : a.location || 'India';
+          const bPlace = b.place
+            ? `${b.place.city || ''}, ${b.place.state || ''}`
+                .trim()
+                .replace(/^,|,$/, '')
+            : b.location || 'India';
+          return aPlace.localeCompare(bPlace);
         });
         break;
       default:
         break;
     }
-    
+
     return sorted;
   }, [providers, sortBy]);
 
-  const handleProviderPress = (provider) => {
-    console.log('🔍 Navigating to provider profile:', provider._id);
-    navigation.navigate('ProviderProfile', { 
-      providerId: provider._id,
-      provider: provider // Pass the provider data as well for immediate display
-    });
-  };
+  // Memoized provider card for better performance
+  const renderProviderCard = useCallback(
+    ({ item: provider }) => {
+      const isAvailable = provider.consultationStatus === 'available';
 
-  const handleApplyFilters = () => {
-    setFilters(tempFilters);
-    setShowFilters(false);
-    handleSearch();
-  };
+      // Helper function to get valid image URL
+      const getValidImageUrl = imageUrl => {
+        return fixImageUrl(imageUrl);
+      };
 
-  const handleClearFilters = () => {
-    const clearedFilters = {
-      profession: '',
-      language: '',
-      maxPrice: '',
-      consultationType: '',
-    };
-    setTempFilters(clearedFilters);
-    setFilters(clearedFilters);
+      // Helper function to get rating value
+      const getRatingValue = () => {
+        if (typeof provider.rating === 'number') {
+          return provider.rating;
+        }
+        if (provider.rating && typeof provider.rating.average === 'number') {
+          return provider.rating.average;
+        }
+        return 4.5; // Default rating
+      };
+
+      // Helper function to get review count
+      const getReviewCount = () => {
+        if (provider.totalReviews) return provider.totalReviews;
+        if (provider.rating && provider.rating.count)
+          return provider.rating.count;
+        return 0;
+      };
+
+      const renderStars = rating => {
+        const stars = Math.floor(rating);
+        return [...Array(5)].map((_, i) => (
+          <VectorIcon
+            key={i}
+            name="star"
+            size={12}
+            color={i < stars ? '#FFD700' : '#E5E7EB'}
+            filled={i < stars}
+          />
+        ));
+      };
+
+      return (
+        <TouchableOpacity
+          style={styles.providerCard}
+          onPress={() => handleProviderPress(provider)}
+          activeOpacity={0.95}
+        >
+          {/* Header Section */}
+          <View style={styles.cardHeader}>
+            <View style={styles.avatarContainer}>
+              {(() => {
+                const validImageUrl = getValidImageUrl(provider.profilePhoto);
+                console.log('🖼️ Image URL for provider:', {
+                  providerId: provider._id,
+                  originalUrl: provider.profilePhoto,
+                  fixedUrl: validImageUrl,
+                });
+
+                return validImageUrl ? (
+                  <Image
+                    source={{ uri: validImageUrl }}
+                    style={styles.avatar}
+                    onError={error => {
+                      console.log('❌ Image failed to load:', {
+                        url: validImageUrl,
+                        error: error.nativeEvent.error,
+                        provider: provider.fullName || provider.name,
+                      });
+                    }}
+                    onLoad={() => {
+                      console.log('✅ Image loaded successfully:', {
+                        url: validImageUrl,
+                        provider: provider.fullName || provider.name,
+                      });
+                    }}
+                    onLoadStart={() => {
+                      console.log('🔄 Image loading started:', validImageUrl);
+                    }}
+                  />
+                ) : (
+                  <View style={styles.avatarPlaceholder}>
+                    <Text style={styles.avatarText}>
+                      {(provider.fullName || provider.name || 'P')
+                        .charAt(0)
+                        .toUpperCase()}
+                    </Text>
+                  </View>
+                );
+              })()}
+              {provider.isVerified && (
+                <View style={styles.verifiedBadge}>
+                  <VectorIcon
+                    name="checkmark"
+                    size={10}
+                    color={COLORS.surface}
+                  />
+                </View>
+              )}
+            </View>
+
+            <View style={styles.providerInfo}>
+              <Text style={styles.providerName} numberOfLines={1}>
+                {provider.fullName || provider.name}
+              </Text>
+              <Text style={styles.profession} numberOfLines={1}>
+                {provider.profession}
+              </Text>
+
+              {/* Rating */}
+              <View style={styles.ratingContainer}>
+                <View style={styles.starsContainer}>
+                  {renderStars(getRatingValue())}
+                </View>
+                <Text style={styles.ratingText}>
+                  {getRatingValue().toFixed(1)}
+                </Text>
+                <Text style={styles.reviewCount}>({getReviewCount()})</Text>
+              </View>
+
+              {/* Location */}
+              {(provider.place || provider.location) && (
+                <View style={styles.locationContainer}>
+                  <VectorIcon
+                    name="location"
+                    size={12}
+                    color={COLORS.textSecondary}
+                  />
+                  <Text style={styles.locationText} numberOfLines={1}>
+                    {provider.place
+                      ? `${provider.place.city || ''}, ${
+                          provider.place.state || ''
+                        }`
+                          .trim()
+                          .replace(/^,|,$/, '') || 'India'
+                      : provider.location || 'India'}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Status Badge */}
+            <View style={styles.statusContainer}>
+              <View
+                style={[
+                  styles.statusBadge,
+                  isAvailable ? styles.available : styles.unavailable,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statusDot,
+                    isAvailable ? styles.availableDot : styles.unavailableDot,
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.statusText,
+                    isAvailable ? styles.availableText : styles.unavailableText,
+                  ]}
+                >
+                  {isAvailable
+                    ? 'Available'
+                    : provider.consultationStatus || 'Offline'}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Bio Section */}
+          {provider.bio && (
+            <View style={styles.bioSection}>
+              <Text style={styles.bioText} numberOfLines={2}>
+                {provider.bio}
+              </Text>
+            </View>
+          )}
+
+          {/* Languages */}
+          {provider.languagesKnown && provider.languagesKnown.length > 0 && (
+            <View style={styles.languagesSection}>
+              <Text style={styles.sectionLabel}>Languages</Text>
+              <View style={styles.languagesContainer}>
+                {provider.languagesKnown.slice(0, 3).map((language, index) => (
+                  <View key={index} style={styles.languageTag}>
+                    <Text style={styles.languageText}>{language}</Text>
+                  </View>
+                ))}
+                {provider.languagesKnown.length > 3 && (
+                  <View style={styles.languageTag}>
+                    <Text style={styles.languageText}>
+                      +{provider.languagesKnown.length - 3}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* Pricing Section */}
+          <View style={styles.pricingSection}>
+            <Text style={styles.sectionLabel}>Pricing</Text>
+            <View style={styles.pricingRow}>
+              {/* Chat - Always Free */}
+              <View style={styles.priceItem}>
+                <VectorIcon name="chatbubble" size={14} color="#2563EB" />
+                <Text style={styles.priceLabel}>Chat</Text>
+                <Text style={styles.freePriceValue}>FREE</Text>
+              </View>
+
+              {/* Audio & Video */}
+              {(provider.consultationModes?.audio ||
+                provider.consultationModes?.video) && (
+                <View style={styles.priceItem}>
+                  <View style={styles.callIcons}>
+                    <VectorIcon name="mic" size={12} color="#7C3AED" />
+                    <VectorIcon name="videocam" size={12} color="#DC2626" />
+                  </View>
+                  <Text style={styles.priceLabel}>Audio & Video</Text>
+                  <Text style={styles.paidPriceValue}>
+                    ₹
+                    {provider.rates?.perMinute?.audioVideo ??
+                      provider.rates?.perMinute?.audio ??
+                      provider.rates?.audio ??
+                      provider.rates?.video ??
+                      50}
+                    /min
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Quick Actions */}
+          <View style={styles.quickActionsSection}>
+            <Text style={styles.sectionLabel}>Quick Start</Text>
+            <View style={styles.quickActionsRow}>
+              {provider.consultationModes?.chat && (
+                <TouchableOpacity
+                  style={[
+                    styles.quickActionBtn,
+                    styles.chatBtn,
+                    !isAvailable && styles.disabledBtn,
+                  ]}
+                  onPress={() =>
+                    isAvailable && handleConsultationPress(provider, 'chat')
+                  }
+                  disabled={!isAvailable}
+                >
+                  <VectorIcon name="chatbubble" size={16} color="#FFFFFF" />
+                  <Text
+                    style={[
+                      styles.actionBtnText,
+                      !isAvailable && styles.disabledText,
+                    ]}
+                  >
+                    Chat
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {provider.consultationModes?.audio && (
+                <TouchableOpacity
+                  style={[
+                    styles.quickActionBtn,
+                    styles.audioBtn,
+                    !isAvailable && styles.disabledBtn,
+                  ]}
+                  onPress={() =>
+                    isAvailable && handleConsultationPress(provider, 'audio')
+                  }
+                  disabled={!isAvailable}
+                >
+                  <VectorIcon name="mic" size={16} color="#FFFFFF" />
+                  <Text
+                    style={[
+                      styles.actionBtnText,
+                      !isAvailable && styles.disabledText,
+                    ]}
+                  >
+                    Audio
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {provider.consultationModes?.video && (
+                <TouchableOpacity
+                  style={[
+                    styles.quickActionBtn,
+                    styles.videoBtn,
+                    !isAvailable && styles.disabledBtn,
+                  ]}
+                  onPress={() =>
+                    isAvailable && handleConsultationPress(provider, 'video')
+                  }
+                  disabled={!isAvailable}
+                >
+                  <VectorIcon name="videocam" size={16} color="#FFFFFF" />
+                  <Text
+                    style={[
+                      styles.actionBtnText,
+                      !isAvailable && styles.disabledText,
+                    ]}
+                  >
+                    Video
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </TouchableOpacity>
+      );
+    },
+    [handleConsultationPress],
+  ); // Add dependencies for useCallback
+
+  const handleClearSearch = () => {
     setSearchQuery('');
-    handleSearch();
+    fetchProviders();
   };
 
   const renderHeader = () => (
@@ -255,18 +558,10 @@ const SearchScreen = ({ route, navigation }) => {
       >
         <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
       </TouchableOpacity>
-      
+
       <Text style={styles.headerTitle}>Find Advisors</Text>
-      
-      <TouchableOpacity
-        style={styles.filterButton}
-        onPress={() => setShowFilters(true)}
-      >
-        <VectorIcon name="analytics" size={20} color={COLORS.primary} />
-        {(filters.profession || filters.language || filters.maxPrice || filters.consultationType) && (
-          <View style={styles.filterIndicator} />
-        )}
-      </TouchableOpacity>
+
+      <View style={styles.headerSpacer} />
     </View>
   );
 
@@ -275,10 +570,15 @@ const SearchScreen = ({ route, navigation }) => {
       {/* Search Bar */}
       <View style={styles.searchContainer}>
         <View style={styles.searchBar}>
-          <VectorIcon name="search" size={20} color={COLORS.primary} style={styles.searchIcon} />
+          <VectorIcon
+            name="search"
+            size={20}
+            color={COLORS.primary}
+            style={styles.searchIcon}
+          />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by anything, name, profession"
+            placeholder="Search anything"
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
@@ -295,99 +595,65 @@ const SearchScreen = ({ route, navigation }) => {
         </View>
       </View>
 
-      {/* Filter and Sort Row */}
-      <View style={styles.filterSortRow}>
-        <TouchableOpacity
-          style={styles.filterToggleButton}
-          onPress={() => setShowFilters(!showFilters)}
-        >
-          <VectorIcon name="analytics" size={16} color={COLORS.primary} />
-          <Text style={styles.filterToggleText}>Filters</Text>
-          {(filters.profession || filters.language || filters.maxPrice || filters.consultationType) && (
-            <View style={styles.filterDot} />
-          )}
-        </TouchableOpacity>
-        
-        {/* Inline Sort Options */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortScrollView}>
-          <View style={styles.inlineSortOptions}>
-            {[
-              { value: 'name', label: 'Name', icon: 'person' },
-              { value: 'language', label: 'Language', icon: 'chatbubble' },
-              { value: 'rating', label: 'Rating', icon: 'star' },
-              { value: 'fees', label: 'Fees (Low to High)', icon: 'wallet' }
-            ].map((option) => (
-              <TouchableOpacity
-                key={option.value}
-                onPress={() => setSortBy(option.value)}
-                style={[
-                  styles.inlineSortOption,
-                  sortBy === option.value && styles.inlineSortOptionActive
-                ]}
-              >
-                <VectorIcon 
-                  name={option.icon} 
-                  size={12} 
-                  color={sortBy === option.value ? COLORS.surface : COLORS.primary} 
-                />
-                <Text style={[
-                  styles.inlineSortOptionText,
-                  sortBy === option.value && styles.inlineSortOptionTextActive
-                ]}>
-                  {option.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
-      </View>
-    </View>
-  );
-
-  const renderSortOptions = () => (
-    <View style={styles.sortSection}>
-      <View style={styles.sortHeader}>
-        <VectorIcon name="analytics" size={16} color={COLORS.primary} />
-        <Text style={styles.sortTitle}>Sort by:</Text>
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortScrollView}>
-        <View style={styles.sortOptions}>
+      {/* Sort Options - Like Web */}
+      <View style={styles.sortRow}>
+        <View style={styles.sortHeader}>
+          <Text style={styles.sortTitle}>Sort by:</Text>
+        </View>
+        <View style={styles.sortOptionsContainer}>
           {[
             { value: 'name', label: 'Name', icon: 'person' },
             { value: 'language', label: 'Language', icon: 'chatbubble' },
             { value: 'rating', label: 'Rating', icon: 'star' },
-            { value: 'fees', label: 'Fees (Low to High)', icon: 'wallet' }
-          ].map((option) => (
+            { value: 'fees', label: 'Fees (Low to High)', icon: 'wallet' },
+            { value: 'place', label: 'Place', icon: 'location' },
+          ].map(option => (
             <TouchableOpacity
               key={option.value}
               onPress={() => setSortBy(option.value)}
               style={[
                 styles.sortOption,
-                sortBy === option.value && styles.sortOptionActive
+                sortBy === option.value && styles.sortOptionActive,
               ]}
             >
-              <VectorIcon 
-                name={option.icon} 
-                size={14} 
-                color={sortBy === option.value ? COLORS.surface : COLORS.primary} 
+              <VectorIcon
+                name={option.icon}
+                size={14}
+                color={
+                  sortBy === option.value ? COLORS.surface : COLORS.primary
+                }
               />
-              <Text style={[
-                styles.sortOptionText,
-                sortBy === option.value && styles.sortOptionTextActive
-              ]}>
+              <Text
+                style={[
+                  styles.sortOptionText,
+                  sortBy === option.value && styles.sortOptionTextActive,
+                ]}
+              >
                 {option.label}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
-      </ScrollView>
+      </View>
     </View>
   );
+
+  const handleProviderPress = provider => {
+    console.log('🔍 Navigating to provider profile:', provider._id);
+    navigation.navigate('ProviderProfile', {
+      providerId: provider._id,
+      provider: provider, // Pass the provider data as well for immediate display
+    });
+  };
 
   const renderResultsHeader = () => (
     <View style={styles.resultsHeader}>
       <Text style={styles.resultsCount}>
-        {loading ? 'Searching...' : `Showing all ${sortedProviders.length} advisors`}
+        {loading
+          ? 'Searching...'
+          : `Showing ${sortedProviders.length} of ${
+              pagination?.total || 0
+            } advisors`}
       </Text>
     </View>
   );
@@ -413,8 +679,8 @@ const SearchScreen = ({ route, navigation }) => {
           </Text>
           <Button
             title="Clear Search"
-            onPress={handleClearFilters}
-            style={styles.clearButton}
+            onPress={handleClearSearch}
+            style={styles.clearSearchButton}
           />
         </View>
       );
@@ -423,15 +689,8 @@ const SearchScreen = ({ route, navigation }) => {
     return (
       <FlatList
         data={sortedProviders}
-        renderItem={({ item }) => (
-          <ProviderCard
-            provider={item}
-            onPress={handleProviderPress}
-            onConsultationPress={handleConsultationPress}
-            style={styles.providerCard}
-          />
-        )}
-        keyExtractor={(item) => item._id}
+        renderItem={renderProviderCard}
+        keyExtractor={item => item._id}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -442,11 +701,15 @@ const SearchScreen = ({ route, navigation }) => {
           />
         }
         onEndReached={() => {
-          if (pagination.hasMore && !loading) {
-            handleSearch(true);
+          if (
+            pagination?.hasMore &&
+            !loading &&
+            sortedProviders?.length >= 10
+          ) {
+            fetchProviders(true);
           }
         }}
-        onEndReachedThreshold={0.1}
+        onEndReachedThreshold={0.3} // Increased from 0.1 for better lazy loading
         ListFooterComponent={() => {
           if (loading && (sortedProviders?.length || 0) > 0) {
             return (
@@ -455,124 +718,77 @@ const SearchScreen = ({ route, navigation }) => {
               </View>
             );
           }
+
+          // Show "Load More" button if we have providers and there might be more
+          const shouldShowLoadMore =
+            !loading &&
+            (sortedProviders?.length || 0) >= 10 &&
+            pagination?.hasMore === true; // Only show if explicitly true
+
+          if (shouldShowLoadMore) {
+            return (
+              <View style={styles.loadMoreContainer}>
+                <TouchableOpacity
+                  style={styles.loadMoreButton}
+                  onPress={() => {
+                    fetchProviders(true);
+                  }}
+                >
+                  <Text style={styles.loadMoreText}>Load More Advisors</Text>
+                  <VectorIcon
+                    name="chevron-down"
+                    size={16}
+                    color={COLORS.primary}
+                  />
+                </TouchableOpacity>
+              </View>
+            );
+          }
+
           return <View style={styles.listFooter} />;
         }}
+        // Performance optimizations
+        removeClippedSubviews={true}
+        maxToRenderPerBatch={5} // Render 5 items per batch
+        updateCellsBatchingPeriod={100} // Update every 100ms
+        initialNumToRender={8} // Show 8 items initially
+        windowSize={10} // Keep 10 items in memory
       />
     );
   };
 
-  const renderFiltersModal = () => (
-    <Modal
-      visible={showFilters}
-      animationType="slide"
-      transparent
-      onRequestClose={() => setShowFilters(false)}
-    >
-      <View style={styles.modalOverlay}>
-        <View style={styles.filtersModal}>
-          <View style={styles.filtersHeader}>
-            <Text style={styles.filtersTitle}>Filters</Text>
-            <TouchableOpacity onPress={() => setShowFilters(false)}>
-              <VectorIcon name="close" size={24} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-          </View>
-          
-          <ScrollView style={styles.filtersContent}>
-            {/* Profession Filter */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterLabel}>Profession</Text>
-              <TextInput
-                style={styles.filterInput}
-                placeholder="e.g. Doctor, Engineer"
-                value={tempFilters.profession}
-                onChangeText={(text) => setTempFilters(prev => ({ ...prev, profession: text }))}
-              />
-            </View>
+  const handleCallStarted = consultationParams => {
+    // Remove billing room flag since mobile app doesn't have billing room
+    const { billingRoom, ...params } = consultationParams;
 
-            {/* Language Filter */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterLabel}>Language</Text>
-              <TextInput
-                style={styles.filterInput}
-                placeholder="Enter language..."
-                value={tempFilters.language}
-                onChangeText={(text) => setTempFilters(prev => ({ ...prev, language: text }))}
-              />
-            </View>
+    // Navigate to regular consultation room
+    navigation.navigate('ConsultationRoom', params);
+  };
 
-            {/* Max Price Filter */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterLabel}>Max Fees (₹/min)</Text>
-              <TextInput
-                style={styles.filterInput}
-                placeholder="e.g. 100"
-                value={tempFilters.maxPrice}
-                onChangeText={(text) => setTempFilters(prev => ({ ...prev, maxPrice: text }))}
-                keyboardType="numeric"
-              />
-            </View>
-
-            {/* Consultation Type Filter */}
-            <View style={styles.filterSection}>
-              <Text style={styles.filterLabel}>Service Type</Text>
-              <View style={styles.filterOptions}>
-                {['', 'chat', 'audio', 'video'].map((type) => (
-                  <TouchableOpacity
-                    key={type}
-                    style={[
-                      styles.filterOption,
-                      tempFilters.consultationType === type && styles.filterOptionActive
-                    ]}
-                    onPress={() => setTempFilters(prev => ({ ...prev, consultationType: type }))}
-                  >
-                    <Text style={[
-                      styles.filterOptionText,
-                      tempFilters.consultationType === type && styles.filterOptionTextActive
-                    ]}>
-                      {type === '' ? 'All Types' : type.charAt(0).toUpperCase() + type.slice(1)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </ScrollView>
-          
-          <View style={styles.filtersActions}>
-            <Button
-              title="Clear All"
-              onPress={() => setTempFilters({
-                profession: '',
-                language: '',
-                maxPrice: '',
-                consultationType: '',
-              })}
-              variant="outline"
-              style={styles.filterActionButton}
-            />
-            <Button
-              title="Apply Filters"
-              onPress={handleApplyFilters}
-              style={styles.filterActionButton}
-            />
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
+  const handleCloseCallModal = () => {
+    setShowCallModal(false);
+    setSelectedProvider(null);
+    setSelectedCallType(null);
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {renderHeader()}
       {renderSearchSection()}
       {renderResultsHeader()}
-      
-      <View style={styles.content}>
-        {renderProvidersList()}
-      </View>
-      
-      {renderFiltersModal()}
+
+      <View style={styles.content}>{renderProvidersList()}</View>
+
+      {/* Call Request Modal */}
+      <CallRequestModal
+        visible={showCallModal}
+        provider={selectedProvider}
+        callType={selectedCallType}
+        onClose={handleCloseCallModal}
+        onCallStarted={handleCallStarted}
+      />
     </SafeAreaView>
   );
 };
@@ -582,14 +798,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
-  
+
   // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.sm, // Reduced from SPACING.md
     backgroundColor: COLORS.surface,
     elevation: 4,
     shadowColor: '#000',
@@ -618,15 +834,15 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: COLORS.primary,
   },
-  
+
   // Search Section
   searchSection: {
     backgroundColor: '#F8FAFC',
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.lg,
+    paddingVertical: SPACING.md, // Reduced from SPACING.lg
   },
   searchContainer: {
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.sm, // Reduced from SPACING.md
   },
   searchBar: {
     flexDirection: 'row',
@@ -634,7 +850,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: BORDER_RADIUS.xl,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.sm, // Reduced from SPACING.md
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -648,83 +864,80 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: FONT_SIZES.lg,
+    fontSize: FONT_SIZES.md, // Reduced from FONT_SIZES.lg
     color: COLORS.textPrimary,
-    paddingVertical: SPACING.xs,
+    paddingVertical: SPACING.xs, // Reduced padding
   },
   clearButton: {
     padding: SPACING.sm,
     marginLeft: SPACING.sm,
   },
-  filterSortRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
+
+  // Sort Row
+  sortRow: {
+    marginTop: SPACING.sm, // Reduced from SPACING.md
   },
-  filterToggleButton: {
+  sortHeader: {
+    marginBottom: SPACING.sm,
+  },
+  sortTitle: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: 'bold',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+  },
+  sortScrollView: {
+    flex: 1,
+  },
+  sortScrollContent: {
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  sortOptionsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
+    justifyContent: 'center',
+  },
+  sortOptions: {
+    flexDirection: 'row',
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  sortOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E5E7EB',
+    gap: SPACING.xs,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
   },
-  filterToggleText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginLeft: SPACING.sm,
-  },
-  filterDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: COLORS.primary,
-    marginLeft: SPACING.sm,
-  },
-  sortScrollView: {
-    flex: 1,
-  },
-  inlineSortOptions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.xs,
-  },
-  inlineSortOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: SPACING.xs,
-  },
-  inlineSortOptionActive: {
+  sortOptionActive: {
     backgroundColor: COLORS.primary,
     borderColor: COLORS.primary,
   },
-  inlineSortOptionText: {
+  sortOptionText: {
     fontSize: FONT_SIZES.xs,
     fontWeight: '500',
     color: COLORS.textPrimary,
   },
-  inlineSortOptionTextActive: {
+  sortOptionTextActive: {
     color: COLORS.surface,
   },
-  
+
   // Results
   resultsHeader: {
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.sm, // Reduced from SPACING.md
     backgroundColor: '#F8FAFC',
   },
   resultsCount: {
@@ -733,17 +946,269 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '500',
   },
-  
+
   // Content
   content: {
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
   providerCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.lg,
     marginHorizontal: SPACING.lg,
-    marginTop: SPACING.md,
+    marginBottom: SPACING.md, // Reduced from SPACING.lg
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F3F4F6',
   },
-  
+
+  // Avatar styles for inline cards
+  avatarContainer: {
+    position: 'relative',
+    marginRight: SPACING.md,
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: BORDER_RADIUS.xl,
+    backgroundColor: '#F3F4F6',
+  },
+  avatarPlaceholder: {
+    width: 64,
+    height: 64,
+    borderRadius: BORDER_RADIUS.xl,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    fontSize: FONT_SIZES.xl,
+    fontWeight: 'bold',
+    color: COLORS.textSecondary,
+  },
+  verifiedBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.success,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: COLORS.surface,
+  },
+
+  // Enhanced card styles
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: SPACING.md,
+  },
+  providerInfo: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  providerName: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: 'bold',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.xs,
+  },
+  profession: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.xs,
+  },
+  ratingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: SPACING.xs,
+  },
+  starsContainer: {
+    flexDirection: 'row',
+    marginRight: SPACING.xs,
+    alignItems: 'center',
+  },
+  ratingText: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: 'bold',
+    color: COLORS.textPrimary,
+    marginRight: SPACING.xs,
+  },
+  reviewCount: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+  },
+  locationContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  locationText: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+    marginLeft: SPACING.xs,
+    flex: 1,
+  },
+  statusContainer: {
+    alignItems: 'flex-end',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: BORDER_RADIUS.lg,
+  },
+  available: {
+    backgroundColor: '#10B981' + '20',
+  },
+  unavailable: {
+    backgroundColor: '#EF4444' + '20',
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: SPACING.xs,
+  },
+  availableDot: {
+    backgroundColor: '#10B981',
+  },
+  unavailableDot: {
+    backgroundColor: '#EF4444',
+  },
+  statusText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: 'bold',
+  },
+  availableText: {
+    color: '#10B981',
+  },
+  unavailableText: {
+    color: '#EF4444',
+  },
+  bioSection: {
+    marginBottom: SPACING.md,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  bioText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    lineHeight: 20,
+  },
+  languagesSection: {
+    marginBottom: SPACING.md,
+  },
+  sectionLabel: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: 'bold',
+    color: COLORS.textSecondary,
+    letterSpacing: 0.5,
+    marginBottom: SPACING.xs,
+    textTransform: 'uppercase',
+  },
+  languagesContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.xs,
+  },
+  languageTag: {
+    backgroundColor: '#3B82F6' + '15',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: BORDER_RADIUS.sm,
+  },
+  languageText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#3B82F6',
+    fontWeight: '600',
+  },
+  pricingSection: {
+    marginBottom: SPACING.md,
+  },
+  pricingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    backgroundColor: '#F0F9FF',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+  },
+  priceItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    justifyContent: 'center',
+  },
+  callIcons: {
+    flexDirection: 'row',
+    gap: 2,
+  },
+  priceLabel: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+    marginLeft: SPACING.sm,
+  },
+  freePriceValue: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: 'bold',
+    color: '#10B981',
+    marginLeft: SPACING.xs,
+  },
+  paidPriceValue: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: 'bold',
+    color: COLORS.textPrimary,
+    marginLeft: SPACING.xs,
+  },
+  quickActionsSection: {
+    marginBottom: SPACING.sm,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    gap: SPACING.sm,
+  },
+  quickActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.lg,
+    flex: 1,
+    justifyContent: 'center',
+    gap: SPACING.xs,
+  },
+  chatBtn: {
+    backgroundColor: '#2563EB',
+  },
+  audioBtn: {
+    backgroundColor: '#7C3AED',
+  },
+  videoBtn: {
+    backgroundColor: '#DC2626',
+  },
+  disabledBtn: {
+    backgroundColor: '#9CA3AF',
+    opacity: 0.6,
+  },
+  actionBtnText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  disabledText: {
+    color: '#9CA3AF',
+  },
+
   // Loading & Empty States
   loadingContainer: {
     flex: 1,
@@ -754,6 +1219,22 @@ const styles = StyleSheet.create({
   loadMoreContainer: {
     paddingVertical: SPACING.lg,
     alignItems: 'center',
+  },
+  loadMoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.lg,
+    borderWidth: 2,
+    borderColor: COLORS.primary,
+    gap: SPACING.sm,
+  },
+  loadMoreText: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: COLORS.primary,
   },
   listFooter: {
     height: SPACING.xl,
@@ -788,90 +1269,8 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xl,
     lineHeight: 22,
   },
-  
-  // Filters Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  filtersModal: {
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: BORDER_RADIUS.xl,
-    borderTopRightRadius: BORDER_RADIUS.xl,
-    maxHeight: '80%',
-  },
-  filtersHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: SPACING.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-  },
-  filtersTitle: {
-    fontSize: FONT_SIZES.xl,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-  },
-  filtersContent: {
-    flex: 1,
-    paddingHorizontal: SPACING.lg,
-  },
-  filterSection: {
-    marginBottom: SPACING.lg,
-  },
-  filterLabel: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.sm,
-  },
-  filterInput: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: BORDER_RADIUS.lg,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
-    fontSize: FONT_SIZES.md,
-    color: COLORS.textPrimary,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  filterOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.sm,
-  },
-  filterOption: {
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: BORDER_RADIUS.lg,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  filterOptionActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  filterOptionText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textPrimary,
-    fontWeight: '500',
-  },
-  filterOptionTextActive: {
-    color: COLORS.surface,
-  },
-  filtersActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    padding: SPACING.lg,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-    gap: SPACING.md,
-  },
-  filterActionButton: {
-    flex: 1,
+  clearSearchButton: {
+    marginTop: SPACING.md,
   },
 });
 

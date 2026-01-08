@@ -13,7 +13,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS, CONSULTATION_STATUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+  CONSULTATION_STATUS,
+} from '../../config/constants';
 import { getConsultations } from '../../store/actions/consultationActions';
 import {
   selectConsultations,
@@ -26,15 +32,20 @@ import { selectIsGuest, selectUser } from '../../store/slices/authSlice';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
 import VectorIcon from '../../components/common/VectorIcon';
+import api from '../../services/api';
+import incomingCallService from '../../services/incomingCallService';
 
 const ConsultationsScreen = ({ navigation }) => {
   const dispatch = useDispatch();
-  
+
   // Selectors
   const consultations = useSelector(selectConsultations) || [];
   const loading = useSelector(selectConsultationLoading);
-  const pagination = useSelector(selectPagination) || { page: 1, hasMore: false };
-  
+  const pagination = useSelector(selectPagination) || {
+    page: 1,
+    hasMore: false,
+  };
+
   const [refreshing, setRefreshing] = useState(false);
   const [selectedTab, setSelectedTab] = useState('all');
   const [showDetailsModal, setShowDetailsModal] = useState(false);
@@ -52,11 +63,11 @@ const ConsultationsScreen = ({ navigation }) => {
         limit: 20,
         role: viewMode, // Add role parameter back
       };
-      
+
       if (selectedTab !== 'all') {
         params.status = selectedTab;
       }
-      
+
       dispatch(getConsultations(params));
     } catch (error) {
       console.error('Error loading consultations:', error);
@@ -69,12 +80,15 @@ const ConsultationsScreen = ({ navigation }) => {
     setRefreshing(false);
   };
 
-  const handleConsultationPress = (consultation) => {
+  const handleConsultationPress = consultation => {
     // For completed/cancelled consultations, show details modal
-    if (consultation.status === CONSULTATION_STATUS.COMPLETED || 
-        consultation.status === CONSULTATION_STATUS.CANCELLED ||
-        consultation.status === 'no_answer' || 
-        consultation.status === 'missed') {
+    const displayStatus = getDisplayStatus(consultation);
+    if (
+      displayStatus === CONSULTATION_STATUS.COMPLETED ||
+      displayStatus === CONSULTATION_STATUS.CANCELLED ||
+      displayStatus === 'no_answer' ||
+      displayStatus === 'missed'
+    ) {
       setSelectedConsultation(consultation);
       setShowDetailsModal(true);
       return;
@@ -84,48 +98,118 @@ const ConsultationsScreen = ({ navigation }) => {
     if (consultation.status === CONSULTATION_STATUS.ONGOING) {
       navigation.navigate('ConsultationRoom', {
         consultationId: consultation._id,
-        type: consultation.type,
+        providerId: consultation.user?._id,
+        providerName: consultation.user?.fullName,
+        mode: consultation.type,
+        consultationType: consultation.type,
+        rate: consultation.rate || 0,
+        isIncomingCall: false,
       });
-    } else if (consultation.status === CONSULTATION_STATUS.PENDING && viewMode === 'provider') {
-      // Show approve/reject options for pending consultations when user is provider
-      Alert.alert(
-        'Consultation Request',
-        `${consultation.user?.fullName || 'A client'} has requested a ${consultation.type} consultation. What would you like to do?`,
-        [
-          { text: 'Reject', style: 'destructive', onPress: () => handleReject(consultation._id) },
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Accept', onPress: () => handleApprove(consultation._id) },
-        ]
-      );
+    } else if (
+      consultation.status === CONSULTATION_STATUS.PENDING &&
+      viewMode === 'provider'
+    ) {
+      // For pending consultations, show incoming call modal for audio/video
+      if (consultation.type === 'audio' || consultation.type === 'video') {
+        // Show incoming call modal for pending audio/video calls
+        showIncomingCallForConsultation(consultation);
+      } else {
+        // For chat consultations, show simple approve/reject
+        Alert.alert(
+          'Chat Consultation Request',
+          `${
+            consultation.user?.fullName || 'A client'
+          } has requested a chat consultation. What would you like to do?`,
+          [
+            {
+              text: 'Reject',
+              style: 'destructive',
+              onPress: () => handleReject(consultation._id),
+            },
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Accept', onPress: () => handleApprove(consultation._id) },
+          ],
+        );
+      }
     }
   };
 
-  const handleApprove = async (consultationId) => {
+  // Show incoming call modal for pending consultation
+  const showIncomingCallForConsultation = consultation => {
+    // Create call data similar to socket event
+    const callData = {
+      consultationId: consultation._id,
+      from: consultation.user?._id,
+      to: consultation.provider?._id,
+      fromName: consultation.user?.fullName || 'Unknown User',
+      toName: consultation.provider?.fullName,
+      callType: consultation.type,
+      rate: consultation.rate || 0,
+      amount: consultation.rate || 0,
+      clientPhoto: consultation.user?.profilePhoto,
+    };
+
+    console.log(
+      '📞 Showing incoming call modal for pending consultation:',
+      callData,
+    );
+
+    // Use the IncomingCallService to show the modal
+    incomingCallService.handleIncomingCall(callData);
+  };
+
+  const handleApprove = async consultationId => {
     try {
-      // TODO: Implement approve consultation API call
-      console.log('Approve consultation:', consultationId);
-      Alert.alert('Success', 'Consultation approved successfully!');
-      loadConsultations();
+      // Implement approve consultation API call
+      const response = await api.put(
+        `/consultations/${consultationId}/approve`,
+      );
+      if (response.data.success) {
+        Alert.alert('Success', 'Consultation approved successfully!');
+        loadConsultations();
+      } else {
+        Alert.alert(
+          'Error',
+          response.data.message || 'Failed to approve consultation',
+        );
+      }
     } catch (error) {
       console.error('Error approving consultation:', error);
-      Alert.alert('Error', 'Failed to approve consultation');
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        'Failed to approve consultation';
+      Alert.alert('Error', errorMessage);
     }
   };
 
-  const handleReject = async (consultationId) => {
+  const handleReject = async consultationId => {
     try {
-      // TODO: Implement reject consultation API call
-      console.log('Reject consultation:', consultationId);
-      Alert.alert('Success', 'Consultation rejected successfully');
-      loadConsultations();
+      // Implement reject consultation API call
+      const response = await api.put(`/consultations/${consultationId}/reject`);
+      if (response.data.success) {
+        Alert.alert('Success', 'Consultation rejected successfully');
+        loadConsultations();
+      } else {
+        Alert.alert(
+          'Error',
+          response.data.message || 'Failed to reject consultation',
+        );
+      }
     } catch (error) {
       console.error('Error rejecting consultation:', error);
-      Alert.alert('Error', 'Failed to reject consultation');
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        'Failed to reject consultation';
+      Alert.alert('Error', errorMessage);
     }
   };
 
-  const getStatusColor = (status) => {
-    switch (status) {
+  const getStatusColor = consultation => {
+    const displayStatus = getDisplayStatus(consultation);
+
+    switch (displayStatus) {
       case CONSULTATION_STATUS.ONGOING:
         return COLORS.success;
       case CONSULTATION_STATUS.COMPLETED:
@@ -134,12 +218,16 @@ const ConsultationsScreen = ({ navigation }) => {
         return COLORS.error;
       case CONSULTATION_STATUS.PENDING:
         return COLORS.warning;
+      case 'no_answer':
+        return COLORS.purple || '#8B5CF6';
+      case 'missed':
+        return COLORS.pink || '#EC4899';
       default:
         return COLORS.textSecondary;
     }
   };
 
-  const formatDuration = (duration) => {
+  const formatDuration = duration => {
     if (!duration) return 'N/A';
     const minutes = Math.floor(duration / 60);
     const seconds = duration % 60;
@@ -172,7 +260,7 @@ const ConsultationsScreen = ({ navigation }) => {
         <Text style={styles.statsNumber}>{stats.chat}</Text>
         <Text style={styles.statsLabel}>Chat</Text>
       </View>
-      
+
       <View style={styles.statsCard}>
         <View style={[styles.statsIcon, { backgroundColor: '#7C3AED20' }]}>
           <VectorIcon name="mic" size={18} color="#7C3AED" />
@@ -180,7 +268,7 @@ const ConsultationsScreen = ({ navigation }) => {
         <Text style={styles.statsNumber}>{stats.audio}</Text>
         <Text style={styles.statsLabel}>Audio</Text>
       </View>
-      
+
       <View style={styles.statsCard}>
         <View style={[styles.statsIcon, { backgroundColor: '#DC262620' }]}>
           <VectorIcon name="videocam" size={18} color="#DC2626" />
@@ -188,9 +276,11 @@ const ConsultationsScreen = ({ navigation }) => {
         <Text style={styles.statsNumber}>{stats.video}</Text>
         <Text style={styles.statsLabel}>Video</Text>
       </View>
-      
+
       <View style={styles.statsCard}>
-        <View style={[styles.statsIcon, { backgroundColor: COLORS.primary + '20' }]}>
+        <View
+          style={[styles.statsIcon, { backgroundColor: COLORS.primary + '20' }]}
+        >
           <VectorIcon name="analytics" size={18} color={COLORS.primary} />
         </View>
         <Text style={styles.statsNumber}>{stats.total}</Text>
@@ -204,13 +294,14 @@ const ConsultationsScreen = ({ navigation }) => {
       <View style={styles.headerContent}>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>
-            {viewMode === 'provider' ? 'Provider Consultations' : 'My Consultations'}
+            {viewMode === 'provider'
+              ? 'Provider Consultations'
+              : 'My Consultations'}
           </Text>
           <Text style={styles.headerSubtitle}>
-            {viewMode === 'provider' 
-              ? 'Manage client requests' 
-              : 'Your consultation history'
-            }
+            {viewMode === 'provider'
+              ? 'Manage client requests'
+              : 'Your consultation history'}
           </Text>
         </View>
         <TouchableOpacity
@@ -223,22 +314,38 @@ const ConsultationsScreen = ({ navigation }) => {
           </View>
         </TouchableOpacity>
       </View>
-      
+
       {/* Compact View Mode Toggle */}
       <View style={styles.viewModeToggle}>
         <TouchableOpacity
-          style={[styles.toggleButton, viewMode === 'provider' && styles.activeToggle]}
+          style={[
+            styles.toggleButton,
+            viewMode === 'provider' && styles.activeToggle,
+          ]}
           onPress={() => setViewMode('provider')}
         >
-          <Text style={[styles.toggleText, viewMode === 'provider' && styles.activeToggleText]}>
+          <Text
+            style={[
+              styles.toggleText,
+              viewMode === 'provider' && styles.activeToggleText,
+            ]}
+          >
             As Provider
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.toggleButton, viewMode === 'client' && styles.activeToggle]}
+          style={[
+            styles.toggleButton,
+            viewMode === 'client' && styles.activeToggle,
+          ]}
           onPress={() => setViewMode('client')}
         >
-          <Text style={[styles.toggleText, viewMode === 'client' && styles.activeToggleText]}>
+          <Text
+            style={[
+              styles.toggleText,
+              viewMode === 'client' && styles.activeToggleText,
+            ]}
+          >
             As Client
           </Text>
         </TouchableOpacity>
@@ -256,13 +363,10 @@ const ConsultationsScreen = ({ navigation }) => {
 
     return (
       <View style={styles.tabBar}>
-        {tabs.map((tab) => (
+        {tabs.map(tab => (
           <TouchableOpacity
             key={tab.key}
-            style={[
-              styles.tab,
-              selectedTab === tab.key && styles.activeTab,
-            ]}
+            style={[styles.tab, selectedTab === tab.key && styles.activeTab]}
             onPress={() => setSelectedTab(tab.key)}
           >
             <Text
@@ -281,7 +385,7 @@ const ConsultationsScreen = ({ navigation }) => {
 
   const renderConsultationItem = ({ item }) => {
     const otherParty = viewMode === 'provider' ? item.user : item.provider;
-    
+
     return (
       <TouchableOpacity
         style={styles.consultationItem}
@@ -292,11 +396,18 @@ const ConsultationsScreen = ({ navigation }) => {
           <View style={styles.avatarContainer}>
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
-                {(otherParty?.fullName || otherParty?.name || 'U').charAt(0).toUpperCase()}
+                {(otherParty?.fullName || otherParty?.name || 'U')
+                  .charAt(0)
+                  .toUpperCase()}
               </Text>
             </View>
             {/* Tiny type indicator */}
-            <View style={[styles.typeIndicator, { backgroundColor: getTypeColor(item.type) }]}>
+            <View
+              style={[
+                styles.typeIndicator,
+                { backgroundColor: getTypeColor(item.type) },
+              ]}
+            >
               {getTypeIcon(item.type)}
             </View>
           </View>
@@ -310,15 +421,22 @@ const ConsultationsScreen = ({ navigation }) => {
               <Text style={styles.dateText}>
                 {new Date(item.createdAt).toLocaleDateString('en-US', {
                   month: 'short',
-                  day: 'numeric'
+                  day: 'numeric',
                 })}
               </Text>
             </View>
-            
+
             <View style={styles.bottomRow}>
               <View style={styles.leftInfo}>
-                <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
-                  <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
+                <View
+                  style={[
+                    styles.statusBadge,
+                    { backgroundColor: getStatusColor(item) + '20' },
+                  ]}
+                >
+                  <Text
+                    style={[styles.statusText, { color: getStatusColor(item) }]}
+                  >
                     {getStatusText(item.status)}
                   </Text>
                 </View>
@@ -326,11 +444,9 @@ const ConsultationsScreen = ({ navigation }) => {
                   {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
                 </Text>
               </View>
-              
+
               {item.totalAmount > 0 && (
-                <Text style={styles.amountText}>
-                  ₹{item.totalAmount}
-                </Text>
+                <Text style={styles.amountText}>₹{item.totalAmount}</Text>
               )}
             </View>
           </View>
@@ -339,34 +455,76 @@ const ConsultationsScreen = ({ navigation }) => {
     );
   };
 
-  const getTypeColor = (type) => {
+  const getTypeColor = type => {
     switch (type) {
-      case 'video': return '#DC2626';
-      case 'audio': return '#7C3AED';
-      case 'chat': return '#2563EB';
-      default: return COLORS.textSecondary;
+      case 'video':
+        return '#DC2626';
+      case 'audio':
+        return '#7C3AED';
+      case 'chat':
+        return '#2563EB';
+      default:
+        return COLORS.textSecondary;
     }
   };
 
-  const getTypeIcon = (type) => {
+  const getTypeIcon = type => {
     switch (type) {
-      case 'video': return <VectorIcon name="videocam" size={8} color="#FFFFFF" />;
-      case 'audio': return <VectorIcon name="mic" size={8} color="#FFFFFF" />;
-      case 'chat': return <VectorIcon name="chatbubble" size={8} color="#FFFFFF" />;
-      default: return <VectorIcon name="chatbubble" size={8} color="#FFFFFF" />;
+      case 'video':
+        return <VectorIcon name="videocam" size={8} color="#FFFFFF" />;
+      case 'audio':
+        return <VectorIcon name="mic" size={8} color="#FFFFFF" />;
+      case 'chat':
+        return <VectorIcon name="chatbubble" size={8} color="#FFFFFF" />;
+      default:
+        return <VectorIcon name="chatbubble" size={8} color="#FFFFFF" />;
     }
   };
 
-  const getStatusText = (status) => {
+  const getStatusText = status => {
     switch (status) {
-      case 'pending': return 'Pending';
-      case 'ongoing': return 'Ongoing';
-      case 'completed': return 'Completed';
-      case 'cancelled': return 'Cancelled';
-      case 'no_answer': return 'No Answer';
-      case 'missed': return 'Missed';
-      default: return status.charAt(0).toUpperCase() + status.slice(1);
+      case 'pending':
+        return 'Pending';
+      case 'ongoing':
+        return 'Ongoing';
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      case 'no_answer':
+        return 'No Answer';
+      case 'missed':
+        return 'Missed';
+      default:
+        return status.charAt(0).toUpperCase() + status.slice(1);
     }
+  };
+
+  // Helper function to determine display status (fixes auto-cancelled calls showing as completed)
+  const getDisplayStatus = consultation => {
+    // Check if this is likely an auto-cancelled call that shows as completed with system_error
+    if (
+      consultation.status === 'completed' &&
+      consultation.endReason === 'system_error' &&
+      consultation.duration === 0 &&
+      consultation.totalAmount === 0 &&
+      consultation.createdAt &&
+      consultation.endTime
+    ) {
+      // Check if ended within timeout period (65 seconds buffer)
+      const createdAt = new Date(consultation.createdAt);
+      const endedAt = new Date(consultation.endTime);
+      const durationSeconds = (endedAt - createdAt) / 1000;
+
+      if (durationSeconds <= 65) {
+        console.log(
+          `🔧 Auto-cancelled call detected (${durationSeconds}s), displaying as 'No Answer'`,
+        );
+        return 'no_answer'; // Display as "No Answer" instead of "Completed"
+      }
+    }
+
+    return consultation.status; // Use original status
   };
 
   const renderEmptyState = () => (
@@ -376,7 +534,7 @@ const ConsultationsScreen = ({ navigation }) => {
         No {selectedTab === 'all' ? '' : selectedTab} consultations
       </Text>
       <Text style={styles.emptyStateSubtitle}>
-        {viewMode === 'provider' 
+        {viewMode === 'provider'
           ? selectedTab === 'pending'
             ? 'No pending consultation requests'
             : selectedTab === 'ongoing'
@@ -384,16 +542,15 @@ const ConsultationsScreen = ({ navigation }) => {
             : selectedTab === 'completed'
             ? 'No completed consultations yet'
             : 'Clients will request consultations from you here'
-          : selectedTab === 'ongoing' 
+          : selectedTab === 'ongoing'
           ? 'You have no active consultations'
           : selectedTab === 'completed'
           ? 'Your completed consultations will appear here'
           : selectedTab === 'pending'
           ? 'No pending consultation requests'
-          : 'Your consultation history will appear here'
-        }
+          : 'Your consultation history will appear here'}
       </Text>
-      
+
       {selectedTab === 'all' && viewMode === 'provider' && (
         <Button
           title="Find Clients"
@@ -422,43 +579,63 @@ const ConsultationsScreen = ({ navigation }) => {
               <VectorIcon name="x" size={24} color={COLORS.textSecondary} />
             </TouchableOpacity>
           </View>
-          
+
           {selectedConsultation && (
             <ScrollView style={styles.modalBody}>
               {/* Client/Provider Info */}
               <View style={styles.modalSection}>
                 <Text style={styles.modalSectionTitle}>
-                  {viewMode === 'provider' ? 'Client Information' : 'Provider Information'}
+                  {viewMode === 'provider'
+                    ? 'Client Information'
+                    : 'Provider Information'}
                 </Text>
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Name:</Text>
                   <Text style={styles.modalValue}>
-                    {viewMode === 'provider' 
+                    {viewMode === 'provider'
                       ? selectedConsultation.user?.fullName || 'Unknown'
-                      : selectedConsultation.provider?.fullName || 'Unknown'
-                    }
+                      : selectedConsultation.provider?.fullName || 'Unknown'}
                   </Text>
                 </View>
               </View>
 
               {/* Consultation Info */}
               <View style={styles.modalSection}>
-                <Text style={styles.modalSectionTitle}>Consultation Information</Text>
+                <Text style={styles.modalSectionTitle}>
+                  Consultation Information
+                </Text>
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Type:</Text>
-                  <Text style={styles.modalValue}>{selectedConsultation.type}</Text>
+                  <Text style={styles.modalValue}>
+                    {selectedConsultation.type}
+                  </Text>
                 </View>
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Status:</Text>
-                  <View style={[styles.statusBadge, { backgroundColor: getStatusColor(selectedConsultation.status) + '20' }]}>
-                    <Text style={[styles.statusText, { color: getStatusColor(selectedConsultation.status) }]}>
-                      {getStatusText(selectedConsultation.status)}
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      {
+                        backgroundColor:
+                          getStatusColor(selectedConsultation) + '20',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: getStatusColor(selectedConsultation) },
+                      ]}
+                    >
+                      {getStatusText(getDisplayStatus(selectedConsultation))}
                     </Text>
                   </View>
                 </View>
                 <View style={styles.modalRow}>
                   <Text style={styles.modalLabel}>Amount:</Text>
-                  <Text style={styles.modalValue}>₹{selectedConsultation.totalAmount || 0}</Text>
+                  <Text style={styles.modalValue}>
+                    ₹{selectedConsultation.totalAmount || 0}
+                  </Text>
                 </View>
               </View>
 
@@ -482,7 +659,9 @@ const ConsultationsScreen = ({ navigation }) => {
                 {selectedConsultation.duration && (
                   <View style={styles.modalRow}>
                     <Text style={styles.modalLabel}>Duration:</Text>
-                    <Text style={styles.modalValue}>{formatDuration(selectedConsultation.duration)}</Text>
+                    <Text style={styles.modalValue}>
+                      {formatDuration(selectedConsultation.duration)}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -500,14 +679,16 @@ const ConsultationsScreen = ({ navigation }) => {
                   {selectedConsultation.rating.review && (
                     <View style={styles.modalRow}>
                       <Text style={styles.modalLabel}>Review:</Text>
-                      <Text style={styles.modalValue}>"{selectedConsultation.rating.review}"</Text>
+                      <Text style={styles.modalValue}>
+                        "{selectedConsultation.rating.review}"
+                      </Text>
                     </View>
                   )}
                 </View>
               )}
             </ScrollView>
           )}
-          
+
           <View style={styles.modalFooter}>
             <Button
               title="Close"
@@ -524,11 +705,11 @@ const ConsultationsScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {renderSimpleHeader()}
       {renderStatsCards()}
       {renderTabBar()}
-      
+
       <View style={styles.content}>
         {loading && (filteredConsultations?.length || 0) === 0 ? (
           <LoadingSpinner text="Loading consultations..." />
@@ -538,7 +719,7 @@ const ConsultationsScreen = ({ navigation }) => {
           <FlatList
             data={filteredConsultations}
             renderItem={renderConsultationItem}
-            keyExtractor={(item) => item._id}
+            keyExtractor={item => item._id}
             showsVerticalScrollIndicator={false}
             refreshControl={
               <RefreshControl
@@ -563,7 +744,7 @@ const ConsultationsScreen = ({ navigation }) => {
           />
         )}
       </View>
-      
+
       {renderDetailsModal()}
     </SafeAreaView>
   );
@@ -615,7 +796,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  
+
   // Stats Cards
   statsContainer: {
     flexDirection: 'row',
@@ -657,7 +838,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: '500',
   },
-  
+
   // Compact View Mode Toggle
   viewModeToggle: {
     flexDirection: 'row',
@@ -684,7 +865,7 @@ const styles = StyleSheet.create({
     color: COLORS.surface,
     fontWeight: '600',
   },
-  
+
   // Tab Bar
   tabBar: {
     flexDirection: 'row',
@@ -711,12 +892,12 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: '600',
   },
-  
+
   content: {
     flex: 1,
     paddingHorizontal: SPACING.lg,
   },
-  
+
   // Compact Consultation Item
   consultationItem: {
     backgroundColor: COLORS.surface,
@@ -810,7 +991,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#059669',
   },
-  
+
   // Empty State
   emptyState: {
     flex: 1,
@@ -834,7 +1015,7 @@ const styles = StyleSheet.create({
   findExpertsButton: {
     minWidth: 120,
   },
-  
+
   // Modal (keep existing modal styles)
   modalOverlay: {
     flex: 1,
