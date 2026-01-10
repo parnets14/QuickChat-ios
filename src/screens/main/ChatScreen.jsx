@@ -12,7 +12,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   COLORS,
@@ -45,6 +45,14 @@ const ChatScreen = () => {
     // Load conversations when component mounts
     dispatch(getConversations());
   }, [dispatch]);
+
+  // Refresh conversations when screen comes into focus (user returns from chat)
+  useFocusEffect(
+    React.useCallback(() => {
+      console.log('📱 ChatScreen focused - refreshing conversations...');
+      dispatch(getConversations());
+    }, [dispatch]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
