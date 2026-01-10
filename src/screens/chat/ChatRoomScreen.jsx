@@ -25,7 +25,11 @@ import VectorIcon from '../../components/common/VectorIcon';
 import MessageBubble from '../../components/chat/MessageBubble';
 import ChatInput from '../../components/chat/ChatInput';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
-import { getChatHistory } from '../../store/actions/chatActions';
+import {
+  getChatHistory,
+  markMessagesAsRead,
+  getConversations,
+} from '../../store/actions/chatActions';
 import {
   selectCurrentChat,
   selectChatMessages,
@@ -62,16 +66,42 @@ const ChatRoomScreen = () => {
     dispatch(setCurrentChat({ providerId, chatId }));
     dispatch(getChatHistory({ providerId, consultationId: chatId }));
 
-    // Initialize socket connection
+    // Initialize socket connection first
     initializeSocket();
 
     return () => {
+      // Mark messages as read when leaving chat
+      if (chatId && messages.length > 0) {
+        const messageIds = messages.map(msg => msg._id).filter(id => id);
+        dispatch(markMessagesAsRead({ consultationId: chatId, messageIds }));
+      }
+
+      // Refresh conversations list to update unread counts
+      dispatch(getConversations());
+
       // Cleanup socket when leaving chat
       if (currentChat.chatId) {
         chatSocketService.leaveConsultation(currentChat.chatId);
       }
     };
   }, [providerId, conversationId, consultationId, dispatch]);
+
+  // Mark messages as read when messages are loaded
+  useEffect(() => {
+    const chatId = consultationId || conversationId;
+    if (chatId && messages.length > 0) {
+      const messageIds = messages.map(msg => msg._id).filter(id => id);
+      if (messageIds.length > 0) {
+        console.log('📖 Marking messages as read:', messageIds.length);
+        dispatch(markMessagesAsRead({ consultationId: chatId, messageIds }));
+
+        // Refresh conversations list after a short delay to update unread counts
+        setTimeout(() => {
+          dispatch(getConversations());
+        }, 1000);
+      }
+    }
+  }, [messages.length, consultationId, conversationId, dispatch]);
 
   const initializeSocket = async () => {
     try {
@@ -162,9 +192,11 @@ const ChatRoomScreen = () => {
   };
 
   const handleSendMessage = async messageText => {
+    console.log('🚀🚀🚀 HANDLE SEND MESSAGE CALLED 🚀🚀🚀', messageText);
     if (!messageText.trim()) return;
 
     const messageTextTrimmed = messageText.trim();
+    console.log('📝 Message trimmed:', messageTextTrimmed);
 
     // Find or create consultation like web version
     let activeConsultationId = consultationId || conversationId;
@@ -239,8 +271,10 @@ const ChatRoomScreen = () => {
       status: 'sending',
     };
 
+    console.log('📤 Adding message optimistically:', tempMessage);
     // Add to Redux state immediately
     dispatch(addMessage(tempMessage));
+    console.log('✅ Message dispatched to Redux');
 
     try {
       // Send via socket first (real-time like web)

@@ -1,5 +1,10 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { getChatHistory, sendMessage, getConversations, markMessagesAsRead } from '../actions/chatActions';
+import {
+  getChatHistory,
+  sendMessage,
+  getConversations,
+  markMessagesAsRead,
+} from '../actions/chatActions';
 
 const initialState = {
   conversations: [],
@@ -22,7 +27,7 @@ const chatSlice = createSlice({
     setSocket: (state, action) => {
       state.socket = action.payload;
     },
-    clearSocket: (state) => {
+    clearSocket: state => {
       state.socket = null;
     },
     setCurrentChat: (state, action) => {
@@ -30,7 +35,7 @@ const chatSlice = createSlice({
       state.currentChat.chatId = action.payload.chatId;
       state.currentChat.messages = [];
     },
-    clearCurrentChat: (state) => {
+    clearCurrentChat: state => {
       state.currentChat = {
         providerId: null,
         chatId: null,
@@ -42,18 +47,31 @@ const chatSlice = createSlice({
     addMessage: (state, action) => {
       const message = action.payload;
       // Check if message already exists to prevent duplicates
-      const exists = state.currentChat.messages.some(msg => msg._id === message._id);
+      const exists = state.currentChat.messages.some(
+        msg => msg._id === message._id,
+      );
       if (!exists) {
-        state.currentChat.messages.push(message);
+        // Create new array to ensure React detects the change
+        state.currentChat.messages = [...state.currentChat.messages, message];
+        console.log(
+          '✅ Message added to state:',
+          message._id,
+          'Total messages:',
+          state.currentChat.messages.length,
+        );
+      } else {
+        console.log('⚠️ Message already exists, skipping:', message._id);
       }
     },
     updateMessage: (state, action) => {
       const { messageId, updates } = action.payload;
-      const messageIndex = state.currentChat.messages.findIndex(msg => msg._id === messageId);
+      const messageIndex = state.currentChat.messages.findIndex(
+        msg => msg._id === messageId,
+      );
       if (messageIndex !== -1) {
         state.currentChat.messages[messageIndex] = {
           ...state.currentChat.messages[messageIndex],
-          ...updates
+          ...updates,
         };
       }
     },
@@ -65,7 +83,9 @@ const chatSlice = createSlice({
     },
     updateMessageStatus: (state, action) => {
       const { messageId, status } = action.payload;
-      const message = state.currentChat.messages.find(msg => msg._id === messageId);
+      const message = state.currentChat.messages.find(
+        msg => msg._id === messageId,
+      );
       if (message) {
         message.status = status;
       }
@@ -73,14 +93,14 @@ const chatSlice = createSlice({
     setError: (state, action) => {
       state.error = action.payload;
     },
-    clearError: (state) => {
+    clearError: state => {
       state.error = null;
     },
   },
-  extraReducers: (builder) => {
+  extraReducers: builder => {
     // Get conversations
     builder
-      .addCase(getConversations.pending, (state) => {
+      .addCase(getConversations.pending, state => {
         state.loading = true;
         state.error = null;
       })
@@ -95,7 +115,7 @@ const chatSlice = createSlice({
 
     // Get chat history
     builder
-      .addCase(getChatHistory.pending, (state) => {
+      .addCase(getChatHistory.pending, state => {
         state.loading = true;
         state.error = null;
       })
@@ -112,19 +132,21 @@ const chatSlice = createSlice({
 
     // Send message
     builder
-      .addCase(sendMessage.pending, (state) => {
+      .addCase(sendMessage.pending, state => {
         state.error = null;
       })
       .addCase(sendMessage.fulfilled, (state, action) => {
         // Update the temporary message with the real message data
         if (action.payload.message) {
-          const tempMessage = state.currentChat.messages.find(msg => 
-            msg.status === 'sending' && msg.message === action.payload.message.message
+          const tempMessage = state.currentChat.messages.find(
+            msg =>
+              msg.status === 'sending' &&
+              msg.message === action.payload.message.message,
           );
           if (tempMessage) {
             Object.assign(tempMessage, {
               ...action.payload.message,
-              status: 'sent'
+              status: 'sent',
             });
           }
         }
@@ -144,15 +166,14 @@ const chatSlice = createSlice({
       });
 
     // Mark messages as read
-    builder
-      .addCase(markMessagesAsRead.fulfilled, (state, action) => {
-        const { messageIds } = action.payload;
-        state.currentChat.messages.forEach(msg => {
-          if (messageIds.includes(msg._id)) {
-            msg.status = 'read';
-          }
-        });
+    builder.addCase(markMessagesAsRead.fulfilled, (state, action) => {
+      const { messageIds } = action.payload;
+      state.currentChat.messages.forEach(msg => {
+        if (messageIds.includes(msg._id)) {
+          msg.status = 'read';
+        }
       });
+    });
   },
 });
 
@@ -171,12 +192,12 @@ export const {
 } = chatSlice.actions;
 
 // Selectors
-export const selectChat = (state) => state.chat;
-export const selectConversations = (state) => state.chat.conversations;
-export const selectCurrentChat = (state) => state.chat.currentChat;
-export const selectChatMessages = (state) => state.chat.currentChat.messages;
-export const selectChatLoading = (state) => state.chat.loading;
-export const selectChatError = (state) => state.chat.error;
-export const selectSocket = (state) => state.chat.socket;
+export const selectChat = state => state.chat;
+export const selectConversations = state => state.chat.conversations;
+export const selectCurrentChat = state => state.chat.currentChat;
+export const selectChatMessages = state => state.chat.currentChat.messages;
+export const selectChatLoading = state => state.chat.loading;
+export const selectChatError = state => state.chat.error;
+export const selectSocket = state => state.chat.socket;
 
 export default chatSlice.reducer;

@@ -105,14 +105,50 @@ export const removeGuestData = async () => {
 
 export const logout = async () => {
   try {
-    await Promise.all([
+    console.log('🔄 Starting logout process...');
+
+    // Clear all auth-related data from AsyncStorage
+    const clearPromises = [
       removeAuthTokens(),
       removeUserData(),
       removeGuestData(),
-    ]);
+    ];
+
+    // Also clear any other potential auth-related keys
+    const additionalKeys = [
+      STORAGE_KEYS.FCM_TOKEN,
+      STORAGE_KEYS.NOTIFICATION_PREFERENCES,
+      STORAGE_KEYS.PAYMENT_PREFERENCES,
+    ];
+
+    // Add additional key removal promises
+    additionalKeys.forEach(key => {
+      clearPromises.push(removeData(key));
+    });
+
+    await Promise.all(clearPromises);
+
+    console.log('✅ All auth data cleared from AsyncStorage');
     return true;
   } catch (error) {
-    console.error('Error during logout:', error);
-    return false;
+    console.error('❌ Error during logout:', error);
+
+    // Fallback: try to clear everything
+    try {
+      console.log('🔄 Attempting fallback clear...');
+      await AsyncStorage.multiRemove([
+        STORAGE_KEYS.AUTH_TOKENS,
+        STORAGE_KEYS.USER_DATA,
+        STORAGE_KEYS.GUEST_DATA,
+        STORAGE_KEYS.FCM_TOKEN,
+        STORAGE_KEYS.NOTIFICATION_PREFERENCES,
+        STORAGE_KEYS.PAYMENT_PREFERENCES,
+      ]);
+      console.log('✅ Fallback clear successful');
+      return true;
+    } catch (fallbackError) {
+      console.error('❌ Fallback clear failed:', fallbackError);
+      return false;
+    }
   }
 };

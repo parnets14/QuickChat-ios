@@ -13,7 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import { sendGuestOTP, registerGuest } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError } from '../../store/slices/authSlice';
+import {
+  selectAuthLoading,
+  selectAuthError,
+} from '../../store/slices/authSlice';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -31,7 +34,7 @@ const GuestRegisterScreen = ({ navigation }) => {
     name: '',
     mobile: '',
     issue: '',
-    otp: ''
+    otp: '',
   });
   const [validationErrors, setValidationErrors] = useState({});
   const [otpSent, setOtpSent] = useState(false);
@@ -71,32 +74,47 @@ const GuestRegisterScreen = ({ navigation }) => {
     if (!validateStep1()) return;
 
     try {
-      const result = await dispatch(sendGuestOTP({
-        mobile: formData.mobile,
-        purpose: 'registration'
-      })).unwrap();
+      const result = await dispatch(
+        sendGuestOTP({
+          mobile: formData.mobile,
+          purpose: 'registration',
+        }),
+      ).unwrap();
+
+      console.log('✅ DEBUG: Guest Register - OTP API Success:', result);
 
       setOtpSent(true);
       setOtpTimer(60);
       setStep(2);
-      
+
       // Store OTP for development display
       if (result.dummyOtp) {
+        console.log(
+          '🔍 DEBUG: Guest Register - OTP received:',
+          result.dummyOtp,
+        );
         setDevOtp(result.dummyOtp);
+      } else {
+        console.log('⚠️ DEBUG: Guest Register - No OTP in result:', result);
       }
-      
+
       console.log('OTP sent successfully');
     } catch (error) {
+      console.error('❌ DEBUG: Guest Register - OTP Error:', error);
+
       const errorMessage = error || 'Could not send OTP. Please try again.';
-      const isAlreadyRegistered = errorMessage.includes('already registered') || errorMessage.includes('already exists');
-      
+      const isAlreadyRegistered =
+        errorMessage.includes('already registered') ||
+        errorMessage.includes('already exists');
+
       if (isAlreadyRegistered) {
         setValidationErrors({
-          mobile: 'This mobile number is already registered. Please use Guest Login instead.'
+          mobile:
+            'This mobile number is already registered. Please use Guest Login instead.',
         });
       } else {
         setValidationErrors({
-          mobile: errorMessage
+          mobile: errorMessage,
         });
       }
     }
@@ -105,21 +123,23 @@ const GuestRegisterScreen = ({ navigation }) => {
   const handleVerifyOTP = async () => {
     if (!formData.otp || formData.otp.length !== 6) {
       setValidationErrors({
-        otp: 'Please enter a valid 6-digit OTP'
+        otp: 'Please enter a valid 6-digit OTP',
       });
       return;
     }
 
     try {
-      const result = await dispatch(registerGuest({
-        mobile: formData.mobile,
-        otp: formData.otp,
-        name: formData.name,
-        description: formData.issue
-      })).unwrap();
+      const result = await dispatch(
+        registerGuest({
+          mobile: formData.mobile,
+          otp: formData.otp,
+          name: formData.name,
+          description: formData.issue,
+        }),
+      ).unwrap();
 
       console.log('Guest registration successful');
-      
+
       // Navigate to main app
       navigation.reset({
         index: 0,
@@ -128,7 +148,7 @@ const GuestRegisterScreen = ({ navigation }) => {
     } catch (error) {
       const errorMessage = error || 'Invalid OTP. Please try again.';
       setValidationErrors({
-        otp: errorMessage
+        otp: errorMessage,
       });
     }
   };
@@ -165,8 +185,8 @@ const GuestRegisterScreen = ({ navigation }) => {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton} 
+        <TouchableOpacity
+          style={styles.backButton}
           onPress={() => navigation.goBack()}
           activeOpacity={0.7}
         >
@@ -177,11 +197,11 @@ const GuestRegisterScreen = ({ navigation }) => {
       </View>
 
       {/* Main Content */}
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         style={styles.mainContent}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView 
+        <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -190,15 +210,24 @@ const GuestRegisterScreen = ({ navigation }) => {
             {/* Logo */}
             <View style={styles.logoSection}>
               <View style={styles.logoContainer}>
-                <VectorIcon name="person" size={26} color="#FFFFFF" filled={true} />
+                <VectorIcon
+                  name="person"
+                  size={26}
+                  color="#FFFFFF"
+                  filled={true}
+                />
               </View>
               <Text style={styles.logoText}>Guest Account</Text>
               <Text style={styles.logoSubtext}>
-                {step === 1 ? 'Quick & Easy Registration' : 'Verify Your Mobile'}
+                {step === 1
+                  ? 'Quick & Easy Registration'
+                  : 'Verify Your Mobile'}
               </Text>
             </View>
 
-            {error && <Alert type="error" message={error} style={styles.errorAlert} />}
+            {error && (
+              <Alert type="error" message={error} style={styles.errorAlert} />
+            )}
 
             {/* Step 1: Basic Details */}
             {step === 1 && (
@@ -207,37 +236,60 @@ const GuestRegisterScreen = ({ navigation }) => {
                   label="Your Name"
                   placeholder="Enter your full name"
                   value={formData.name}
-                  onChangeText={(value) => handleInputChange('name', value)}
+                  onChangeText={value => handleInputChange('name', value)}
                   error={validationErrors.name}
-                  leftIcon={<VectorIcon name="person" size={18} color="#6B7280" />}
+                  leftIcon={
+                    <VectorIcon name="person" size={18} color="#6B7280" />
+                  }
                 />
 
                 <Input
                   label="Mobile Number"
                   placeholder="Enter 10-digit mobile number"
                   value={formData.mobile}
-                  onChangeText={(value) => handleInputChange('mobile', value.replace(/\D/g, '').slice(0, 10))}
+                  onChangeText={value =>
+                    handleInputChange(
+                      'mobile',
+                      value.replace(/\D/g, '').slice(0, 10),
+                    )
+                  }
                   keyboardType="numeric"
                   maxLength={10}
                   error={validationErrors.mobile}
-                  leftIcon={<VectorIcon name="call" size={18} color="#6B7280" />}
+                  leftIcon={
+                    <VectorIcon name="call" size={18} color="#6B7280" />
+                  }
                 />
 
                 <Input
                   label="What do you need help with? (Optional)"
                   placeholder="Briefly describe your requirement..."
                   value={formData.issue}
-                  onChangeText={(value) => handleInputChange('issue', value)}
+                  onChangeText={value => handleInputChange('issue', value)}
                   multiline={true}
                   numberOfLines={3}
-                  leftIcon={<VectorIcon name="chatbubble" size={18} color="#6B7280" />}
+                  leftIcon={
+                    <VectorIcon name="chatbubble" size={18} color="#6B7280" />
+                  }
                 />
 
                 {/* Send OTP Button */}
                 <TouchableOpacity
-                  style={[styles.primaryButton, (loading || !formData.name || !formData.mobile || formData.mobile.length !== 10) && styles.primaryButtonDisabled]}
+                  style={[
+                    styles.primaryButton,
+                    (loading ||
+                      !formData.name ||
+                      !formData.mobile ||
+                      formData.mobile.length !== 10) &&
+                      styles.primaryButtonDisabled,
+                  ]}
                   onPress={handleSendOTP}
-                  disabled={loading || !formData.name || !formData.mobile || formData.mobile.length !== 10}
+                  disabled={
+                    loading ||
+                    !formData.name ||
+                    !formData.mobile ||
+                    formData.mobile.length !== 10
+                  }
                   activeOpacity={0.8}
                 >
                   {loading ? (
@@ -245,14 +297,19 @@ const GuestRegisterScreen = ({ navigation }) => {
                   ) : (
                     <>
                       <Text style={styles.primaryButtonText}>Send OTP</Text>
-                      <VectorIcon name="arrow-forward" size={18} color="#FFFFFF" />
+                      <VectorIcon
+                        name="arrow-forward"
+                        size={18}
+                        color="#FFFFFF"
+                      />
                     </>
                   )}
                 </TouchableOpacity>
 
                 {/* Info text */}
                 <Text style={styles.infoText}>
-                  Guest users can browse and connect with advisers. Create a full account for additional features.
+                  Guest users can browse and connect with advisers. Create a
+                  full account for additional features.
                 </Text>
               </View>
             )}
@@ -269,7 +326,9 @@ const GuestRegisterScreen = ({ navigation }) => {
                       <Text style={styles.devOtpValue}>{devOtp}</Text>
                     </View>
                     <TouchableOpacity onPress={handleAutoFillOTP}>
-                      <Text style={styles.devOtpButton}>Click to auto-fill →</Text>
+                      <Text style={styles.devOtpButton}>
+                        Click to auto-fill →
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -278,11 +337,18 @@ const GuestRegisterScreen = ({ navigation }) => {
                   label="Enter OTP"
                   placeholder="Enter 6-digit OTP"
                   value={formData.otp}
-                  onChangeText={(value) => handleInputChange('otp', value.replace(/\D/g, '').slice(0, 6))}
+                  onChangeText={value =>
+                    handleInputChange(
+                      'otp',
+                      value.replace(/\D/g, '').slice(0, 6),
+                    )
+                  }
                   keyboardType="numeric"
                   maxLength={6}
                   error={validationErrors.otp}
-                  leftIcon={<VectorIcon name="shield" size={18} color="#6B7280" />}
+                  leftIcon={
+                    <VectorIcon name="shield" size={18} color="#6B7280" />
+                  }
                   inputStyle={styles.otpInput}
                 />
 
@@ -294,11 +360,20 @@ const GuestRegisterScreen = ({ navigation }) => {
                 <View style={styles.timerContainer}>
                   {otpTimer > 0 ? (
                     <Text style={styles.timerText}>
-                      Resend OTP in <Text style={styles.timerValue}>{otpTimer}s</Text>
+                      Resend OTP in{' '}
+                      <Text style={styles.timerValue}>{otpTimer}s</Text>
                     </Text>
                   ) : (
-                    <TouchableOpacity onPress={handleResendOTP} disabled={loading}>
-                      <Text style={[styles.resendButton, loading && styles.resendButtonDisabled]}>
+                    <TouchableOpacity
+                      onPress={handleResendOTP}
+                      disabled={loading}
+                    >
+                      <Text
+                        style={[
+                          styles.resendButton,
+                          loading && styles.resendButtonDisabled,
+                        ]}
+                      >
                         {loading ? 'Sending...' : 'Resend OTP'}
                       </Text>
                     </TouchableOpacity>
@@ -307,32 +382,47 @@ const GuestRegisterScreen = ({ navigation }) => {
 
                 {/* Verify Button */}
                 <TouchableOpacity
-                  style={[styles.primaryButton, (loading || !formData.otp || formData.otp.length !== 6) && styles.primaryButtonDisabled]}
+                  style={[
+                    styles.primaryButton,
+                    (loading || !formData.otp || formData.otp.length !== 6) &&
+                      styles.primaryButtonDisabled,
+                  ]}
                   onPress={handleVerifyOTP}
-                  disabled={loading || !formData.otp || formData.otp.length !== 6}
+                  disabled={
+                    loading || !formData.otp || formData.otp.length !== 6
+                  }
                   activeOpacity={0.8}
                 >
                   {loading ? (
                     <LoadingSpinner size="small" color="#FFFFFF" />
                   ) : (
                     <>
-                      <Text style={styles.primaryButtonText}>Verify & Continue</Text>
+                      <Text style={styles.primaryButtonText}>
+                        Verify & Continue
+                      </Text>
                       <VectorIcon name="checkmark" size={18} color="#FFFFFF" />
                     </>
                   )}
                 </TouchableOpacity>
 
                 {/* Back Button */}
-                <TouchableOpacity style={styles.backToStep1Button} onPress={handleBackToStep1}>
+                <TouchableOpacity
+                  style={styles.backToStep1Button}
+                  onPress={handleBackToStep1}
+                >
                   <VectorIcon name="arrow-back" size={16} color="#6B7280" />
-                  <Text style={styles.backToStep1Text}>Change Mobile Number</Text>
+                  <Text style={styles.backToStep1Text}>
+                    Change Mobile Number
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}
 
             {/* Login Link */}
             <View style={styles.loginLinkContainer}>
-              <Text style={styles.loginLinkText}>Already have a guest account? </Text>
+              <Text style={styles.loginLinkText}>
+                Already have a guest account?{' '}
+              </Text>
               <TouchableOpacity onPress={handleGoToLogin}>
                 <Text style={styles.loginLinkButton}>Login Here</Text>
               </TouchableOpacity>

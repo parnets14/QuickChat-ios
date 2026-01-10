@@ -37,6 +37,7 @@ import {
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
 import VectorIcon from '../../components/common/VectorIcon';
+import StatusToggle from '../../components/common/StatusToggle';
 import CallRequestModal from '../../components/call/CallRequestModal';
 import { fixImageUrl } from '../../services/api';
 
@@ -561,7 +562,14 @@ const SearchScreen = ({ route, navigation }) => {
 
       <Text style={styles.headerTitle}>Find Advisors</Text>
 
-      <View style={styles.headerSpacer} />
+      {/* Status Toggle for Service Providers - Only show for authenticated service providers */}
+      {user?.isServiceProvider && isAuthenticated && (
+        <StatusToggle
+          size="small"
+          showLabel={false}
+          style={styles.statusToggle}
+        />
+      )}
     </View>
   );
 
@@ -820,6 +828,9 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
     color: COLORS.textPrimary,
+  },
+  statusToggle: {
+    marginLeft: SPACING.sm,
   },
   filterButton: {
     padding: SPACING.sm,

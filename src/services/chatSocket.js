@@ -102,17 +102,25 @@ class ChatSocketService {
   // Join user room for incoming call notifications
   async joinUserRoom() {
     try {
-      // Get current user from storage
+      // Get current user from storage - check both regular and guest users
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
       const userInfo = await AsyncStorage.getItem(STORAGE_KEYS.USER_DATA);
+      const guestData = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
 
-      if (!tokens || !userInfo) {
-        console.log('💬 No user info available, cannot join user room');
-        return;
+      let user = null;
+      let userId = null;
+
+      if (tokens && userInfo) {
+        // Regular user
+        user = JSON.parse(userInfo);
+        userId = user._id || user.id;
+        console.log('💬 Setting up room for regular user:', user.fullName);
+      } else if (guestData) {
+        // Guest user
+        user = JSON.parse(guestData);
+        userId = user.id || user._id; // Guest uses 'id' field, not '_id'
+        console.log('💬 Setting up room for guest user:', user.name);
       }
-
-      const user = JSON.parse(userInfo);
-      const userId = user._id || user.id;
 
       if (!userId) {
         console.log('💬 No user ID available, cannot join user room');
@@ -128,8 +136,8 @@ class ChatSocketService {
           '💬 User room automatically joined by backend on connection',
         );
 
-        // Join provider room if user is a service provider
-        if (user.isServiceProvider) {
+        // Join provider room if user is a service provider (only for regular users, not guests)
+        if (user.isServiceProvider && !user.isGuest) {
           console.log('💬 Also joining provider room:', userId);
           // Temporarily disable to debug bind error
           // this.socket.emit('provider:join', {
@@ -164,13 +172,21 @@ class ChatSocketService {
         throw new Error('No internet connection available');
       }
 
-      // Get auth token
+      // Get auth token - check both regular user and guest tokens
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      const guestData = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
       let token = null;
 
       if (tokens) {
+        // Regular user token
         const { accessToken } = JSON.parse(tokens);
         token = accessToken;
+        console.log('💬 Using regular user token for socket connection');
+      } else if (guestData) {
+        // Guest user token
+        const guest = JSON.parse(guestData);
+        token = guest.token;
+        console.log('💬 Using guest user token for socket connection');
       }
 
       // Store connection params for reconnection

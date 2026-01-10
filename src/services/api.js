@@ -58,10 +58,22 @@ api.interceptors.request.use(
     });
 
     try {
+      // Check for regular user tokens first
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
       if (tokens) {
         const { accessToken } = JSON.parse(tokens);
         config.headers.Authorization = `Bearer ${accessToken}`;
+        console.log('🔑 Using regular user token for API request');
+      } else {
+        // Check for guest tokens
+        const guestData = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
+        if (guestData) {
+          const guest = JSON.parse(guestData);
+          if (guest.token) {
+            config.headers.Authorization = `Bearer ${guest.token}`;
+            console.log('🔑 Using guest user token for API request');
+          }
+        }
       }
     } catch (error) {
       console.error('Error getting auth token:', error);
@@ -258,6 +270,18 @@ export const apiService = {
   getReviews: params => api.get('/reviews', { params }),
   getProviderReviews: (providerId, params) =>
     api.get(`/reviews/provider/${providerId}`, { params }),
+  createReview: data => api.post('/reviews', data),
+
+  // Document management
+  updateDocument: (documentId, formData) =>
+    api.put(`/users/documents/${documentId}`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  deleteDocument: documentId => api.delete(`/users/documents/${documentId}`),
+
+  // Withdrawal history
+  getWithdrawalHistory: params =>
+    api.get('/wallet/withdrawal-history', { params }),
 };
 
 // Utility function to fix image URLs for mobile

@@ -74,59 +74,90 @@ const ReviewsScreen = ({ navigation }) => {
         throw new Error('No access token available');
       }
 
-      const response = await fetch(`${API_BASE_URL}/users/reviews`, {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
+      // First, try to get reviews from the API endpoint
+      const userId = user?.id || user?._id;
+      const response = await fetch(
+        `${API_BASE_URL}/reviews/provider/${userId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
         },
-      });
+      );
 
       const result = await response.json();
-      if (result.success) {
-        setReviews(result.data.reviews || []);
-        setReviewStats(result.data.stats || reviewStats);
+
+      // If API has reviews, use them
+      if (result.success && result.data && result.data.length > 0) {
+        const apiReviews = result.data.map(review => ({
+          id: review._id,
+          clientName: review.user?.fullName || 'Anonymous',
+          rating: review.rating,
+          comment: review.comment || '',
+          date: review.createdAt,
+          consultationType: review.consultation?.type || 'unknown',
+          consultationId: review.consultation?._id,
+        }));
+
+        setReviews(apiReviews);
+
+        // Calculate stats from API data
+        const totalReviews = apiReviews.length;
+        const averageRating =
+          apiReviews.reduce((sum, r) => sum + r.rating, 0) / totalReviews;
+        const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+        apiReviews.forEach(r => distribution[r.rating]++);
+
+        setReviewStats({
+          totalReviews,
+          averageRating,
+          ratingDistribution: distribution,
+        });
+      }
+      // Otherwise, use embedded reviews from user profile
+      else if (user?.rating?.reviews && user.rating.reviews.length > 0) {
+        const profileReviews = user.rating.reviews.map((review, index) => ({
+          id: review._id || `profile-${index}`,
+          clientName: review.userName || 'Anonymous',
+          rating: review.stars,
+          comment: review.review || '',
+          date: review.createdAt,
+          consultationType: 'unknown', // Not available in profile reviews
+          consultationId: review.consultationId,
+        }));
+
+        setReviews(profileReviews);
+
+        // Use stats from user profile
+        setReviewStats({
+          totalReviews: user.rating.count || profileReviews.length,
+          averageRating: user.rating.average || 0,
+          ratingDistribution: {
+            5: profileReviews.filter(r => r.rating === 5).length,
+            4: profileReviews.filter(r => r.rating === 4).length,
+            3: profileReviews.filter(r => r.rating === 3).length,
+            2: profileReviews.filter(r => r.rating === 2).length,
+            1: profileReviews.filter(r => r.rating === 1).length,
+          },
+        });
       } else {
-        throw new Error(result.message || 'Failed to fetch reviews');
+        // No reviews found
+        setReviews([]);
+        setReviewStats({
+          totalReviews: 0,
+          averageRating: 0,
+          ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+        });
       }
     } catch (error) {
       console.error('Error fetching reviews:', error);
-      // Set mock data for better user experience when API is unavailable
-      setReviews([
-        {
-          id: 1,
-          clientName: 'John Doe',
-          rating: 5,
-          comment: 'Excellent service! Very helpful and professional.',
-          date: '2024-01-15',
-          consultationType: 'video',
-        },
-        {
-          id: 2,
-          clientName: 'Jane Smith',
-          rating: 4,
-          comment: 'Good advice, would recommend.',
-          date: '2024-01-10',
-          consultationType: 'audio',
-        },
-        {
-          id: 3,
-          clientName: 'Mike Johnson',
-          rating: 5,
-          comment: 'Amazing consultation! Solved my problem quickly.',
-          date: '2024-01-08',
-          consultationType: 'video',
-        },
-      ]);
+      // Set empty state on error
+      setReviews([]);
       setReviewStats({
-        totalReviews: 3,
-        averageRating: 4.7,
-        ratingDistribution: {
-          5: 2,
-          4: 1,
-          3: 0,
-          2: 0,
-          1: 0,
-        },
+        totalReviews: 0,
+        averageRating: 0,
+        ratingDistribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
       });
     }
   };
@@ -162,7 +193,7 @@ const ReviewsScreen = ({ navigation }) => {
         style={styles.backButton}
         onPress={() => navigation.goBack()}
       >
-        <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+        <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
       </TouchableOpacity>
       <View style={styles.headerContent}>
         <Text style={styles.headerTitle}>Reviews & Ratings</Text>
@@ -316,12 +347,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#2196F3',
     padding: SPACING.lg,
-    elevation: 2,
+    paddingTop: SPACING.xl,
+    elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.2,
     shadowRadius: 4,
     flexDirection: 'row',
     alignItems: 'center',
@@ -334,14 +366,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontSize: FONT_SIZES.xl,
+    fontSize: 22,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
+    color: '#FFFFFF',
     marginBottom: SPACING.xs,
   },
   headerSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    fontSize: 14,
+    color: '#FFFFFF',
+    opacity: 0.9,
   },
   scrollView: {
     flex: 1,
@@ -354,70 +387,84 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginTop: SPACING.md,
     padding: SPACING.lg,
+    marginHorizontal: SPACING.md,
+    borderRadius: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
   },
   sectionTitle: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: '600',
+    fontSize: 18,
+    fontWeight: 'bold',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.lg,
   },
 
   // Review Stats
   statsContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: SPACING.lg,
   },
   averageRatingContainer: {
     flex: 1,
     alignItems: 'center',
-    paddingRight: SPACING.lg,
+    backgroundColor: '#F8F9FA',
+    padding: SPACING.lg,
+    borderRadius: 16,
   },
   averageRating: {
-    fontSize: 48,
+    fontSize: 42,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
+    color: '#2196F3',
     marginBottom: SPACING.sm,
   },
   starsContainer: {
     flexDirection: 'row',
     marginBottom: SPACING.sm,
+    gap: 2,
   },
   totalReviews: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 13,
     color: COLORS.textSecondary,
     textAlign: 'center',
+    fontWeight: '500',
   },
   ratingDistribution: {
     flex: 1,
+    gap: SPACING.sm,
   },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    gap: SPACING.sm,
   },
   ratingNumber: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 14,
     fontWeight: '600',
     color: COLORS.textPrimary,
     width: 12,
   },
   ratingBar: {
     flex: 1,
-    height: 8,
+    height: 10,
     backgroundColor: '#E5E7EB',
-    borderRadius: 4,
-    marginHorizontal: SPACING.sm,
+    borderRadius: 5,
     overflow: 'hidden',
   },
   ratingBarFill: {
     height: '100%',
     backgroundColor: '#FFD700',
+    borderRadius: 5,
   },
   ratingCount: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 13,
     color: COLORS.textSecondary,
-    width: 20,
+    width: 24,
     textAlign: 'right',
+    fontWeight: '500',
   },
 
   // Reviews List
@@ -425,11 +472,15 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
   },
   reviewItem: {
-    backgroundColor: '#F8F9FA',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: SPACING.lg,
+    marginBottom: SPACING.md,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
   reviewHeader: {
     flexDirection: 'row',
@@ -443,16 +494,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   clientAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.primary,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#2196F3',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,
   },
   clientInitial: {
-    fontSize: FONT_SIZES.md,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#FFFFFF',
   },
@@ -460,13 +511,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   clientName: {
-    fontSize: FONT_SIZES.md,
+    fontSize: 16,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    marginBottom: 4,
   },
   reviewDate: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 13,
     color: COLORS.textSecondary,
   },
   reviewRating: {
@@ -479,42 +530,48 @@ const styles = StyleSheet.create({
   consultationTypeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primary + '15',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
-    borderRadius: BORDER_RADIUS.sm,
+    backgroundColor: '#E3F2FD',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    gap: 4,
   },
   consultationTypeText: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.primary,
-    fontWeight: '500',
-    marginLeft: SPACING.xs,
+    fontSize: 11,
+    color: '#2196F3',
+    fontWeight: '600',
     textTransform: 'capitalize',
   },
   reviewComment: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 15,
     color: COLORS.textPrimary,
-    lineHeight: 20,
+    lineHeight: 22,
     fontStyle: 'italic',
+    backgroundColor: '#F8F9FA',
+    padding: SPACING.md,
+    borderRadius: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#2196F3',
   },
 
   // Empty State
   emptyState: {
     alignItems: 'center',
-    padding: SPACING.xl,
+    padding: SPACING.xl * 2,
   },
   emptyStateTitle: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: 20,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginTop: SPACING.md,
+    marginTop: SPACING.lg,
     marginBottom: SPACING.sm,
   },
   emptyStateText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 15,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 22,
+    paddingHorizontal: SPACING.md,
   },
 });
 

@@ -1,5 +1,5 @@
 import { Alert, Linking } from 'react-native';
-import { apiService } from './api';
+import api, { apiService } from './api';
 
 class PaymentService {
   constructor() {
@@ -167,9 +167,7 @@ class PaymentService {
   // Get withdrawal history
   async getWithdrawalHistory(page = 1, limit = 20) {
     try {
-      const response = await apiService.get('/wallet/withdrawal-history', {
-        params: { page, limit },
-      });
+      const response = await apiService.getWithdrawalHistory({ page, limit });
 
       if (response.data.success) {
         return response.data.data;

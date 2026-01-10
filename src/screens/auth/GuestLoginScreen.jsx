@@ -13,7 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import { sendGuestOTP, loginGuest } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError, clearError } from '../../store/slices/authSlice';
+import {
+  selectAuthLoading,
+  selectAuthError,
+  clearError,
+} from '../../store/slices/authSlice';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -35,6 +39,31 @@ const GuestLoginScreen = ({ navigation }) => {
   const [otpTimer, setOtpTimer] = useState(0);
   const [devOtp, setDevOtp] = useState('');
 
+  // Debug logging for component lifecycle
+  useEffect(() => {
+    console.log('🔍 DEBUG: GuestLoginScreen mounted');
+    console.log('🔍 DEBUG: Initial step on mount:', step);
+    return () => {
+      console.log('🔍 DEBUG: GuestLoginScreen unmounting');
+      console.log('🔍 DEBUG: Step at unmount:', step);
+    };
+  }, []);
+
+  // Debug logging for step changes
+  useEffect(() => {
+    console.log('🔍 DEBUG: Step changed to:', step);
+  }, [step]);
+
+  // Debug logging for loading state changes
+  useEffect(() => {
+    console.log('🔍 DEBUG: Loading state changed to:', loading);
+  }, [loading]);
+
+  // Debug logging for error state changes
+  useEffect(() => {
+    console.log('🔍 DEBUG: Error state changed to:', error);
+  }, [error]);
+
   // OTP Timer effect
   useEffect(() => {
     if (otpTimer > 0) {
@@ -51,58 +80,104 @@ const GuestLoginScreen = ({ navigation }) => {
   };
 
   const handleSendOTP = async () => {
+    console.log('🔍 DEBUG: handleSendOTP function called - START');
+
     if (!formData.mobile || formData.mobile.length !== 10) {
+      console.log('🔍 DEBUG: Validation failed - mobile number invalid');
       setValidationErrors({
-        mobile: 'Please enter a valid 10-digit mobile number'
+        mobile: 'Please enter a valid 10-digit mobile number',
       });
       return;
     }
 
+    console.log('🔍 DEBUG: Before sendGuestOTP dispatch');
+    console.log('🔍 DEBUG: Current step:', step);
+    console.log('🔍 DEBUG: Mobile number:', formData.mobile);
+
     try {
-      const result = await dispatch(sendGuestOTP({
-        mobile: formData.mobile,
-        purpose: 'login'
-      })).unwrap();
+      const result = await dispatch(
+        sendGuestOTP({
+          mobile: formData.mobile,
+          purpose: 'login',
+        }),
+      ).unwrap();
+
+      console.log('✅ DEBUG: Guest Login - OTP API Success:', result);
+      console.log('🔍 DEBUG: About to set step to 2');
 
       setStep(2);
       setOtpTimer(60);
-      
+
+      console.log('✅ DEBUG: Step set to 2, timer set to 60');
+
       // Store OTP for development display
       if (result.dummyOtp) {
+        console.log('🔍 DEBUG: Guest Login - OTP received:', result.dummyOtp);
         setDevOtp(result.dummyOtp);
-        // Auto-fill OTP after 1 second
-        setTimeout(() => {
-          setFormData(prev => ({ ...prev, otp: result.dummyOtp }));
-        }, 1000);
+        console.log('✅ DEBUG: DevOtp set to:', result.dummyOtp);
+
+        // TEMPORARILY DISABLE auto-fill to test if it causes unmounting
+        console.log(
+          '🧪 DEBUG: TESTING - Auto-fill disabled to prevent unmounting',
+        );
+        // setTimeout(() => {
+        //   console.log('🔍 DEBUG: Auto-filling OTP after 1 second');
+        //   setFormData(prev => ({ ...prev, otp: result.dummyOtp }));
+        // }, 1000);
+      } else {
+        console.log('⚠️ DEBUG: Guest Login - No OTP in result:', result);
       }
+
+      console.log('✅ DEBUG: handleSendOTP completed successfully');
     } catch (error) {
-      // Show user not found screen for any error
-      setStep(3);
+      console.error('❌ DEBUG: Guest Login - OTP Error:', error);
+      console.log('🔍 DEBUG: Error type:', typeof error);
+      console.log('🔍 DEBUG: Error details:', JSON.stringify(error));
+
+      // Check if it's a "user not found" error specifically
+      if (
+        error &&
+        (error.includes('not found') ||
+          error.includes('not registered') ||
+          error.includes('does not exist'))
+      ) {
+        console.log('👤 DEBUG: User not found - showing step 3');
+        setStep(3);
+      } else {
+        // For other errors, show error message but stay on step 1
+        console.log('⚠️ DEBUG: Other error - staying on step 1');
+        console.log('🔍 DEBUG: Setting validation error for mobile field');
+        setValidationErrors({
+          mobile: error || 'Failed to send OTP. Please try again.',
+        });
+      }
     }
   };
 
   const handleLogin = async () => {
     if (!formData.otp || formData.otp.length !== 6) {
       setValidationErrors({
-        otp: 'Please enter a valid 6-digit OTP'
+        otp: 'Please enter a valid 6-digit OTP',
       });
       return;
     }
 
     try {
-      await dispatch(loginGuest({
-        mobile: formData.mobile,
-        otp: formData.otp
-      })).unwrap();
+      await dispatch(
+        loginGuest({
+          mobile: formData.mobile,
+          otp: formData.otp,
+        }),
+      ).unwrap();
 
-      // Navigate to main app
+      // Navigate to guest main app (GuestMain instead of Main)
       navigation.reset({
         index: 0,
-        routes: [{ name: 'Main' }],
+        routes: [{ name: 'GuestMain' }],
       });
     } catch (error) {
       setValidationErrors({
-        otp: error || 'Login failed. Please try again.'
+        otp: error || 'Login failed. Please try again.',
       });
     }
   };
@@ -131,8 +206,8 @@ const GuestLoginScreen = ({ navigation }) => {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          style={styles.backButton} 
+        <TouchableOpacity
+          style={styles.backButton}
           onPress={() => navigation.goBack()}
           activeOpacity={0.7}
         >
@@ -143,11 +218,11 @@ const GuestLoginScreen = ({ navigation }) => {
       </View>
 
       {/* Main Content */}
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         style={styles.mainContent}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView 
+        <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -156,13 +231,20 @@ const GuestLoginScreen = ({ navigation }) => {
             {/* Logo */}
             <View style={styles.logoSection}>
               <View style={styles.logoContainer}>
-                <VectorIcon name="person" size={26} color="#FFFFFF" filled={true} />
+                <VectorIcon
+                  name="person"
+                  size={26}
+                  color="#FFFFFF"
+                  filled={true}
+                />
               </View>
               <Text style={styles.logoText}>Welcome Back!</Text>
               <Text style={styles.logoSubtext}>
-                {step === 1 ? 'Enter your mobile number' : 
-                 step === 2 ? 'Enter the OTP sent to your mobile' :
-                 'Account not found'}
+                {step === 1
+                  ? 'Enter your mobile number'
+                  : step === 2
+                  ? 'Enter the OTP sent to your mobile'
+                  : 'Account not found'}
               </Text>
             </View>
 
@@ -183,17 +265,32 @@ const GuestLoginScreen = ({ navigation }) => {
                   label="Mobile Number"
                   placeholder="Enter 10-digit mobile number"
                   value={formData.mobile}
-                  onChangeText={(value) => handleInputChange('mobile', value.replace(/\D/g, '').slice(0, 10))}
+                  onChangeText={value =>
+                    handleInputChange(
+                      'mobile',
+                      value.replace(/\D/g, '').slice(0, 10),
+                    )
+                  }
                   keyboardType="numeric"
                   maxLength={10}
                   error={validationErrors.mobile}
-                  leftIcon={<VectorIcon name="call" size={18} color="#6B7280" />}
+                  leftIcon={
+                    <VectorIcon name="call" size={18} color="#6B7280" />
+                  }
                 />
 
                 <TouchableOpacity
-                  style={[styles.primaryButton, (loading || !formData.mobile || formData.mobile.length !== 10) && styles.primaryButtonDisabled]}
+                  style={[
+                    styles.primaryButton,
+                    (loading ||
+                      !formData.mobile ||
+                      formData.mobile.length !== 10) &&
+                      styles.primaryButtonDisabled,
+                  ]}
                   onPress={handleSendOTP}
-                  disabled={loading || !formData.mobile || formData.mobile.length !== 10}
+                  disabled={
+                    loading || !formData.mobile || formData.mobile.length !== 10
+                  }
                   activeOpacity={0.8}
                 >
                   {loading ? (
@@ -201,7 +298,11 @@ const GuestLoginScreen = ({ navigation }) => {
                   ) : (
                     <>
                       <Text style={styles.primaryButtonText}>Send OTP</Text>
-                      <VectorIcon name="arrow-forward" size={18} color="#FFFFFF" />
+                      <VectorIcon
+                        name="arrow-forward"
+                        size={18}
+                        color="#FFFFFF"
+                      />
                     </>
                   )}
                 </TouchableOpacity>
@@ -220,7 +321,9 @@ const GuestLoginScreen = ({ navigation }) => {
                       <Text style={styles.devOtpValue}>{devOtp}</Text>
                     </View>
                     <TouchableOpacity onPress={handleAutoFillOTP}>
-                      <Text style={styles.devOtpButton}>Click to auto-fill →</Text>
+                      <Text style={styles.devOtpButton}>
+                        Click to auto-fill →
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -229,11 +332,18 @@ const GuestLoginScreen = ({ navigation }) => {
                   label="Enter OTP"
                   placeholder="Enter 6-digit OTP"
                   value={formData.otp}
-                  onChangeText={(value) => handleInputChange('otp', value.replace(/\D/g, '').slice(0, 6))}
+                  onChangeText={value =>
+                    handleInputChange(
+                      'otp',
+                      value.replace(/\D/g, '').slice(0, 6),
+                    )
+                  }
                   keyboardType="numeric"
                   maxLength={6}
                   error={validationErrors.otp}
-                  leftIcon={<VectorIcon name="shield" size={18} color="#6B7280" />}
+                  leftIcon={
+                    <VectorIcon name="shield" size={18} color="#6B7280" />
+                  }
                   inputStyle={styles.otpInput}
                 />
 
@@ -245,11 +355,20 @@ const GuestLoginScreen = ({ navigation }) => {
                 <View style={styles.timerContainer}>
                   {otpTimer > 0 ? (
                     <Text style={styles.timerText}>
-                      Resend OTP in <Text style={styles.timerValue}>{otpTimer}s</Text>
+                      Resend OTP in{' '}
+                      <Text style={styles.timerValue}>{otpTimer}s</Text>
                     </Text>
                   ) : (
-                    <TouchableOpacity onPress={handleResendOTP} disabled={loading}>
-                      <Text style={[styles.resendButton, loading && styles.resendButtonDisabled]}>
+                    <TouchableOpacity
+                      onPress={handleResendOTP}
+                      disabled={loading}
+                    >
+                      <Text
+                        style={[
+                          styles.resendButton,
+                          loading && styles.resendButtonDisabled,
+                        ]}
+                      >
                         {loading ? 'Sending...' : 'Resend OTP'}
                       </Text>
                     </TouchableOpacity>
@@ -257,9 +376,15 @@ const GuestLoginScreen = ({ navigation }) => {
                 </View>
 
                 <TouchableOpacity
-                  style={[styles.primaryButton, (loading || !formData.otp || formData.otp.length !== 6) && styles.primaryButtonDisabled]}
+                  style={[
+                    styles.primaryButton,
+                    (loading || !formData.otp || formData.otp.length !== 6) &&
+                      styles.primaryButtonDisabled,
+                  ]}
                   onPress={handleLogin}
-                  disabled={loading || !formData.otp || formData.otp.length !== 6}
+                  disabled={
+                    loading || !formData.otp || formData.otp.length !== 6
+                  }
                   activeOpacity={0.8}
                 >
                   {loading ? (
@@ -273,8 +398,8 @@ const GuestLoginScreen = ({ navigation }) => {
                 </TouchableOpacity>
 
                 {/* Back button */}
-                <TouchableOpacity 
-                  style={styles.backToStep1Button} 
+                <TouchableOpacity
+                  style={styles.backToStep1Button}
                   onPress={() => {
                     setStep(1);
                     setFormData({ mobile: formData.mobile, otp: '' });
@@ -283,7 +408,9 @@ const GuestLoginScreen = ({ navigation }) => {
                   }}
                 >
                   <VectorIcon name="arrow-back" size={16} color="#6B7280" />
-                  <Text style={styles.backToStep1Text}>Change Mobile Number</Text>
+                  <Text style={styles.backToStep1Text}>
+                    Change Mobile Number
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -301,7 +428,11 @@ const GuestLoginScreen = ({ navigation }) => {
                   <Text style={styles.notFoundTitle}>No Account Found</Text>
                   <View style={styles.notFoundDetails}>
                     <Text style={styles.notFoundText}>
-                      Mobile number <Text style={styles.notFoundMobile}>+91 {formData.mobile}</Text> is not registered
+                      Mobile number{' '}
+                      <Text style={styles.notFoundMobile}>
+                        +91 {formData.mobile}
+                      </Text>{' '}
+                      is not registered
                     </Text>
                     <Text style={styles.notFoundSubtext}>
                       You need to create a guest account first to continue
@@ -318,7 +449,9 @@ const GuestLoginScreen = ({ navigation }) => {
                     activeOpacity={0.8}
                   >
                     <VectorIcon name="person" size={20} color="#FFFFFF" />
-                    <Text style={styles.createAccountButtonText}>Create Guest Account</Text>
+                    <Text style={styles.createAccountButtonText}>
+                      Create Guest Account
+                    </Text>
                   </TouchableOpacity>
 
                   {/* Try Different Number */}
@@ -332,14 +465,18 @@ const GuestLoginScreen = ({ navigation }) => {
                     activeOpacity={0.8}
                   >
                     <VectorIcon name="call" size={18} color="#6B7280" />
-                    <Text style={styles.tryDifferentButtonText}>Try Different Number</Text>
+                    <Text style={styles.tryDifferentButtonText}>
+                      Try Different Number
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
                 {/* Help Text */}
                 <View style={styles.helpTextContainer}>
                   <Text style={styles.helpText}>
-                    <Text style={styles.helpTextBold}>New to Quick Chat?</Text> Creating a guest account is quick and easy - just provide your name and mobile number!
+                    <Text style={styles.helpTextBold}>New to Quick Chat?</Text>{' '}
+                    Creating a guest account is quick and easy - just provide
+                    your name and mobile number!
                   </Text>
                 </View>
               </View>
@@ -348,9 +485,15 @@ const GuestLoginScreen = ({ navigation }) => {
             {/* Register Link */}
             {step !== 3 && (
               <View style={styles.registerLinkContainer}>
-                <Text style={styles.registerLinkText}>Don't have a guest account? </Text>
-                <TouchableOpacity onPress={() => navigation.navigate('GuestRegister')}>
-                  <Text style={styles.registerLinkButton}>Register as Guest</Text>
+                <Text style={styles.registerLinkText}>
+                  Don't have a guest account?{' '}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('GuestRegister')}
+                >
+                  <Text style={styles.registerLinkButton}>
+                    Register as Guest
+                  </Text>
                 </TouchableOpacity>
               </View>
             )}

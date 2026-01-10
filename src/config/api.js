@@ -1,5 +1,5 @@
 // API Configuration
-export const API_BASE_URL = 'http://192.168.0.127:5001/api';
+export const API_BASE_URL = 'http://192.168.1.60:5001/api';
 
 // API Endpoints
 export const API_ENDPOINTS = {

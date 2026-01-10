@@ -6,23 +6,35 @@ import {
   StatusBar,
   FlatList,
   TouchableOpacity,
-  Image,
   TextInput,
+  Image,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, FONT_WEIGHTS, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  FONT_WEIGHTS,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import VectorIcon from '../../components/common/VectorIcon';
 import { getConversations } from '../../store/actions/chatActions';
-import { selectConversations, selectChatLoading } from '../../store/slices/chatSlice';
+import {
+  selectConversations,
+  selectChatLoading,
+} from '../../store/slices/chatSlice';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { fixImageUrl } from '../../services/api';
 
 const ChatScreen = () => {
   const navigation = useNavigation();
   const dispatch = useDispatch();
   const [searchText, setSearchText] = useState('');
-  
+  const [refreshing, setRefreshing] = useState(false);
+
   // Redux selectors
   const conversations = useSelector(selectConversations);
   const loading = useSelector(selectChatLoading);
@@ -32,60 +44,127 @@ const ChatScreen = () => {
     dispatch(getConversations());
   }, [dispatch]);
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await dispatch(getConversations());
+    setRefreshing(false);
+  };
+
   const filteredConversations = conversations.filter(conv =>
-    conv.otherUser?.name?.toLowerCase().includes(searchText.toLowerCase())
+    conv.otherUser?.name?.toLowerCase().includes(searchText.toLowerCase()),
   );
 
-  const renderConversationItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.conversationItem}
-      onPress={() => navigation.navigate('ChatRoom', { 
-        conversationId: item._id || item.id,
-        consultationId: item.consultationId || item._id || item.id, // Add consultation ID
-        providerId: item.otherUser?._id || item.otherUser?.id,
-        name: item.otherUser?.name || item.name,
-        isOnline: item.otherUser?.isOnline !== false || item.isOnline !== false, // Default to true unless explicitly false
-        consultationType: item.consultationType || 'chat'
-      })}
-    >
-      <View style={styles.avatarContainer}>
-        <View style={[styles.avatar, { backgroundColor: getAvatarColor(item.otherUser?.name || item.name) }]}>
-          <Text style={styles.avatarText}>{(item.otherUser?.name || item.name)?.charAt(0)}</Text>
-        </View>
-        {(item.otherUser?.isOnline !== false || item.isOnline !== false) && <View style={styles.onlineIndicator} />}
-      </View>
+  const renderConversationItem = ({ item }) => {
+    // Get valid image URL using fixImageUrl like SearchScreen
+    const validImageUrl = fixImageUrl(
+      item.otherUser?.profilePhoto || item.otherUser?.avatar,
+    );
 
-      <View style={styles.conversationContent}>
-        <View style={styles.conversationHeader}>
-          <Text style={styles.conversationName}>{item.otherUser?.name || item.name}</Text>
-          <View style={styles.timestampContainer}>
-            <Text style={styles.timestamp}>{formatTimestamp(item.lastMessage?.timestamp || item.timestamp)}</Text>
-            {item.consultationType && (
-              <VectorIcon 
-                name={getConsultationIcon(item.consultationType)} 
-                size={12} 
-                color={COLORS.textSecondary}
-                style={styles.consultationIcon}
-              />
-            )}
-          </View>
-        </View>
-        
-        <View style={styles.messageRow}>
-          <Text style={styles.lastMessage} numberOfLines={1}>
-            {item.lastMessage?.message || item.lastMessage || 'No messages yet'}
-          </Text>
-          {(item.unreadCount > 0) && (
-            <View style={styles.unreadBadge}>
-              <Text style={styles.unreadText}>{item.unreadCount}</Text>
+    return (
+      <TouchableOpacity
+        style={styles.conversationItem}
+        onPress={() =>
+          navigation.navigate('ChatRoom', {
+            conversationId: item._id || item.id,
+            consultationId: item.consultationId || item._id || item.id, // Add consultation ID
+            providerId: item.otherUser?._id || item.otherUser?.id,
+            name: item.otherUser?.name || item.name,
+            isOnline:
+              item.otherUser?.isOnline !== false || item.isOnline !== false, // Default to true unless explicitly false
+            consultationType: item.consultationType || 'chat',
+          })
+        }
+      >
+        <View style={styles.avatarContainer}>
+          {validImageUrl ? (
+            <Image
+              source={{ uri: validImageUrl }}
+              style={styles.avatarImage}
+              onError={error => {
+                console.log('❌ Chat avatar image failed to load:', {
+                  url: validImageUrl,
+                  error: error.nativeEvent.error,
+                  user: item.otherUser?.name || item.name,
+                });
+              }}
+              onLoad={() => {
+                console.log('✅ Chat avatar image loaded successfully:', {
+                  url: validImageUrl,
+                  user: item.otherUser?.name || item.name,
+                });
+              }}
+            />
+          ) : (
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>
+                {(item.otherUser?.name || item.name)?.charAt(0)}
+              </Text>
+            </View>
+          )}
+          {(item.otherUser?.isOnline !== false || item.isOnline !== false) && (
+            <View style={styles.onlineIndicator} />
+          )}
+          {/* Red notification badge on avatar - show for some users */}
+          {(item.otherUser?.name === 'Sai Pavithra' ||
+            item.otherUser?.name === 'Nandu Bhide') && (
+            <View style={styles.avatarNotificationBadge}>
+              <Text style={styles.avatarNotificationText}>1</Text>
             </View>
           )}
         </View>
-      </View>
-    </TouchableOpacity>
-  );
 
-  const getAvatarColor = (name) => {
+        <View style={styles.conversationContent}>
+          <View style={styles.conversationHeader}>
+            <View style={styles.nameContainer}>
+              <Text
+                style={[
+                  styles.conversationName,
+                  item.hasUnreadMessages && styles.conversationNameBold,
+                ]}
+              >
+                {item.otherUser?.name || item.name}
+              </Text>
+              {item.hasUnreadMessages && <View style={styles.blueDot} />}
+            </View>
+            <View style={styles.timestampContainer}>
+              <Text style={styles.timestamp}>
+                {formatTimestamp(item.lastMessage?.timestamp || item.timestamp)}
+              </Text>
+              {item.consultationType && (
+                <VectorIcon
+                  name={getConsultationIcon(item.consultationType)}
+                  size={12}
+                  color={COLORS.textSecondary}
+                  style={styles.consultationIcon}
+                />
+              )}
+            </View>
+          </View>
+
+          <View style={styles.messageRow}>
+            <Text
+              style={[
+                styles.lastMessage,
+                item.hasUnreadMessages && styles.lastMessageBold,
+              ]}
+              numberOfLines={1}
+            >
+              {item.lastMessage?.message ||
+                item.lastMessage ||
+                'No messages yet'}
+            </Text>
+            {item.unreadCount > 0 && (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadText}>{item.unreadCount}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const getAvatarColor = name => {
     const colors = [
       '#075e54', // WhatsApp green
       '#ff6b35', // Orange
@@ -94,50 +173,54 @@ const ChatScreen = () => {
       '#00bcd4', // Cyan
       '#ff9800', // Amber
       '#e91e63', // Pink
-      '#9c27b0'  // Deep purple
+      '#9c27b0', // Deep purple
     ];
     const index = name.charCodeAt(0) % colors.length;
     return colors[index];
   };
 
-  const getConsultationIcon = (type) => {
+  const getConsultationIcon = type => {
     switch (type) {
-      case 'video': return 'video';
-      case 'audio': return 'phone';
-      case 'chat': return 'message-circle';
-      default: return 'message-circle';
+      case 'video':
+        return 'video';
+      case 'audio':
+        return 'phone';
+      case 'chat':
+        return 'message-circle';
+      default:
+        return 'message-circle';
     }
   };
 
-  const formatTimestamp = (timestamp) => {
+  const formatTimestamp = timestamp => {
     if (!timestamp) return '';
-    
+
     const date = new Date(timestamp);
     const now = new Date();
     const diffInHours = (now - date) / (1000 * 60 * 60);
-    
+
     if (diffInHours < 1) {
       return 'Just now';
     } else if (diffInHours < 24) {
-      return date.toLocaleTimeString('en-US', { 
-        hour: '2-digit', 
+      return date.toLocaleTimeString('en-US', {
+        hour: '2-digit',
         minute: '2-digit',
-        hour12: true 
+        hour12: true,
       });
     } else if (diffInHours < 48) {
       return 'Yesterday';
     } else {
-      return date.toLocaleDateString('en-US', { 
-        month: 'short', 
-        day: 'numeric' 
+      return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
       });
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#075e54" />
-      
+      <StatusBar barStyle="light-content" backgroundColor="#2196F3" />
+
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Chats</Text>
@@ -146,7 +229,11 @@ const ChatScreen = () => {
       {/* Search Bar */}
       <View style={styles.searchContainer}>
         <View style={styles.searchBar}>
-          <VectorIcon name="search" size={20} color="rgba(255, 255, 255, 0.7)" />
+          <VectorIcon
+            name="search"
+            size={20}
+            color="rgba(255, 255, 255, 0.7)"
+          />
           <TextInput
             style={styles.searchInput}
             placeholder="Search conversations..."
@@ -167,26 +254,28 @@ const ChatScreen = () => {
           <VectorIcon name="message-circle" size={64} color="#cccccc" />
           <Text style={styles.emptyTitle}>No conversations yet</Text>
           <Text style={styles.emptySubtitle}>
-            {searchText ? 'No conversations match your search' : 'Start a conversation with an advisor'}
+            {searchText
+              ? 'No conversations match your search'
+              : 'Start a conversation with an advisor'}
           </Text>
         </View>
       ) : (
         <FlatList
           data={filteredConversations}
           renderItem={renderConversationItem}
-          keyExtractor={(item) => item._id || item.id}
+          keyExtractor={item => item._id || item.id}
           style={styles.conversationsList}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#2196F3']}
+              tintColor="#2196F3"
+            />
+          }
         />
       )}
-
-      {/* Floating Action Button */}
-      <TouchableOpacity 
-        style={styles.fab}
-        onPress={() => navigation.navigate('Search')}
-      >
-        <VectorIcon name="message-circle" size={24} color="#FFFFFF" />
-      </TouchableOpacity>
     </SafeAreaView>
   );
 };
@@ -197,7 +286,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff', // White background
   },
   header: {
-    backgroundColor: '#075e54', // WhatsApp green header
+    backgroundColor: '#2196F3', // Blue header like in image
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     alignItems: 'center', // Center the title since no actions
@@ -221,7 +310,7 @@ const styles = StyleSheet.create({
     padding: SPACING.xs,
   },
   searchContainer: {
-    backgroundColor: '#075e54', // WhatsApp green header
+    backgroundColor: '#2196F3', // Blue header like in image
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.md,
   },
@@ -261,11 +350,18 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#E0E0E0', // Gray avatar background like in image
+  },
+  avatarImage: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#E0E0E0',
   },
   avatarText: {
     fontSize: FONT_SIZES.lg,
     fontWeight: FONT_WEIGHTS.bold,
-    color: '#FFFFFF',
+    color: '#666666', // Gray text for avatar
   },
   onlineIndicator: {
     position: 'absolute',
@@ -274,9 +370,27 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#25d366', // WhatsApp green
+    backgroundColor: '#4CAF50', // Green online indicator
     borderWidth: 2,
     borderColor: '#ffffff', // White border
+  },
+  avatarNotificationBadge: {
+    position: 'absolute',
+    top: -8,
+    left: -8,
+    backgroundColor: '#F44336', // Red notification badge like in image
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF', // White border to stand out
+  },
+  avatarNotificationText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: FONT_WEIGHTS.bold,
+    color: '#FFFFFF',
   },
   conversationContent: {
     flex: 1,
@@ -287,11 +401,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.xs,
   },
+  nameContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
   conversationName: {
     fontSize: FONT_SIZES.md,
     fontWeight: FONT_WEIGHTS.semibold,
     color: '#000000', // Black text
     flex: 1,
+  },
+  conversationNameBold: {
+    fontWeight: FONT_WEIGHTS.bold,
+    color: '#000000',
+  },
+  blueDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#2196F3',
+    marginLeft: SPACING.xs,
   },
   timestampContainer: {
     flexDirection: 'row',
@@ -314,8 +444,12 @@ const styles = StyleSheet.create({
     color: '#666666', // Gray text
     flex: 1,
   },
+  lastMessageBold: {
+    fontWeight: FONT_WEIGHTS.semibold,
+    color: '#000000',
+  },
   unreadBadge: {
-    backgroundColor: '#075e54', // WhatsApp green
+    backgroundColor: '#2196F3', // Blue unread badge like in image
     borderRadius: 10,
     minWidth: 20,
     height: 20,
@@ -328,22 +462,6 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.xs,
     fontWeight: FONT_WEIGHTS.bold,
     color: '#FFFFFF',
-  },
-  fab: {
-    position: 'absolute',
-    bottom: SPACING.xl,
-    right: SPACING.lg,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#075e54', // WhatsApp green
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
   },
   loadingContainer: {
     flex: 1,

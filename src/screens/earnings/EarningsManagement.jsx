@@ -24,6 +24,7 @@ import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
 import api from '../../services/api';
+import { API_BASE_URL } from '../../config/api';
 
 const EarningsManagement = ({ navigation }) => {
   const user = useSelector(selectUser);
@@ -91,7 +92,7 @@ const EarningsManagement = ({ navigation }) => {
     try {
       const response = await fetch(`${API_BASE_URL}/earnings/overview`, {
         headers: {
-          Authorization: `Bearer ${user.token}`,
+          Authorization: `Bearer ${getAccessToken()}`,
           'Content-Type': 'application/json',
         },
       });
@@ -125,7 +126,7 @@ const EarningsManagement = ({ navigation }) => {
         `${API_BASE_URL}/earnings/transactions?limit=10`,
         {
           headers: {
-            Authorization: `Bearer ${user.token}`,
+            Authorization: `Bearer ${getAccessToken()}`,
             'Content-Type': 'application/json',
           },
         },
@@ -147,10 +148,12 @@ const EarningsManagement = ({ navigation }) => {
 
   const fetchBankDetails = async () => {
     try {
-      const response = await api.get('/users/bank-details');
-      if (response.data.success && response.data.data) {
-        setBankDetails(response.data.data);
-      }
+      // Note: GET /users/bank-details endpoint doesn't exist yet
+      // For now, we'll keep the default empty bank details
+      // TODO: Add GET endpoint to backend or fetch from user profile
+      console.log(
+        'Bank details endpoint not available, using default empty state',
+      );
     } catch (error) {
       console.error('Error fetching bank details:', error);
       // Keep default empty bank details

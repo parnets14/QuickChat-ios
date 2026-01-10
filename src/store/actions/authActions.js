@@ -36,6 +36,16 @@ export const sendOTP = createAsyncThunk(
         purpose,
       });
 
+      console.log('🔍 DEBUG: Regular OTP API Response:', response);
+      console.log('🔍 DEBUG: Response data:', response.data);
+
+      // Extract OTP from the correct location
+      const extractedOtp =
+        response.data.data?.otp ||
+        response.data.data?.dummyOtp ||
+        response.data.dummyOtp;
+      console.log('🎯 DEBUG: Regular OTP Extracted:', extractedOtp);
+
       return {
         success: true,
         message: response.data.message,
@@ -43,7 +53,7 @@ export const sendOTP = createAsyncThunk(
         email,
         purpose,
         // Include dummy OTP for development
-        dummyOtp: response.data.dummyOtp,
+        dummyOtp: extractedOtp,
       };
     } catch (error) {
       const errorMessage = handleApiError(error);
@@ -186,7 +196,9 @@ export const sendGuestOTP = createAsyncThunk(
   'auth/sendGuestOTP',
   async ({ mobile, purpose = 'login' }, { dispatch, rejectWithValue }) => {
     try {
-      dispatch(setLoading(true));
+      // TEMPORARILY DISABLE setLoading to test if it causes unmounting
+      console.log('🧪 DEBUG: TESTING - setLoading(true) disabled');
+      // dispatch(setLoading(true));
       dispatch(setError(null));
 
       const response = await apiService.sendGuestOTP({
@@ -194,20 +206,39 @@ export const sendGuestOTP = createAsyncThunk(
         purpose,
       });
 
+      console.log('🔍 DEBUG: Guest OTP API Response:', response);
+      console.log('🔍 DEBUG: Response data:', response.data);
+      console.log('🔍 DEBUG: Looking for OTP in:', {
+        dummyOtp: response.data.dummyOtp,
+        otp: response.data.otp,
+        data: response.data.data,
+        dataOtp: response.data.data?.otp,
+        dataDummyOtp: response.data.data?.dummyOtp,
+      });
+
+      // Extract OTP from the correct location (response.data.data.otp)
+      const extractedOtp =
+        response.data.data?.otp || response.data.data?.dummyOtp;
+      console.log('🎯 DEBUG: Extracted OTP:', extractedOtp);
+
       return {
         success: true,
         message: response.data.message,
         mobile,
         purpose,
-        // Include dummy OTP for development
-        dummyOtp: response.data.dummyOtp || response.data.otp,
+        // Include dummy OTP for development - correct location is response.data.data.otp
+        dummyOtp: extractedOtp,
       };
     } catch (error) {
       const errorMessage = handleApiError(error);
       dispatch(setError(errorMessage));
       return rejectWithValue(errorMessage);
     } finally {
-      dispatch(setLoading(false));
+      // TEMPORARILY DISABLE setLoading to test if it causes unmounting
+      console.log(
+        '🧪 DEBUG: TESTING - setLoading(false) disabled in sendGuestOTP finally',
+      );
+      // dispatch(setLoading(false));
     }
   },
 );
@@ -281,6 +312,7 @@ export const autoLogin = createAsyncThunk(
   'auth/autoLogin',
   async (_, { dispatch, rejectWithValue }) => {
     try {
+      console.log('🔄 Starting autoLogin check...');
       dispatch(setLoading(true));
 
       // Check for stored user data
@@ -290,21 +322,42 @@ export const autoLogin = createAsyncThunk(
         getGuestData(),
       ]);
 
+      console.log('📊 AutoLogin data check:', {
+        hasTokens: !!tokens,
+        hasUserData: !!userData,
+        hasGuestData: !!guestData,
+      });
+
       if (tokens && userData) {
         // Regular user login
+        console.log(
+          '✅ Auto-logging in regular user:',
+          userData.fullName || userData.name,
+        );
         dispatch(setTokens(tokens));
         dispatch(setUser(userData));
         return { type: 'user', user: userData, tokens };
       } else if (guestData) {
         // Guest login
+        console.log('✅ Auto-logging in guest user:', guestData.name);
         dispatch(setGuest(guestData));
         return { type: 'guest', guest: guestData };
       } else {
         // No stored credentials
+        console.log('ℹ️ No stored credentials found - showing auth screens');
         return { type: 'none' };
       }
     } catch (error) {
-      console.error('Auto login error:', error);
+      console.error('❌ Auto login error:', error);
+
+      // If there's an error, clear any potentially corrupted data
+      try {
+        await logoutStorage();
+        console.log('🧹 Cleared potentially corrupted auth data');
+      } catch (clearError) {
+        console.error('❌ Failed to clear corrupted data:', clearError);
+      }
+
       return rejectWithValue('Auto login failed');
     } finally {
       dispatch(setLoading(false));
@@ -317,26 +370,47 @@ export const logout = createAsyncThunk(
   'auth/logout',
   async (_, { dispatch, rejectWithValue }) => {
     try {
+      console.log('🔄 Starting logout action...');
       dispatch(setLoading(true));
 
       // Call logout API if user is authenticated
       try {
         await apiService.logout();
+        console.log('✅ Logout API call successful');
       } catch (error) {
         // Ignore API errors during logout
-        console.warn('Logout API error:', error);
+        console.warn('⚠️ Logout API error (ignored):', error);
       }
 
       // Clear local storage
-      await logoutStorage();
+      const storageCleared = await logoutStorage();
+      if (!storageCleared) {
+        console.warn(
+          '⚠️ Storage clear may have failed, but continuing logout...',
+        );
+      }
 
       // Clear Redux state
       dispatch(logoutAction());
 
+      // Clear any other slices that might have user-specific data
+      // You can add more slice resets here if needed
+
+      console.log('✅ Logout completed successfully');
       return { success: true };
     } catch (error) {
-      console.error('Logout error:', error);
-      return rejectWithValue('Logout failed');
+      console.error('❌ Logout error:', error);
+
+      // Even if there's an error, try to clear local data
+      try {
+        await logoutStorage();
+        dispatch(logoutAction());
+        console.log('✅ Forced logout completed despite errors');
+        return { success: true };
+      } catch (forceError) {
+        console.error('❌ Force logout failed:', forceError);
+        return rejectWithValue('Logout failed');
+      }
     } finally {
       dispatch(setLoading(false));
     }

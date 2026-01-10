@@ -24,7 +24,7 @@ const ChatInput = ({ onSendMessage, onTyping }) => {
     }
   };
 
-  const handleTextChange = (text) => {
+  const handleTextChange = text => {
     setMessage(text);
     // Call typing handler if provided
     if (onTyping) {
@@ -36,7 +36,7 @@ const ChatInput = ({ onSendMessage, onTyping }) => {
     setShowEmojiPicker(!showEmojiPicker);
   };
 
-  const addEmoji = (emoji) => {
+  const addEmoji = emoji => {
     setMessage(prev => prev + emoji);
     setShowEmojiPicker(false);
     // Focus back to text input after adding emoji
@@ -45,10 +45,31 @@ const ChatInput = ({ onSendMessage, onTyping }) => {
     }, 100);
   };
 
-  const commonEmojis = ['😀', '😂', '😍', '🥰', '😊', '👍', '❤️', '🔥', '💯', '🎉', '😢', '😮', '😡', '🤔', '👏', '🙏', '💪', '✨', '🌟', '💖'];
+  const commonEmojis = [
+    '😀',
+    '😂',
+    '😍',
+    '🥰',
+    '😊',
+    '👍',
+    '❤️',
+    '🔥',
+    '💯',
+    '🎉',
+    '😢',
+    '😮',
+    '😡',
+    '🤔',
+    '👏',
+    '🙏',
+    '💪',
+    '✨',
+    '🌟',
+    '💖',
+  ];
 
   return (
-    <KeyboardAvoidingView 
+    <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
@@ -68,7 +89,7 @@ const ChatInput = ({ onSendMessage, onTyping }) => {
           </ScrollView>
         </View>
       )}
-      
+
       <View style={styles.inputRow}>
         <TextInput
           ref={textInputRef}
@@ -83,20 +104,23 @@ const ChatInput = ({ onSendMessage, onTyping }) => {
           returnKeyType="send"
           blurOnSubmit={false}
         />
-        
+
         <TouchableOpacity style={styles.emojiButton} onPress={handleEmojiPress}>
           <VectorIcon name="smile" size={20} color="#666666" />
         </TouchableOpacity>
-        
-        <TouchableOpacity 
-          style={[styles.sendButton, message.trim() ? styles.sendButtonActive : null]}
+
+        <TouchableOpacity
+          style={[
+            styles.sendButton,
+            message.trim() ? styles.sendButtonActive : null,
+          ]}
           onPress={handleSend}
           disabled={!message.trim()}
         >
-          <VectorIcon 
-            name="send" 
-            size={20} 
-            color={message.trim() ? "#FFFFFF" : "#666666"} 
+          <VectorIcon
+            name="send"
+            size={20}
+            color={message.trim() ? '#FFFFFF' : '#666666'}
           />
         </TouchableOpacity>
       </View>

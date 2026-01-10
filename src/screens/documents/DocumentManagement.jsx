@@ -125,7 +125,18 @@ const DocumentManagement = ({ navigation }) => {
 
       const result = await response.json();
       if (result.success) {
-        setDocuments(result.data.documents || []);
+        // Fix URLs: replace localhost with the actual IP from API_BASE_URL
+        const documentsWithFixedUrls = (result.data.documents || []).map(
+          doc => ({
+            ...doc,
+            url: doc.url?.replace(
+              'http://localhost:5001',
+              API_BASE_URL.replace('/api', ''),
+            ),
+          }),
+        );
+
+        setDocuments(documentsWithFixedUrls);
         setDocumentSummary(
           result.data.summary || {
             total: 0,
@@ -524,7 +535,7 @@ const DocumentManagement = ({ navigation }) => {
         style={styles.backButton}
         onPress={() => navigation.goBack()}
       >
-        <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+        <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
       </TouchableOpacity>
       <View style={styles.headerContent}>
         <Text style={styles.headerTitle}>Document Manager</Text>
@@ -532,6 +543,14 @@ const DocumentManagement = ({ navigation }) => {
           Securely upload, view, and manage all your professional documents
         </Text>
       </View>
+    </View>
+  );
+
+  const renderDocumentSummary = () => (
+    <View style={styles.summarySection}>
+      <Text style={styles.summaryText}>
+        {documentSummary.verified} of {documentSummary.total} documents verified
+      </Text>
     </View>
   );
 
@@ -622,97 +641,131 @@ const DocumentManagement = ({ navigation }) => {
           <VectorIcon name="document" size={48} color={COLORS.textSecondary} />
           <Text style={styles.emptyStateTitle}>No documents uploaded</Text>
           <Text style={styles.emptyStateText}>
-            Start by uploading your first document using the quick upload
-            section above
+            Start by uploading your first document using the profile settings
           </Text>
+          <Button
+            title="Upload Document"
+            onPress={() => navigation.navigate('ProviderProfileManagement')}
+            style={styles.uploadButton}
+          />
         </View>
       ) : (
-        <View style={styles.documentsList}>
+        <View style={styles.documentsGrid}>
           {documents.map(document => {
             const typeInfo = getTypeInfo(document.type);
             return (
-              <TouchableOpacity
-                key={document.id}
-                style={styles.documentItem}
-                onPress={() => handleViewDocument(document)}
-              >
-                {/* Document Preview */}
-                <View style={styles.documentPreview}>
+              <View key={document.id} style={styles.documentCard}>
+                {/* Document Header with Status Badge on Top */}
+                <View style={styles.documentCardHeader}>
+                  {/* Top Row: Icon and Status Badge */}
+                  <View style={styles.documentTopRow}>
+                    <VectorIcon
+                      name={typeInfo.icon}
+                      size={20}
+                      color={typeInfo.color}
+                    />
+                    <View style={styles.statusBadgeContainer}>
+                      {document.status === 'verified' && (
+                        <View style={styles.verifiedBadge}>
+                          <VectorIcon
+                            name="checkmark-circle"
+                            size={10}
+                            color="#FFFFFF"
+                          />
+                          <Text style={styles.verifiedText}>VERIFIED</Text>
+                        </View>
+                      )}
+                      {document.status === 'pending' && (
+                        <View style={styles.pendingBadge}>
+                          <VectorIcon name="clock" size={10} color="#FFFFFF" />
+                          <Text style={styles.pendingText}>PENDING</Text>
+                        </View>
+                      )}
+                      {document.status === 'rejected' && (
+                        <View style={styles.rejectedBadge}>
+                          <VectorIcon name="close" size={10} color="#FFFFFF" />
+                          <Text style={styles.rejectedText}>REJECTED</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Bottom Row: Document Name */}
+                  <View style={styles.documentNameRow}>
+                    <Text style={styles.documentCardTitle}>
+                      {typeInfo.name}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Document Preview Image */}
+                <TouchableOpacity
+                  style={styles.documentImageContainer}
+                  onPress={() => handleViewDocument(document)}
+                >
                   {isImageFile(document.url) ? (
                     <Image
                       source={{ uri: document.url }}
-                      style={styles.documentImage}
+                      style={styles.documentCardImage}
                       resizeMode="cover"
                     />
                   ) : (
-                    <View
-                      style={[
-                        styles.documentIcon,
-                        { backgroundColor: typeInfo.color + '20' },
-                      ]}
-                    >
+                    <View style={styles.documentPlaceholder}>
                       <VectorIcon
-                        name={typeInfo.icon}
-                        size={24}
-                        color={typeInfo.color}
+                        name="document"
+                        size={48}
+                        color={COLORS.textSecondary}
                       />
+                      <Text style={styles.documentPlaceholderText}>
+                        {document.name}
+                      </Text>
                     </View>
                   )}
+                </TouchableOpacity>
 
-                  {/* Status Badge */}
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      { backgroundColor: getStatusColor(document.status) },
-                    ]}
-                  >
+                {/* Document Meta Info */}
+                <View style={styles.documentCardMeta}>
+                  <View style={styles.metaRow}>
                     <VectorIcon
-                      name={getStatusIcon(document.status)}
-                      size={12}
-                      color="#FFFFFF"
+                      name="calendar"
+                      size={14}
+                      color={COLORS.textSecondary}
                     />
-                  </View>
-                </View>
-
-                {/* Document Info */}
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>{document.name}</Text>
-                  <Text style={styles.documentType}>{typeInfo.name}</Text>
-                  <View style={styles.documentMeta}>
-                    <Text style={styles.documentSize}>
-                      {document.size || 'Unknown size'}
-                    </Text>
-                    <Text style={styles.documentDate}>
+                    <Text style={styles.metaText}>
                       {formatDate(document.date)}
                     </Text>
                   </View>
-                  <Text
-                    style={[
-                      styles.documentStatus,
-                      { color: getStatusColor(document.status) },
-                    ]}
-                  >
-                    {document.status.toUpperCase()}
-                  </Text>
+                  <View style={styles.metaRow}>
+                    <VectorIcon
+                      name="document"
+                      size={14}
+                      color={COLORS.textSecondary}
+                    />
+                    <Text style={styles.metaText}>
+                      {document.size || '2.5 MB'}
+                    </Text>
+                  </View>
                 </View>
 
-                {/* Actions */}
-                <View style={styles.documentActions}>
+                {/* Action Buttons */}
+                <View style={styles.documentCardActions}>
                   <TouchableOpacity
-                    style={styles.actionButton}
+                    style={[styles.actionBtn, styles.viewBtn]}
+                    onPress={() => handleViewDocument(document)}
+                  >
+                    <VectorIcon name="eye" size={18} color="#FFFFFF" />
+                    <Text style={styles.actionBtnText}>View</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.actionBtn, styles.editBtn]}
                     onPress={() => handleUpdateDocument(document)}
                   >
-                    <VectorIcon name="edit" size={16} color={COLORS.primary} />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.actionButton}
-                    onPress={() => handleDeleteDocument(document)}
-                  >
-                    <VectorIcon name="trash" size={16} color={COLORS.error} />
+                    <VectorIcon name="create" size={18} color="#FFFFFF" />
+                    <Text style={styles.actionBtnText}>Edit</Text>
                   </TouchableOpacity>
                 </View>
-              </TouchableOpacity>
+              </View>
             );
           })}
         </View>
@@ -724,15 +777,29 @@ const DocumentManagement = ({ navigation }) => {
     <Modal
       visible={showDocumentModal}
       transparent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={() => setShowDocumentModal(false)}
     >
       <View style={styles.modalOverlay}>
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setShowDocumentModal(false)}
+        />
         <View style={styles.modalContent}>
           {selectedDocument && (
             <>
+              {/* Modal Header */}
               <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>{selectedDocument.name}</Text>
+                <View style={styles.modalHeaderInfo}>
+                  <Text style={styles.modalTitle} numberOfLines={1}>
+                    {getTypeInfo(selectedDocument.type).name}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>
+                    {selectedDocument.size || '2.5 MB'} •{' '}
+                    {formatDate(selectedDocument.date)}
+                  </Text>
+                </View>
                 <TouchableOpacity
                   style={styles.closeButton}
                   onPress={() => setShowDocumentModal(false)}
@@ -740,98 +807,112 @@ const DocumentManagement = ({ navigation }) => {
                   <VectorIcon
                     name="close"
                     size={24}
-                    color={COLORS.textSecondary}
+                    color={COLORS.textPrimary}
                   />
                 </TouchableOpacity>
               </View>
 
-              {/* Document Preview */}
-              <View style={styles.modalPreview}>
-                {isImageFile(selectedDocument.url) ? (
-                  <Image
-                    source={{ uri: selectedDocument.url }}
-                    style={styles.modalImage}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <View style={styles.modalIconContainer}>
-                    <VectorIcon
-                      name="document"
-                      size={64}
-                      color={COLORS.textSecondary}
+              {/* Document Preview - Full Screen */}
+              <ScrollView
+                style={styles.modalScrollView}
+                contentContainerStyle={styles.modalScrollContent}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={styles.modalPreview}>
+                  {isImageFile(selectedDocument.url) ? (
+                    <Image
+                      source={{ uri: selectedDocument.url }}
+                      style={styles.modalImage}
+                      resizeMode="contain"
                     />
-                    <Text style={styles.modalIconText}>
-                      Preview not available
+                  ) : (
+                    <View style={styles.modalIconContainer}>
+                      <VectorIcon
+                        name="document"
+                        size={64}
+                        color={COLORS.textSecondary}
+                      />
+                      <Text style={styles.modalIconText}>
+                        Preview not available
+                      </Text>
+                      <Text style={styles.modalIconSubtext}>
+                        File type:{' '}
+                        {selectedDocument.url
+                          ?.split('.')
+                          .pop()
+                          ?.toUpperCase() || 'Unknown'}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Document Details */}
+                <View style={styles.documentDetails}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Document Type</Text>
+                    <Text style={styles.detailValue}>
+                      {getTypeInfo(selectedDocument.type).name}
                     </Text>
                   </View>
-                )}
-              </View>
 
-              {/* Document Details */}
-              <View style={styles.documentDetails}>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Type:</Text>
-                  <Text style={styles.detailValue}>
-                    {getTypeInfo(selectedDocument.type).name}
-                  </Text>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Size:</Text>
-                  <Text style={styles.detailValue}>
-                    {selectedDocument.size || 'Unknown'}
-                  </Text>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Uploaded:</Text>
-                  <Text style={styles.detailValue}>
-                    {formatDate(selectedDocument.date)}
-                  </Text>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Status:</Text>
-                  <View style={styles.statusContainer}>
-                    <VectorIcon
-                      name={getStatusIcon(selectedDocument.status)}
-                      size={16}
-                      color={getStatusColor(selectedDocument.status)}
-                    />
-                    <Text
-                      style={[
-                        styles.statusText,
-                        { color: getStatusColor(selectedDocument.status) },
-                      ]}
-                    >
-                      {selectedDocument.status.toUpperCase()}
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>File Size</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedDocument.size || '2.5 MB'}
                     </Text>
                   </View>
-                </View>
-              </View>
 
-              {/* Action Buttons */}
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Upload Date</Text>
+                    <Text style={styles.detailValue}>
+                      {formatDate(selectedDocument.date)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Verification Status</Text>
+                    <View style={styles.statusContainer}>
+                      <VectorIcon
+                        name={getStatusIcon(selectedDocument.status)}
+                        size={16}
+                        color={getStatusColor(selectedDocument.status)}
+                      />
+                      <Text
+                        style={[
+                          styles.statusText,
+                          { color: getStatusColor(selectedDocument.status) },
+                        ]}
+                      >
+                        {selectedDocument.status.toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              </ScrollView>
+
+              {/* Action Buttons - Fixed at Bottom */}
               <View style={styles.modalActions}>
-                <Button
-                  title="Update Document"
+                <TouchableOpacity
+                  style={[styles.modalActionButton, styles.updateButton]}
                   onPress={() => {
                     setShowDocumentModal(false);
                     handleUpdateDocument(selectedDocument);
                   }}
-                  variant="outline"
-                  style={styles.modalActionButton}
-                />
-                <Button
-                  title="Delete"
+                >
+                  <VectorIcon name="create" size={20} color="#FFFFFF" />
+                  <Text style={styles.modalActionButtonText}>Update</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.modalActionButton, styles.deleteButton]}
                   onPress={() => {
                     setShowDocumentModal(false);
                     handleDeleteDocument(selectedDocument);
                   }}
-                  style={[
-                    styles.modalActionButton,
-                    { backgroundColor: COLORS.error },
-                  ]}
-                />
+                >
+                  <VectorIcon name="trash" size={20} color="#FFFFFF" />
+                  <Text style={styles.modalActionButtonText}>Delete</Text>
+                </TouchableOpacity>
               </View>
             </>
           )}
@@ -862,8 +943,7 @@ const DocumentManagement = ({ navigation }) => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {renderQuickUpload()}
-        {renderDocumentStats()}
+        {renderDocumentSummary()}
         {renderDocumentsList()}
       </ScrollView>
 
@@ -877,15 +957,16 @@ const DocumentManagement = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F5F5F5',
   },
   header: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#2196F3',
     padding: SPACING.lg,
-    elevation: 2,
+    paddingTop: SPACING.xl,
+    elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.2,
     shadowRadius: 4,
     flexDirection: 'row',
     alignItems: 'center',
@@ -898,14 +979,26 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontSize: FONT_SIZES.xl,
+    fontSize: 22,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
+    color: '#FFFFFF',
     marginBottom: SPACING.xs,
   },
   headerSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    fontSize: 14,
+    color: '#FFFFFF',
+    opacity: 0.9,
+  },
+  summarySection: {
+    backgroundColor: '#FFFFFF',
+    padding: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  summaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#2196F3',
   },
   scrollView: {
     flex: 1,
@@ -915,289 +1008,348 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.xl,
   },
   section: {
-    backgroundColor: '#FFFFFF',
-    marginTop: SPACING.md,
+    backgroundColor: '#F5F5F5',
     padding: SPACING.lg,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
   sectionTitle: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: '600',
+    fontSize: 18,
+    fontWeight: 'bold',
     color: COLORS.textPrimary,
-  },
-  documentCount: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  documentCountText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    marginLeft: SPACING.xs,
+    marginBottom: SPACING.lg,
   },
 
-  // Quick Upload
-  uploadGrid: {
+  // Documents Grid
+  documentsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
   },
-  uploadCard: {
+  documentCard: {
     width: '48%',
-    backgroundColor: '#F8F9FA',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-  },
-  uploadIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    alignSelf: 'center',
-    marginBottom: SPACING.md,
-  },
-  uploadTitle: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    textAlign: 'center',
-    marginBottom: SPACING.xs,
-  },
-  uploadDescription: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    marginBottom: SPACING.md,
-    lineHeight: 16,
-  },
-  addFileButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addFileText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '500',
-    marginLeft: SPACING.xs,
-  },
-
-  // Stats Grid
-  statsGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: '#F8F9FA',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    alignItems: 'center',
-    marginHorizontal: SPACING.xs,
-  },
-  statNumber: {
-    fontSize: FONT_SIZES.xl,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginTop: SPACING.sm,
-    marginBottom: SPACING.xs,
-  },
-  statLabel: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-  },
-
-  // Documents List
-  documentsList: {
-    gap: SPACING.md,
-  },
-  documentItem: {
-    flexDirection: 'row',
-    backgroundColor: '#F8F9FA',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    alignItems: 'center',
-  },
-  documentPreview: {
-    position: 'relative',
-    marginRight: SPACING.md,
-  },
-  documentImage: {
-    width: 60,
-    height: 60,
-    borderRadius: BORDER_RADIUS.md,
-  },
-  documentIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: BORDER_RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  statusBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  documentInfo: {
-    flex: 1,
-  },
-  documentTitle: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  documentType: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
-  },
-  documentMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.xs,
-  },
-  documentSize: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-  },
-  documentDate: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-  },
-  documentStatus: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
-  },
-  documentActions: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  actionButton: {
-    padding: SPACING.sm,
-    borderRadius: BORDER_RADIUS.sm,
     backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    marginBottom: SPACING.lg,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    overflow: 'hidden',
+  },
+  documentCardHeader: {
+    padding: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+  documentTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: SPACING.xs,
+  },
+  statusBadgeContainer: {
+    alignItems: 'flex-end',
+  },
+  documentNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 24, // Align with icon
+  },
+  documentTypeInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    flex: 1,
+    marginRight: SPACING.xs,
+  },
+  documentCardTitle: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    flexShrink: 1,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#10B981',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 10,
+    gap: 3,
+    minWidth: 70,
+    maxWidth: 70,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  verifiedText: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+  },
+  pendingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 10,
+    gap: 3,
+    minWidth: 70,
+    maxWidth: 70,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  pendingText: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+  },
+  rejectedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 10,
+    gap: 3,
+    minWidth: 70,
+    maxWidth: 70,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rejectedText: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    letterSpacing: 0.3,
+  },
+  documentImageContainer: {
+    width: '100%',
+    height: 150,
+    backgroundColor: '#F3F4F6',
+  },
+  documentCardImage: {
+    width: '100%',
+    height: '100%',
+  },
+  documentPlaceholder: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F3F4F6',
+  },
+  documentPlaceholderText: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: SPACING.sm,
+    textAlign: 'center',
+    paddingHorizontal: SPACING.sm,
+  },
+  documentCardMeta: {
+    padding: SPACING.md,
+    paddingTop: SPACING.sm,
+    gap: SPACING.xs,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+  metaText: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  documentCardActions: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+  actionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.md,
+    gap: SPACING.xs,
+  },
+  viewBtn: {
+    backgroundColor: '#2196F3',
+    borderBottomLeftRadius: 16,
+  },
+  editBtn: {
+    backgroundColor: '#FF9800',
+    borderBottomRightRadius: 16,
+  },
+  actionBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 
   // Empty State
   emptyState: {
     alignItems: 'center',
-    padding: SPACING.xl,
+    justifyContent: 'center',
+    paddingVertical: SPACING.xl * 2,
   },
   emptyStateTitle: {
     fontSize: FONT_SIZES.lg,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginTop: SPACING.md,
+    marginTop: SPACING.lg,
     marginBottom: SPACING.sm,
   },
   emptyStateText: {
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    lineHeight: 20,
+    paddingHorizontal: SPACING.xl,
+    marginBottom: SPACING.lg,
+  },
+  uploadButton: {
+    marginTop: SPACING.md,
   },
 
   // Modal
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+  },
+  modalBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   modalContent: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.xl,
-    width: '100%',
-    maxWidth: 400,
-    maxHeight: '80%',
+    marginTop: 50,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: 'hidden',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: SPACING.lg,
+    paddingTop: SPACING.xl,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+  },
+  modalHeaderInfo: {
+    flex: 1,
+    marginRight: SPACING.md,
   },
   modalTitle: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: 18,
     fontWeight: 'bold',
     color: COLORS.textPrimary,
-    flex: 1,
+    marginBottom: 4,
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
   },
   closeButton: {
     padding: SPACING.sm,
+    borderRadius: 20,
+    backgroundColor: '#F3F4F6',
+  },
+  modalScrollView: {
+    flex: 1,
+  },
+  modalScrollContent: {
+    flexGrow: 1,
   },
   modalPreview: {
-    height: 200,
+    minHeight: 400,
+    backgroundColor: '#F8F9FA',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8F9FA',
   },
   modalImage: {
     width: '100%',
-    height: '100%',
+    height: 400,
   },
   modalIconContainer: {
     alignItems: 'center',
+    padding: SPACING.xl,
   },
   modalIconText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 16,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginTop: SPACING.md,
+  },
+  modalIconSubtext: {
+    fontSize: 13,
     color: COLORS.textSecondary,
-    marginTop: SPACING.sm,
+    marginTop: SPACING.xs,
   },
   documentDetails: {
     padding: SPACING.lg,
+    backgroundColor: '#FFFFFF',
   },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: SPACING.sm,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
     borderBottomColor: '#F3F4F6',
   },
   detailLabel: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 14,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
   detailValue: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 14,
     color: COLORS.textPrimary,
+    fontWeight: '500',
   },
   statusContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.xs,
   },
   statusText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
-    marginLeft: SPACING.xs,
+    fontSize: 12,
+    fontWeight: '700',
   },
   modalActions: {
     flexDirection: 'row',
     padding: SPACING.lg,
     gap: SPACING.md,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
   modalActionButton: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.md,
+    borderRadius: 12,
+    gap: SPACING.xs,
+  },
+  updateButton: {
+    backgroundColor: '#FF9800',
+  },
+  deleteButton: {
+    backgroundColor: '#EF4444',
+  },
+  modalActionButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });
 

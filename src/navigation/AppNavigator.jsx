@@ -22,8 +22,23 @@ const AppNavigator = () => {
   const isGuest = useSelector(selectIsGuest);
   const loading = useSelector(selectAuthLoading);
 
+  // Debug logging for auth state changes
+  useEffect(() => {
+    console.log('🔍 DEBUG: Auth state changed:', {
+      isAuthenticated,
+      isGuest,
+      loading,
+      showingNavigator: isAuthenticated
+        ? 'Main (Regular User)'
+        : isGuest
+        ? 'GuestMain (Guest User)'
+        : 'Auth',
+    });
+  }, [isAuthenticated, isGuest, loading]);
+
   useEffect(() => {
     // Check for stored credentials on app start
+    console.log('🔍 DEBUG: Dispatching autoLogin on app start');
     dispatch(autoLogin());
   }, [dispatch]);
 
@@ -36,8 +51,14 @@ const AppNavigator = () => {
     <NavigationContainer>
       <IncomingCallProvider>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
-          {isAuthenticated || isGuest ? (
+          {isAuthenticated && !isGuest ? (
             <Stack.Screen name="Main" component={MainNavigator} />
+          ) : isGuest ? (
+            <Stack.Screen
+              name="GuestMain"
+              component={MainNavigator}
+              initialParams={{ initialRoute: 'GuestTabs' }}
+            />
           ) : (
             <Stack.Screen name="Auth" component={AuthNavigator} />
           )}

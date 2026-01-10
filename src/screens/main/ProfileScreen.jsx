@@ -21,8 +21,14 @@ import {
   FONT_SIZES,
   BORDER_RADIUS,
 } from '../../config/constants';
-import { selectUser, selectTokens, logout } from '../../store/slices/authSlice';
+import {
+  selectUser,
+  selectTokens,
+  selectIsGuest,
+} from '../../store/slices/authSlice';
+import { logout } from '../../store/actions/authActions';
 import VectorIcon from '../../components/common/VectorIcon';
+import StatusToggle from '../../components/common/StatusToggle';
 import { API_BASE_URL } from '../../config/api';
 import { fixImageUrl } from '../../services/api';
 
@@ -33,6 +39,7 @@ const ProfileScreen = () => {
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
   const tokens = useSelector(selectTokens);
+  const isGuest = useSelector(selectIsGuest);
 
   const [refreshing, setRefreshing] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
@@ -64,7 +71,9 @@ const ProfileScreen = () => {
     return tokens?.accessToken || null;
   };
 
+  // Always call all hooks first, before any conditional logic
   useEffect(() => {
+    console.log('🚀🚀🚀 PROFILE SCREEN LOADED - NEW VERSION 🚀🚀🚀');
     if (user) {
       console.log('🔍 Profile Debug - User data:', {
         fullName: user.fullName,
@@ -84,7 +93,13 @@ const ProfileScreen = () => {
         consultationModes: user.consultationModes || prev.consultationModes,
       }));
     }
-    loadDashboardData();
+
+    // Only load dashboard data for non-guest users
+    if (!isGuest) {
+      loadDashboardData();
+    } else {
+      setLoading(false);
+    }
 
     // Start animations
     Animated.parallel([
@@ -99,12 +114,21 @@ const ProfileScreen = () => {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [user]);
+  }, [user, isGuest]);
 
   const loadDashboardData = async () => {
     try {
       const accessToken = getAccessToken();
-      if (!accessToken) return;
+      if (!accessToken) {
+        console.log('❌ No access token available');
+        setLoading(false);
+        return;
+      }
+
+      console.log(
+        '📊 Loading dashboard data from:',
+        `${API_BASE_URL}/users/dashboard`,
+      );
 
       const response = await fetch(`${API_BASE_URL}/users/dashboard`, {
         headers: {
@@ -114,10 +138,14 @@ const ProfileScreen = () => {
       });
 
       const result = await response.json();
+      console.log('📊 Dashboard API Response:', result);
+
       if (result.success) {
+        console.log('✅ Dashboard data loaded:', result.data);
         setDashboardData(result.data);
       } else {
-        // Set comprehensive fallback data
+        console.log('⚠️ Dashboard API returned success: false');
+        // Set empty fallback data (all zeros)
         setDashboardData({
           stats: {
             totalConsultations: 0,
@@ -128,17 +156,17 @@ const ProfileScreen = () => {
             walletBalance: 0,
             totalSpent: 0,
             notifications: 0,
-            profileViews: 156,
+            profileViews: 0,
           },
           ratingSummary: {
-            average: 4.8,
-            count: 24,
+            average: 0,
+            count: 0,
           },
           performanceMetrics: {
-            consultationRate: 92,
-            clientSatisfaction: 96,
-            responseTime: 85,
-            profileCompletion: 88,
+            consultationRate: 0,
+            clientSatisfaction: 0,
+            responseTime: 0,
+            profileCompletion: 0,
           },
           providerConsultations: [],
           clientConsultations: [],
@@ -147,8 +175,8 @@ const ProfileScreen = () => {
         });
       }
     } catch (error) {
-      console.error('Error loading dashboard data:', error);
-      // Set comprehensive fallback data on network error
+      console.error('❌ Error loading dashboard data:', error);
+      // Set empty fallback data on network error (all zeros)
       setDashboardData({
         stats: {
           totalConsultations: 0,
@@ -158,18 +186,18 @@ const ProfileScreen = () => {
           totalEarnings: 0,
           walletBalance: 0,
           totalSpent: 0,
-          notifications: 3,
-          profileViews: 156,
+          notifications: 0,
+          profileViews: 0,
         },
         ratingSummary: {
-          average: 4.8,
-          count: 24,
+          average: 0,
+          count: 0,
         },
         performanceMetrics: {
-          consultationRate: 92,
-          clientSatisfaction: 96,
-          responseTime: 85,
-          profileCompletion: 88,
+          consultationRate: 0,
+          clientSatisfaction: 0,
+          responseTime: 0,
+          profileCompletion: 0,
         },
         providerConsultations: [],
         clientConsultations: [],
@@ -215,62 +243,49 @@ const ProfileScreen = () => {
     }
   };
 
-  const renderHeader = () => (
-    <Animated.View
-      style={[
-        styles.header,
-        {
-          opacity: fadeAnim,
-          transform: [{ translateY: slideAnim }],
-        },
-      ]}
-    >
-      <View style={styles.headerGradient}>
-        <View style={styles.headerContent}>
-          <Text style={styles.headerTitle}>Profile Dashboard</Text>
-          <Text style={styles.headerSubtitle}>
-            Welcome back, {profileData.fullName || 'User'}! 👋
-          </Text>
-        </View>
-        <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
-          <VectorIcon
-            name={refreshing ? 'sync' : 'refresh'}
-            size={20}
-            color={COLORS.primary}
-          />
-        </TouchableOpacity>
-      </View>
-
-      {/* Network Status Indicator */}
-      {!dashboardData && !loading && (
-        <View style={styles.networkStatus}>
-          <VectorIcon name="wifi-off" size={16} color="#F59E0B" />
-          <Text style={styles.networkStatusText}>
-            Working offline - Some data may not be current
-          </Text>
-        </View>
-      )}
-    </Animated.View>
-  );
-
-  const renderRoleToggle = () => (
-    <Animated.View
-      style={[
-        styles.section,
-        {
-          opacity: fadeAnim,
-          transform: [{ translateY: slideAnim }],
-        },
-      ]}
-    >
-      <View style={styles.roleToggleCard}>
-        <View style={styles.roleToggleHeader}>
-          <View>
-            <Text style={styles.roleToggleTitle}>Dashboard View</Text>
-            <Text style={styles.roleToggleSubtitle}>
-              Switch between your activities as provider and user
+  const renderHeader = () => {
+    console.log('📱 Rendering header with user:', profileData.fullName);
+    return (
+      <View style={styles.header}>
+        <View style={styles.headerGradient}>
+          <View style={styles.headerContent}>
+            <Text style={styles.headerTitle}>
+              Welcome back, {profileData.fullName || 'User'}! 👋
+            </Text>
+            <Text style={styles.headerSubtitle}>
+              Here's your personalized dashboard
             </Text>
           </View>
+
+          {/* Status Toggle for Service Providers - Always render but conditionally show */}
+          {user?.isServiceProvider && !isGuest && (
+            <StatusToggle
+              size="small"
+              showLabel={false}
+              style={styles.statusToggle}
+            />
+          )}
+
+          <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
+            <VectorIcon
+              name={refreshing ? 'sync' : 'refresh'}
+              size={24}
+              color="#2196F3"
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  };
+
+  const renderRoleToggle = () => (
+    <View style={styles.section}>
+      <View style={styles.roleToggleCard}>
+        <View style={styles.roleToggleHeader}>
+          <Text style={styles.roleToggleTitle}>Dashboard View</Text>
+          <Text style={styles.roleToggleSubtitle}>
+            Switch between your activities as provider and user
+          </Text>
         </View>
 
         <View style={styles.roleToggleButtons}>
@@ -280,18 +295,23 @@ const ProfileScreen = () => {
               activeRole === 'provider' && styles.roleButtonActive,
               {
                 backgroundColor:
-                  activeRole === 'provider' ? '#2563EB' : '#F3F4F6',
+                  activeRole === 'provider' ? '#E8F5E9' : '#F5F5F5',
               },
             ]}
             onPress={() => handleRoleChange('provider')}
           >
+            <VectorIcon
+              name="briefcase"
+              size={18}
+              color={activeRole === 'provider' ? '#4CAF50' : '#9E9E9E'}
+            />
             <Text
               style={[
                 styles.roleButtonText,
-                { color: activeRole === 'provider' ? '#FFFFFF' : '#6B7280' },
+                { color: activeRole === 'provider' ? '#2E7D32' : '#757575' },
               ]}
             >
-              🏢 Provider
+              Provider
             </Text>
           </TouchableOpacity>
 
@@ -300,18 +320,24 @@ const ProfileScreen = () => {
               styles.roleButton,
               activeRole === 'both' && styles.roleButtonActive,
               {
-                backgroundColor: activeRole === 'both' ? '#059B68' : '#F3F4F6',
+                backgroundColor: activeRole === 'both' ? '#10B981' : '#F5F5F5',
               },
             ]}
             onPress={() => handleRoleChange('both')}
           >
+            <VectorIcon
+              name="add-circle"
+              size={18}
+              color={activeRole === 'both' ? '#FFFFFF' : '#9E9E9E'}
+              filled
+            />
             <Text
               style={[
                 styles.roleButtonText,
-                { color: activeRole === 'both' ? '#FFFFFF' : '#6B7280' },
+                { color: activeRole === 'both' ? '#FFFFFF' : '#757575' },
               ]}
             >
-              ✨ Both
+              Both
             </Text>
           </TouchableOpacity>
 
@@ -320,147 +346,114 @@ const ProfileScreen = () => {
               styles.roleButton,
               activeRole === 'user' && styles.roleButtonActive,
               {
-                backgroundColor: activeRole === 'user' ? '#7C3AED' : '#F3F4F6',
+                backgroundColor: activeRole === 'user' ? '#E3F2FD' : '#F5F5F5',
               },
             ]}
             onPress={() => handleRoleChange('user')}
           >
+            <VectorIcon
+              name="person"
+              size={18}
+              color={activeRole === 'user' ? '#2196F3' : '#9E9E9E'}
+            />
             <Text
               style={[
                 styles.roleButtonText,
-                { color: activeRole === 'user' ? '#FFFFFF' : '#6B7280' },
+                { color: activeRole === 'user' ? '#1976D2' : '#757575' },
               ]}
             >
-              👤 User
+              User
             </Text>
           </TouchableOpacity>
         </View>
-
-        {/* Role Explanation */}
-        <View style={styles.roleExplanation}>
-          <View style={styles.roleExplanationItem}>
-            <View style={[styles.roleIcon, { backgroundColor: '#2563EB' }]}>
-              <Text style={styles.roleIconText}>🏢</Text>
-            </View>
-            <View style={styles.roleExplanationText}>
-              <Text style={styles.roleExplanationTitle}>As Provider</Text>
-              <Text style={styles.roleExplanationDesc}>
-                Earnings, consultations given, client interactions
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.roleExplanationItem}>
-            <View style={[styles.roleIcon, { backgroundColor: '#7C3AED' }]}>
-              <Text style={styles.roleIconText}>👤</Text>
-            </View>
-            <View style={styles.roleExplanationText}>
-              <Text style={styles.roleExplanationTitle}>As User</Text>
-              <Text style={styles.roleExplanationDesc}>
-                Spending, consultations taken, wallet recharges
-              </Text>
-            </View>
-          </View>
-        </View>
-      </View>
-    </Animated.View>
-  );
-
-  const renderProfileSummary = () => (
-    <View style={styles.section}>
-      <View style={styles.profileSummaryCard}>
-        <View style={styles.profilePhotoSection}>
-          <TouchableOpacity
-            style={styles.photoDisplay}
-            onPress={() => navigation.navigate('ProviderProfileManagement')}
-          >
-            {(() => {
-              const validImageUrl = fixImageUrl(profileData.profilePhoto);
-              console.log('🖼️ Profile Image Debug:', {
-                originalUrl: profileData.profilePhoto,
-                fixedUrl: validImageUrl,
-                userFullName: profileData.fullName,
-              });
-
-              return validImageUrl ? (
-                <Image
-                  source={{ uri: validImageUrl }}
-                  style={styles.profilePhoto}
-                  onError={error => {
-                    console.log('❌ Profile image failed to load:', {
-                      url: validImageUrl,
-                      error: error.nativeEvent.error,
-                      user: profileData.fullName,
-                    });
-                  }}
-                  onLoad={() => {
-                    console.log('✅ Profile image loaded successfully:', {
-                      url: validImageUrl,
-                      user: profileData.fullName,
-                    });
-                  }}
-                />
-              ) : (
-                <View style={styles.photoPlaceholder}>
-                  <VectorIcon
-                    name="person"
-                    size={32}
-                    color={COLORS.textSecondary}
-                  />
-                </View>
-              );
-            })()}
-
-            {/* Photo Edit Overlay */}
-            <View style={styles.photoEditOverlay}>
-              <VectorIcon name="camera" size={16} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>
-              {profileData.fullName || 'Your Name'}
-            </Text>
-            <Text style={styles.profileProfession}>
-              {profileData.profession || 'Add your profession'}
-            </Text>
-            {user?.isServiceProvider && (
-              <View style={styles.ratingContainer}>
-                <VectorIcon name="star" size={16} color="#FFD700" />
-                <Text style={styles.ratingText}>
-                  {dashboardData?.ratingSummary?.average?.toFixed(1) || '0.0'}(
-                  {dashboardData?.ratingSummary?.count || 0} reviews)
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {user?.isServiceProvider && (
-          <View style={styles.statsRow}>
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>
-                {dashboardData?.stats?.totalConsultations || 0}
-              </Text>
-              <Text style={styles.statLabel}>Consultations</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>
-                {formatCurrency(dashboardData?.stats?.totalEarnings || 0)}
-              </Text>
-              <Text style={styles.statLabel}>Earnings</Text>
-            </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statNumber}>
-                {formatCurrency(dashboardData?.stats?.walletBalance || 0)}
-              </Text>
-              <Text style={styles.statLabel}>Wallet</Text>
-            </View>
-          </View>
-        )}
       </View>
     </View>
   );
+
+  const renderProfileSummary = () => {
+    // Get dynamic data with proper fallbacks
+    const totalConsultations = dashboardData?.stats?.totalConsultations ?? 0;
+    const totalEarnings = dashboardData?.stats?.totalEarnings ?? 0;
+    const walletBalance = dashboardData?.stats?.walletBalance ?? 0;
+    const ratingAverage = dashboardData?.ratingSummary?.average ?? 0;
+    const ratingCount = dashboardData?.ratingSummary?.count ?? 0;
+
+    return (
+      <View style={styles.section}>
+        <View style={styles.profileSummaryCard}>
+          <View style={styles.profilePhotoSection}>
+            <TouchableOpacity
+              style={styles.photoDisplay}
+              onPress={() => navigation.navigate('ProviderProfileManagement')}
+            >
+              {(() => {
+                const validImageUrl = fixImageUrl(profileData.profilePhoto);
+
+                return validImageUrl ? (
+                  <Image
+                    source={{ uri: validImageUrl }}
+                    style={styles.profilePhoto}
+                    onError={error => {
+                      console.log('❌ Profile image failed to load:', {
+                        url: validImageUrl,
+                        error: error.nativeEvent.error,
+                        user: profileData.fullName,
+                      });
+                    }}
+                  />
+                ) : (
+                  <View style={styles.photoPlaceholder}>
+                    <Text style={styles.photoPlaceholderText}>
+                      {(profileData.fullName || 'U').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                );
+              })()}
+
+              {/* Photo Edit Overlay */}
+              <View style={styles.photoEditOverlay}>
+                <VectorIcon name="camera" size={14} color="#FFFFFF" />
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName}>
+                {profileData.fullName || 'Your Name'}
+              </Text>
+              <Text style={styles.profileProfession}>
+                {profileData.profession || 'Add your profession'}
+              </Text>
+              {ratingCount > 0 && (
+                <View style={styles.ratingContainer}>
+                  <VectorIcon name="star" size={16} color="#FFC107" />
+                  <Text style={styles.ratingText}>
+                    {ratingAverage.toFixed(1)} ({ratingCount} reviews)
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{totalConsultations}</Text>
+              <Text style={styles.statLabel}>Consultations</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>₹{totalEarnings.toFixed(1)}</Text>
+              <Text style={styles.statLabel}>Earnings</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>₹{walletBalance.toFixed(1)}</Text>
+              <Text style={styles.statLabel}>Wallet</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  };
 
   const renderEnhancedStatsGrid = () => {
     if (!dashboardData) return null;
@@ -720,150 +713,80 @@ const ProfileScreen = () => {
   };
 
   const renderQuickActions = () => (
-    <Animated.View
-      style={[
-        styles.section,
-        {
-          opacity: fadeAnim,
-          transform: [{ translateY: slideAnim }],
-        },
-      ]}
-    >
-      <Text style={styles.sectionTitle}>Quick Access</Text>
+    <View style={styles.quickActionsSection}>
+      <Text style={styles.sectionTitle}>Quick Actions</Text>
 
-      <View style={styles.dashboardGrid}>
+      <View style={styles.quickActionsGrid}>
         {/* Dashboard Card */}
         <TouchableOpacity
-          style={[styles.dashboardCard, styles.dashboardCardPrimary]}
-          onPress={() => navigation.navigate('Home')}
+          style={[styles.quickActionCard, { backgroundColor: '#10B981' }]}
+          onPress={() => navigation.navigate('Dashboard')}
         >
-          <View style={styles.dashboardCardHeader}>
-            <View
-              style={[styles.dashboardIcon, { backgroundColor: '#2563EB20' }]}
-            >
-              <VectorIcon name="analytics" size={24} color="#2563EB" />
-            </View>
-            <Text style={styles.dashboardCardTitle}>Dashboard</Text>
-          </View>
-          <Text style={styles.dashboardCardValue}>
-            {dashboardData?.stats?.totalConsultations || 0}
-          </Text>
-          <Text style={styles.dashboardCardLabel}>Total Sessions</Text>
+          <VectorIcon name="analytics" size={32} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>Dashboard</Text>
         </TouchableOpacity>
 
         {/* Consultations Card */}
         <TouchableOpacity
-          style={[styles.dashboardCard, styles.dashboardCardSuccess]}
+          style={[styles.quickActionCard, { backgroundColor: '#8B5CF6' }]}
           onPress={() => navigation.navigate('Consultations')}
         >
-          <View style={styles.dashboardCardHeader}>
-            <View
-              style={[styles.dashboardIcon, { backgroundColor: '#059B6820' }]}
-            >
-              <VectorIcon name="call" size={24} color="#059B68" />
-            </View>
-            <Text style={styles.dashboardCardTitle}>Consultations</Text>
-          </View>
-          <Text style={styles.dashboardCardValue}>
-            {dashboardData?.stats?.activeConsultations || 0}
-          </Text>
-          <Text style={styles.dashboardCardLabel}>Active Now</Text>
+          <VectorIcon name="chatbubble" size={32} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>Consultations</Text>
+        </TouchableOpacity>
+
+        {/* Profile Settings Card */}
+        <TouchableOpacity
+          style={[styles.quickActionCard, { backgroundColor: '#2196F3' }]}
+          onPress={() => navigation.navigate('ProviderProfileManagement')}
+        >
+          <VectorIcon name="settings" size={32} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>Profile Settings</Text>
         </TouchableOpacity>
 
         {/* Wallet Card */}
         <TouchableOpacity
-          style={[styles.dashboardCard, styles.dashboardCardWarning]}
+          style={[styles.quickActionCard, { backgroundColor: '#10B981' }]}
           onPress={() => navigation.navigate('Wallet')}
         >
-          <View style={styles.dashboardCardHeader}>
-            <View
-              style={[styles.dashboardIcon, { backgroundColor: '#F59E0B20' }]}
-            >
-              <VectorIcon name="wallet" size={24} color="#F59E0B" />
-            </View>
-            <Text style={styles.dashboardCardTitle}>Wallet</Text>
-          </View>
-          <Text style={styles.dashboardCardValue}>
-            ₹{(dashboardData?.stats?.walletBalance || 0).toLocaleString()}
-          </Text>
-          <Text style={styles.dashboardCardLabel}>Balance</Text>
+          <VectorIcon name="wallet" size={32} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>Wallet</Text>
         </TouchableOpacity>
 
-        {/* Earnings Card (for providers) */}
-        {user?.isServiceProvider && (
-          <TouchableOpacity
-            style={[styles.dashboardCard, styles.dashboardCardPurple]}
-            onPress={() => navigation.navigate('EarningsScreen')}
-          >
-            <View style={styles.dashboardCardHeader}>
-              <View
-                style={[styles.dashboardIcon, { backgroundColor: '#7C3AED20' }]}
-              >
-                <VectorIcon name="trending-up" size={24} color="#7C3AED" />
-              </View>
-              <Text style={styles.dashboardCardTitle}>Earnings</Text>
-            </View>
-            <Text style={styles.dashboardCardValue}>
-              ₹{(dashboardData?.stats?.totalEarnings || 0).toLocaleString()}
-            </Text>
-            <Text style={styles.dashboardCardLabel}>Total Earned</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Management Options */}
-      <View style={styles.managementGrid}>
+        {/* Documents Card */}
         <TouchableOpacity
-          style={styles.managementCard}
-          onPress={() => navigation.navigate('ProviderProfileManagement')}
-        >
-          <View
-            style={[styles.managementIcon, { backgroundColor: '#2563EB15' }]}
-          >
-            <VectorIcon name="settings" size={20} color="#2563EB" />
-          </View>
-          <Text style={styles.managementTitle}>Settings</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.managementCard}
+          style={[styles.quickActionCard, { backgroundColor: '#FF9800' }]}
           onPress={() => navigation.navigate('DocumentManagement')}
         >
-          <View
-            style={[styles.managementIcon, { backgroundColor: '#7C3AED15' }]}
-          >
-            <VectorIcon name="document" size={20} color="#7C3AED" />
-          </View>
-          <Text style={styles.managementTitle}>Documents</Text>
+          <VectorIcon name="document-text" size={32} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>Documents</Text>
         </TouchableOpacity>
 
+        {/* Reviews Card */}
         <TouchableOpacity
-          style={styles.managementCard}
+          style={[styles.quickActionCard, { backgroundColor: '#8B5CF6' }]}
           onPress={() => navigation.navigate('ReviewsScreen')}
         >
-          <View
-            style={[styles.managementIcon, { backgroundColor: '#DC262615' }]}
-          >
-            <VectorIcon name="star" size={20} color="#DC2626" />
-          </View>
-          <Text style={styles.managementTitle}>Reviews</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.managementCard}
-          onPress={() => {
-            /* Add notification screen */
-          }}
-        >
-          <View
-            style={[styles.managementIcon, { backgroundColor: '#059B6815' }]}
-          >
-            <VectorIcon name="notifications" size={20} color="#059B68" />
-          </View>
-          <Text style={styles.managementTitle}>Notifications</Text>
+          <VectorIcon name="star" size={32} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>Reviews</Text>
         </TouchableOpacity>
       </View>
-    </Animated.View>
+
+      {/* Edit Profile Button */}
+      <TouchableOpacity
+        style={styles.editProfileButton}
+        onPress={() => navigation.navigate('ProviderProfileManagement')}
+      >
+        <VectorIcon name="create" size={20} color="#FFFFFF" filled />
+        <Text style={styles.editProfileButtonText}>Edit Profile</Text>
+      </TouchableOpacity>
+
+      {/* Logout Button */}
+      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+        <VectorIcon name="log-out" size={20} color="#EF4444" filled />
+        <Text style={styles.logoutButtonText}>Logout</Text>
+      </TouchableOpacity>
+    </View>
   );
 
   const renderProfileDetails = () => (
@@ -1052,11 +975,203 @@ const ProfileScreen = () => {
     </View>
   );
 
+  // Guest-specific quick actions
+  const renderGuestQuickActions = () => {
+    const guestActions = [
+      {
+        title: 'Dashboard',
+        subtitle: 'View your overview',
+        icon: 'grid',
+        color: COLORS.primary,
+        onPress: () => navigation.navigate('GuestDashboard'),
+      },
+      {
+        title: 'My Wallet',
+        subtitle: 'Manage your money',
+        icon: 'wallet',
+        color: COLORS.success,
+        onPress: () => navigation.navigate('GuestWallet'),
+      },
+      {
+        title: 'My Chats',
+        subtitle: 'View conversations',
+        icon: 'chatbubbles',
+        color: COLORS.secondary,
+        onPress: () => navigation.navigate('GuestChats'),
+      },
+      {
+        title: 'Find Experts',
+        subtitle: 'Browse consultants',
+        icon: 'search',
+        color: COLORS.warning,
+        onPress: () => navigation.navigate('Search'),
+      },
+      {
+        title: 'Create Account',
+        subtitle: 'Unlock all features',
+        icon: 'person-add',
+        color: COLORS.info,
+        onPress: () => {
+          Alert.alert(
+            'Create Full Account',
+            'Would you like to create a full account to access all features?',
+            [
+              { text: 'Later', style: 'cancel' },
+              {
+                text: 'Create Account',
+                onPress: () => navigation.navigate('Register'),
+              },
+            ],
+          );
+        },
+      },
+      {
+        title: 'Logout',
+        subtitle: 'Exit guest mode',
+        icon: 'log-out',
+        color: COLORS.error,
+        onPress: () => {
+          Alert.alert(
+            'Exit Guest Mode',
+            'Are you sure you want to exit guest mode?',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Exit', onPress: () => dispatch(logout()) },
+            ],
+          );
+        },
+      },
+    ];
+
+    return (
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Quick Actions</Text>
+        <View style={styles.quickActionsGrid}>
+          {guestActions.map((action, index) => (
+            <TouchableOpacity
+              key={action.title}
+              style={styles.quickActionCard}
+              onPress={action.onPress}
+              activeOpacity={0.7}
+            >
+              <View
+                style={[
+                  styles.quickActionIcon,
+                  { backgroundColor: action.color + '20' },
+                ]}
+              >
+                <VectorIcon name={action.icon} size={24} color={action.color} />
+              </View>
+              <Text style={styles.quickActionTitle}>{action.title}</Text>
+              <Text style={styles.quickActionSubtitle}>{action.subtitle}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    );
+  };
+
+  // Guest profile header
+  const renderGuestHeader = () => {
+    return (
+      <View style={styles.header}>
+        <View style={[styles.headerGradient, { backgroundColor: '#FFE0B2' }]}>
+          <View style={styles.headerContent}>
+            <Text style={[styles.headerTitle, { color: '#F57C00' }]}>
+              Guest Account
+            </Text>
+            <Text style={[styles.headerSubtitle, { color: '#FF8F00' }]}>
+              Welcome, {user?.name || 'Guest User'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.refreshButton}
+            onPress={onRefresh}
+            disabled={refreshing}
+          >
+            <Animated.View
+              style={{
+                transform: [
+                  {
+                    rotate: refreshing ? '360deg' : '0deg',
+                  },
+                ],
+              }}
+            >
+              <VectorIcon
+                name="refresh"
+                size={20}
+                color={refreshing ? COLORS.primary : '#666'}
+              />
+            </Animated.View>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  };
+
+  // Guest profile summary
+  const renderGuestProfileSummary = () => {
+    return (
+      <View style={styles.section}>
+        <View style={[styles.profileSummaryCard, { borderColor: '#FFB74D' }]}>
+          <View style={styles.profileSummaryHeader}>
+            <View
+              style={[styles.profileAvatar, { backgroundColor: '#FF8F00' }]}
+            >
+              <Text style={styles.profileAvatarText}>
+                {user?.name?.charAt(0) || 'G'}
+              </Text>
+            </View>
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName}>
+                {user?.name || 'Guest User'}
+              </Text>
+              <Text style={styles.profileRole}>Guest Account</Text>
+              <View style={styles.guestBadge}>
+                <VectorIcon name="person" size={12} color={COLORS.warning} />
+                <Text style={styles.guestBadgeText}>Limited Access</Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.guestLimitations}>
+            <Text style={styles.limitationsTitle}>Guest Account Features:</Text>
+            <View style={styles.limitationsList}>
+              <View style={styles.limitationItem}>
+                <VectorIcon name="checkmark" size={16} color={COLORS.success} />
+                <Text style={styles.limitationText}>
+                  Browse and chat with experts
+                </Text>
+              </View>
+              <View style={styles.limitationItem}>
+                <VectorIcon name="checkmark" size={16} color={COLORS.success} />
+                <Text style={styles.limitationText}>
+                  Basic wallet functionality
+                </Text>
+              </View>
+              <View style={styles.limitationItem}>
+                <VectorIcon name="close" size={16} color={COLORS.error} />
+                <Text style={styles.limitationText}>
+                  Full profile customization
+                </Text>
+              </View>
+              <View style={styles.limitationItem}>
+                <VectorIcon name="close" size={16} color={COLORS.error} />
+                <Text style={styles.limitationText}>Advanced features</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {renderHeader()}
+      {isGuest ? renderGuestHeader() : renderHeader()}
 
       <ScrollView
         style={styles.scrollView}
@@ -1066,24 +1181,21 @@ const ProfileScreen = () => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {renderRoleToggle()}
-        {renderProfileSummary()}
-        {renderEnhancedStatsGrid()}
-        {renderPerformanceMetrics()}
-        {renderQuickActions()}
-        {renderProfileDetails()}
-        {renderSkillsDisplay()}
-        {renderConsultationModesDisplay()}
-        {renderProfileSettings()}
+        {isGuest ? (
+          <>
+            {renderGuestProfileSummary()}
+            {renderGuestQuickActions()}
+          </>
+        ) : (
+          <>
+            {renderRoleToggle()}
+            {renderProfileSummary()}
+            {renderQuickActions()}
+          </>
+        )}
       </ScrollView>
 
-      {/* Floating Action Button */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => navigation.navigate('ProviderProfileManagement')}
-      >
-        <VectorIcon name="create" size={24} color="#FFFFFF" />
-      </TouchableOpacity>
+      {/* Floating Action Button - Hidden */}
     </SafeAreaView>
   );
 };
@@ -1091,92 +1203,201 @@ const ProfileScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F5F5F5',
   },
   header: {
     backgroundColor: '#FFFFFF',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
   },
   headerGradient: {
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    backgroundColor: '#BBDEFB',
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    elevation: 2, // Reduced from 4
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
+    shadowOpacity: 0.05, // Reduced from 0.1
+    shadowRadius: 2, // Reduced from 4
   },
   headerContent: {
     flex: 1,
   },
   headerTitle: {
-    fontSize: FONT_SIZES.xl,
+    fontSize: 18,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    color: '#1565C0',
+    marginBottom: 4,
   },
   headerSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    fontSize: 13,
+    color: '#1976D2',
   },
-  networkStatus: {
+  refreshButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  statusToggle: {
+    marginRight: SPACING.sm,
+  },
+  scrollView: {
+    flex: 1,
+    backgroundColor: '#F5F5F5',
+  },
+  scrollContent: {
+    paddingBottom: 80,
+  },
+
+  // Guest-specific styles
+  guestBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-    backgroundColor: '#FEF3C7',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F59E0B',
+    backgroundColor: COLORS.warning + '20',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: BORDER_RADIUS.sm,
+    marginTop: SPACING.xs,
+    gap: SPACING.xs,
   },
-  networkStatusText: {
+
+  guestBadgeText: {
     fontSize: FONT_SIZES.xs,
-    color: '#92400E',
-    marginLeft: SPACING.sm,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: COLORS.warning,
+  },
+
+  guestLimitations: {
+    marginTop: SPACING.md,
+    padding: SPACING.md,
+    backgroundColor: '#FFF3E0',
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#FFB74D',
+  },
+
+  limitationsTitle: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
+  },
+
+  limitationsList: {
+    gap: SPACING.xs,
+  },
+
+  limitationItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+
+  limitationText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    flex: 1,
+  },
+
+  quickActionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.md,
+  },
+
+  quickActionCard: {
+    flex: 1,
+    minWidth: '45%',
+    backgroundColor: COLORS.white,
+    padding: SPACING.lg,
+    borderRadius: BORDER_RADIUS.lg,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    elevation: 1, // Reduced from 2
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 0.5 }, // Reduced from { width: 0, height: 1 }
+    shadowOpacity: 0.05, // Reduced from 0.1
+    shadowRadius: 1, // Reduced from 2
+  },
+
+  quickActionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: BORDER_RADIUS.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.sm,
+  },
+
+  quickActionTitle: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    textAlign: 'center',
+    marginBottom: SPACING.xs,
+  },
+
+  quickActionSubtitle: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+  },
+  section: {
+    backgroundColor: 'transparent',
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.md,
   },
 
   // Role Toggle Styles
   roleToggleCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    elevation: 4,
+    borderRadius: 20,
+    padding: SPACING.md,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 8,
+    shadowRadius: 6,
   },
   roleToggleHeader: {
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   roleToggleTitle: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: 18,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    color: '#212121',
+    marginBottom: 4,
   },
   roleToggleSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    lineHeight: 20,
+    fontSize: 13,
+    color: '#757575',
+    lineHeight: 18,
   },
   roleToggleButtons: {
     flexDirection: 'row',
-    backgroundColor: '#F3F4F6',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: 4,
-    marginBottom: SPACING.lg,
+    gap: SPACING.sm,
   },
   roleButton: {
     flex: 1,
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.sm,
-    borderRadius: BORDER_RADIUS.md,
+    flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 2,
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: SPACING.xs,
+    borderRadius: 12,
+    gap: 6,
   },
   roleButtonActive: {
     elevation: 2,
@@ -1186,46 +1407,239 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   roleButtonText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 13,
     fontWeight: '600',
   },
-  roleExplanation: {
+
+  // Quick Actions Section
+  quickActionsSection: {
+    backgroundColor: 'transparent',
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#212121',
+    marginBottom: SPACING.md,
+  },
+  quickActionsGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: SPACING.md,
+    gap: SPACING.sm,
   },
-  roleExplanationItem: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F8F9FA',
-    padding: SPACING.md,
-    borderRadius: BORDER_RADIUS.lg,
-  },
-  roleIcon: {
-    width: 32,
-    height: 32,
+  quickActionCard: {
+    width: '31%',
+    aspectRatio: 1,
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: SPACING.sm,
+    elevation: 2, // Reduced from 4
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
+    shadowOpacity: 0.1, // Reduced from 0.2
+    shadowRadius: 2, // Reduced from 4
   },
-  roleIconText: {
-    fontSize: 14,
+  quickActionIconContainer: {
+    marginBottom: 8,
   },
-  roleExplanationText: {
-    flex: 1,
+  quickActionIconBox: {
+    width: 48,
+    height: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  roleExplanationTitle: {
-    fontSize: FONT_SIZES.sm,
+  quickActionText: {
+    fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: 2,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginTop: 4,
   },
-  roleExplanationDesc: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    lineHeight: 16,
+
+  // Edit Profile Button
+  editProfileButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2196F3',
+    paddingVertical: 14,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: 14,
+    marginTop: SPACING.lg,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  editProfileButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginLeft: SPACING.sm,
+  },
+
+  // Logout Button
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 14,
+    paddingHorizontal: SPACING.lg,
+    borderRadius: 14,
+    marginTop: SPACING.md,
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  logoutButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#EF4444',
+    marginLeft: SPACING.sm,
+  },
+
+  // Grid Icon (Dashboard)
+  gridIcon: {
+    width: 32,
+    height: 32,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    marginBottom: 4,
+  },
+  gridCell: {
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    marginRight: 4,
+    borderRadius: 2,
+  },
+
+  // Chat Icon (Consultations)
+  chatIcon: {
+    width: 32,
+    height: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chatBubble: {
+    width: 28,
+    height: 24,
+    backgroundColor: 'transparent',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    borderRadius: 12,
+    borderBottomLeftRadius: 2,
+  },
+
+  // Settings Icon
+  settingsIcon: {
+    width: 32,
+    height: 32,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  settingsCenter: {
+    width: 12,
+    height: 12,
+    backgroundColor: 'transparent',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    borderRadius: 6,
+  },
+  settingsTooth: {
+    position: 'absolute',
+    width: 4,
+    height: 4,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 1,
+  },
+
+  // Wallet Icon
+  walletIcon: {
+    width: 32,
+    height: 28,
+    position: 'relative',
+  },
+  walletBody: {
+    width: 32,
+    height: 22,
+    backgroundColor: 'transparent',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    borderRadius: 4,
+    marginTop: 6,
+  },
+  walletFlap: {
+    position: 'absolute',
+    top: 0,
+    left: 4,
+    width: 24,
+    height: 8,
+    backgroundColor: 'transparent',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 4,
+    borderTopRightRadius: 4,
+  },
+
+  // Document Icon
+  documentIcon: {
+    width: 24,
+    height: 32,
+    position: 'relative',
+  },
+  documentBody: {
+    width: 24,
+    height: 32,
+    backgroundColor: 'transparent',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    borderRadius: 3,
+  },
+  documentLine1: {
+    position: 'absolute',
+    top: 8,
+    left: 6,
+    width: 12,
+    height: 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 1,
+  },
+  documentLine2: {
+    position: 'absolute',
+    top: 14,
+    left: 6,
+    width: 12,
+    height: 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 1,
+  },
+  documentLine3: {
+    position: 'absolute',
+    top: 20,
+    left: 6,
+    width: 8,
+    height: 2,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 1,
+  },
+
+  // Star Icon (Reviews)
+  starIconText: {
+    fontSize: 32,
+    color: '#FFFFFF',
+    fontWeight: 'bold',
   },
 
   // Enhanced Stats Grid Styles
@@ -1445,30 +1859,28 @@ const styles = StyleSheet.create({
   // Profile Summary Card
   profileSummaryCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    elevation: 8,
+    borderRadius: 20,
+    padding: SPACING.md,
+    elevation: 3,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    marginHorizontal: SPACING.sm,
-    marginTop: -SPACING.xl,
-    borderWidth: 1,
-    borderColor: '#F0F0F0',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
   },
   profilePhotoSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   photoDisplay: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
     overflow: 'hidden',
-    marginRight: SPACING.lg,
+    marginRight: SPACING.md,
     position: 'relative',
+    borderWidth: 3,
+    borderColor: '#2196F3',
   },
   profilePhoto: {
     width: '100%',
@@ -1477,21 +1889,23 @@ const styles = StyleSheet.create({
   photoPlaceholder: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#F8F9FA',
+    backgroundColor: '#E3F2FD',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
-    borderStyle: 'dashed',
+  },
+  photoPlaceholderText: {
+    fontSize: 36,
+    fontWeight: 'bold',
+    color: '#2196F3',
   },
   photoEditOverlay: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.primary,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#2196F3',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -1501,45 +1915,51 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   profileName: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: 18,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    color: '#212121',
+    marginBottom: 4,
   },
   profileProfession: {
-    fontSize: FONT_SIZES.md,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.sm,
+    fontSize: 14,
+    color: '#757575',
+    marginBottom: SPACING.xs,
   },
   ratingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   ratingText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    marginLeft: SPACING.xs,
+    fontSize: 13,
+    color: '#757575',
+    marginLeft: 4,
   },
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingTop: SPACING.lg,
+    alignItems: 'center',
+    paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: '#E0E0E0',
   },
   statItem: {
     alignItems: 'center',
   },
   statNumber: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: 20,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    color: '#212121',
+    marginBottom: 4,
   },
   statLabel: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
+    fontSize: 12,
+    color: '#757575',
     textAlign: 'center',
+  },
+  statDivider: {
+    width: 1,
+    height: 35,
+    backgroundColor: '#E0E0E0',
   },
 
   // Quick Actions - Dashboard Style
@@ -1944,20 +2364,7 @@ const styles = StyleSheet.create({
 
   // Floating Action Button
   fab: {
-    position: 'absolute',
-    bottom: 20,
-    right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    display: 'none',
   },
 });
 
