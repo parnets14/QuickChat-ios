@@ -11,10 +11,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { validateForm } from '../../utils/validation';
 import { sendOTP } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError } from '../../store/slices/authSlice';
+import {
+  selectAuthLoading,
+  selectAuthError,
+} from '../../store/slices/authSlice';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -22,6 +30,17 @@ import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Alert from '../../components/common/Alert';
 import VectorIcon from '../../components/common/VectorIcon';
+import DatePicker from '../../components/common/DatePicker';
+import Dropdown from '../../components/common/Dropdown';
+
+// Import location data
+import {
+  countries,
+  getStatesForCountry,
+  getCitiesForState,
+  getCountryByCode,
+  getStateByCode,
+} from '../../data/locationData';
 
 const RegisterScreen = ({ navigation }) => {
   const dispatch = useDispatch();
@@ -35,7 +54,7 @@ const RegisterScreen = ({ navigation }) => {
     mobile: '',
     password: '',
     confirmPassword: '',
-    
+
     // Personal Details
     dateOfBirth: '',
     gender: '',
@@ -43,49 +62,75 @@ const RegisterScreen = ({ navigation }) => {
       village: '',
       city: '',
       state: '',
-      country: 'India'
+      country: 'India',
     },
-    
+
     // Professional Details
     profession: '',
     education: '',
     hobbiesSkills: '',
     languagesKnown: '',
     bio: '',
-    
+
     // Service Provider Details
     consultationModes: {
       chat: true,
       audio: true,
-      video: true
+      video: true,
     },
     rates: {
       chargeType: 'per-minute',
-      callRate: 0
+      callRate: 0,
     },
-    
+
     // Documents
     aadharNumber: '',
-    
+
     // Bank Details
     bankDetails: {
       accountNumber: '',
       ifscCode: '',
       accountHolderName: '',
-      bankName: ''
-    }
+      bankName: '',
+    },
   });
   const [currentStep, setCurrentStep] = useState(1);
   const [errors, setErrors] = useState({});
   const [showAlert, setShowAlert] = useState(false);
   const [alertConfig, setAlertConfig] = useState({});
 
+  // Location dropdown states
+  const [selectedCountry, setSelectedCountry] = useState(null);
+  const [selectedState, setSelectedState] = useState(null);
+  const [selectedCity, setSelectedCity] = useState(null);
+
+  // Initialize location dropdowns with default country (India)
+  React.useEffect(() => {
+    if (formData.place.country && !selectedCountry) {
+      const defaultCountry = countries.find(
+        c => c.name === formData.place.country,
+      );
+      if (defaultCountry) {
+        setSelectedCountry(defaultCountry);
+      }
+    }
+  }, [formData.place.country, selectedCountry]);
+
+  // Debug effect to log state changes
+  React.useEffect(() => {
+    console.log('🔍 Location state changed:', {
+      selectedCountry: selectedCountry?.label,
+      selectedState: selectedState?.label,
+      selectedCity: selectedCity?.label,
+    });
+  }, [selectedCountry, selectedState, selectedCity]);
+
   const handleInputChange = (field, value) => {
     setFormData(prev => ({
       ...prev,
       [field]: value,
     }));
-    
+
     // Clear error when user starts typing
     if (errors[field]) {
       setErrors(prev => ({
@@ -102,10 +147,10 @@ const RegisterScreen = ({ navigation }) => {
       email: { type: 'email', value: formData.email },
       mobile: { type: 'mobile', value: formData.mobile },
       password: { type: 'password', value: formData.password },
-      confirmPassword: { 
-        type: 'confirmPassword', 
+      confirmPassword: {
+        type: 'confirmPassword',
         value: formData.confirmPassword,
-        compareWith: formData.password 
+        compareWith: formData.password,
       },
     });
 
@@ -115,11 +160,13 @@ const RegisterScreen = ({ navigation }) => {
     }
 
     try {
-      await dispatch(sendOTP({
-        mobile: formData.mobile,
-        email: formData.email.trim().toLowerCase(),
-        purpose: 'registration',
-      })).unwrap();
+      await dispatch(
+        sendOTP({
+          mobile: formData.mobile,
+          email: formData.email.trim().toLowerCase(),
+          purpose: 'registration',
+        }),
+      ).unwrap();
 
       // Navigate to OTP verification with form data
       navigation.navigate('OTPVerification', {
@@ -155,7 +202,7 @@ const RegisterScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -180,7 +227,12 @@ const RegisterScreen = ({ navigation }) => {
             <View style={styles.stepIndicator}>
               <Text style={styles.stepText}>Step {currentStep} of 4</Text>
               <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: `${(currentStep / 4) * 100}%` }]} />
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${(currentStep / 4) * 100}%` },
+                  ]}
+                />
               </View>
             </View>
 
@@ -188,12 +240,12 @@ const RegisterScreen = ({ navigation }) => {
             {currentStep === 1 && (
               <View style={styles.stepContainer}>
                 <Text style={styles.stepTitle}>Basic Information</Text>
-                
+
                 <Input
                   label="Full Name"
                   placeholder="Enter your full name"
                   value={formData.fullName}
-                  onChangeText={(value) => handleInputChange('fullName', value)}
+                  onChangeText={value => handleInputChange('fullName', value)}
                   error={errors.fullName}
                   autoCapitalize="words"
                   leftIcon={<VectorIcon name="person" size={18} color="#666" />}
@@ -203,7 +255,7 @@ const RegisterScreen = ({ navigation }) => {
                   label="Email Address"
                   placeholder="Enter your email"
                   value={formData.email}
-                  onChangeText={(value) => handleInputChange('email', value)}
+                  onChangeText={value => handleInputChange('email', value)}
                   error={errors.email}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -214,38 +266,44 @@ const RegisterScreen = ({ navigation }) => {
                   label="Mobile Number"
                   placeholder="Enter your mobile number"
                   value={formData.mobile}
-                  onChangeText={(value) => handleInputChange('mobile', value)}
+                  onChangeText={value => handleInputChange('mobile', value)}
                   error={errors.mobile}
                   keyboardType="phone-pad"
                   maxLength={10}
                   leftIcon={<VectorIcon name="call" size={18} color="#666" />}
                 />
 
-                <Input
+                <DatePicker
                   label="Date of Birth"
-                  placeholder="YYYY-MM-DD"
+                  placeholder="Select your date of birth"
                   value={formData.dateOfBirth}
-                  onChangeText={(value) => handleInputChange('dateOfBirth', value)}
+                  onDateChange={value =>
+                    handleInputChange('dateOfBirth', value)
+                  }
                   error={errors.dateOfBirth}
-                  leftIcon={<VectorIcon name="calendar" size={18} color="#666" />}
+                  minAge={18}
+                  maxAge={80}
                 />
 
                 <View style={styles.inputContainer}>
                   <Text style={styles.inputLabel}>Gender</Text>
                   <View style={styles.genderContainer}>
-                    {['Male', 'Female', 'Other'].map((gender) => (
+                    {['Male', 'Female', 'Other'].map(gender => (
                       <TouchableOpacity
                         key={gender}
                         style={[
                           styles.genderOption,
-                          formData.gender === gender && styles.genderSelected
+                          formData.gender === gender && styles.genderSelected,
                         ]}
                         onPress={() => handleInputChange('gender', gender)}
                       >
-                        <Text style={[
-                          styles.genderText,
-                          formData.gender === gender && styles.genderTextSelected
-                        ]}>
+                        <Text
+                          style={[
+                            styles.genderText,
+                            formData.gender === gender &&
+                              styles.genderTextSelected,
+                          ]}
+                        >
                           {gender}
                         </Text>
                       </TouchableOpacity>
@@ -258,49 +316,177 @@ const RegisterScreen = ({ navigation }) => {
             {/* Step 2: Location & Professional Details */}
             {currentStep === 2 && (
               <View style={styles.stepContainer}>
-                <Text style={styles.stepTitle}>Location & Professional Details</Text>
-                
-                <Input
+                <Text style={styles.stepTitle}>
+                  Location & Professional Details
+                </Text>
+
+                <Dropdown
+                  label="Country"
+                  placeholder="Select your country"
+                  value={selectedCountry?.value}
+                  onSelect={option => {
+                    console.log('Country selected:', option);
+                    setSelectedCountry(option);
+                    setSelectedState(null);
+                    setSelectedCity(null);
+                    handleInputChange('place', {
+                      ...formData.place,
+                      country: option.name,
+                      state: '',
+                      city: '',
+                      village: '',
+                    });
+                  }}
+                  options={countries}
+                  error={errors.country}
+                  leftIcon={<VectorIcon name="globe" size={18} color="#666" />}
+                  searchable={true}
+                />
+
+                <Dropdown
+                  label="State"
+                  placeholder={
+                    selectedCountry
+                      ? 'Select your state'
+                      : 'Select country first'
+                  }
+                  value={selectedState?.value}
+                  onSelect={option => {
+                    console.log('🔍 State onSelect called with:', option);
+                    setSelectedState(option);
+                    setSelectedCity(null);
+                    handleInputChange('place', {
+                      ...formData.place,
+                      state: option.name,
+                      city: '',
+                      village: '',
+                    });
+                    console.log(
+                      '🔍 State selection complete, selectedState should be:',
+                      option,
+                    );
+                  }}
+                  options={
+                    selectedCountry
+                      ? (() => {
+                          const stateOptions = getStatesForCountry(
+                            selectedCountry.value,
+                          );
+                          console.log(
+                            '🔍 State options for',
+                            selectedCountry.value,
+                            ':',
+                            stateOptions.length,
+                          );
+                          return stateOptions;
+                        })()
+                      : []
+                  }
+                  error={errors.state}
+                  disabled={!selectedCountry}
+                  leftIcon={
+                    <VectorIcon name="location" size={18} color="#666" />
+                  }
+                  searchable={true}
+                />
+
+                <Dropdown
                   label="City"
-                  placeholder="Enter your city"
-                  value={formData.place.city}
-                  onChangeText={(value) => handleInputChange('place', { ...formData.place, city: value })}
+                  placeholder={
+                    selectedState ? 'Select your city' : 'Select state first'
+                  }
+                  value={selectedCity?.value}
+                  onSelect={option => {
+                    console.log('🔍 City onSelect called with:', option);
+                    setSelectedCity(option);
+                    handleInputChange('place', {
+                      ...formData.place,
+                      city: option.name,
+                      village: '',
+                    });
+                  }}
+                  options={
+                    selectedState && selectedCountry
+                      ? (() => {
+                          console.log(
+                            '🔍 Getting cities for:',
+                            selectedCountry.value,
+                            selectedState.value,
+                          );
+                          console.log(
+                            '🔍 selectedState object:',
+                            selectedState,
+                          );
+                          const cityOptions = getCitiesForState(
+                            selectedCountry.value,
+                            selectedState.value,
+                          );
+                          console.log(
+                            '🔍 City options found:',
+                            cityOptions.length,
+                          );
+                          return cityOptions;
+                        })()
+                      : []
+                  }
                   error={errors.city}
-                  leftIcon={<VectorIcon name="location" size={18} color="#666" />}
+                  disabled={!selectedState}
+                  leftIcon={
+                    <VectorIcon name="location" size={18} color="#666" />
+                  }
+                  searchable={true}
                 />
 
                 <Input
-                  label="State"
-                  placeholder="Enter your state"
-                  value={formData.place.state}
-                  onChangeText={(value) => handleInputChange('place', { ...formData.place, state: value })}
-                  error={errors.state}
-                  leftIcon={<VectorIcon name="location" size={18} color="#666" />}
+                  label="Village/Town"
+                  placeholder={
+                    selectedCity
+                      ? 'Enter your village or town'
+                      : 'Select city first'
+                  }
+                  value={formData.place.village}
+                  onChangeText={value =>
+                    handleInputChange('place', {
+                      ...formData.place,
+                      village: value,
+                    })
+                  }
+                  error={errors.village}
+                  disabled={!selectedCity}
+                  leftIcon={
+                    <VectorIcon name="location" size={18} color="#666" />
+                  }
                 />
 
                 <Input
                   label="Profession"
                   placeholder="e.g., Teacher, Doctor, Engineer"
                   value={formData.profession}
-                  onChangeText={(value) => handleInputChange('profession', value)}
+                  onChangeText={value => handleInputChange('profession', value)}
                   error={errors.profession}
-                  leftIcon={<VectorIcon name="briefcase" size={18} color="#666" />}
+                  leftIcon={
+                    <VectorIcon name="briefcase" size={18} color="#666" />
+                  }
                 />
 
                 <Input
                   label="Education"
                   placeholder="e.g., Bachelor's in Computer Science"
                   value={formData.education}
-                  onChangeText={(value) => handleInputChange('education', value)}
+                  onChangeText={value => handleInputChange('education', value)}
                   error={errors.education}
-                  leftIcon={<VectorIcon name="briefcase" size={18} color="#666" />}
+                  leftIcon={
+                    <VectorIcon name="briefcase" size={18} color="#666" />
+                  }
                 />
 
                 <Input
                   label="Skills & Hobbies"
                   placeholder="e.g., Programming, Teaching, Music"
                   value={formData.hobbiesSkills}
-                  onChangeText={(value) => handleInputChange('hobbiesSkills', value)}
+                  onChangeText={value =>
+                    handleInputChange('hobbiesSkills', value)
+                  }
                   error={errors.hobbiesSkills}
                   multiline
                   numberOfLines={3}
@@ -310,7 +496,9 @@ const RegisterScreen = ({ navigation }) => {
                   label="Languages Known"
                   placeholder="e.g., English, Hindi, Tamil"
                   value={formData.languagesKnown}
-                  onChangeText={(value) => handleInputChange('languagesKnown', value)}
+                  onChangeText={value =>
+                    handleInputChange('languagesKnown', value)
+                  }
                   error={errors.languagesKnown}
                 />
               </View>
@@ -320,12 +508,12 @@ const RegisterScreen = ({ navigation }) => {
             {currentStep === 3 && (
               <View style={styles.stepContainer}>
                 <Text style={styles.stepTitle}>Service Details</Text>
-                
+
                 <Input
                   label="Bio"
                   placeholder="Tell us about yourself and your expertise..."
                   value={formData.bio}
-                  onChangeText={(value) => handleInputChange('bio', value)}
+                  onChangeText={value => handleInputChange('bio', value)}
                   error={errors.bio}
                   multiline
                   numberOfLines={4}
@@ -337,26 +525,38 @@ const RegisterScreen = ({ navigation }) => {
                     {[
                       { key: 'chat', label: 'Chat', icon: 'chatbubble' },
                       { key: 'audio', label: 'Audio Call', icon: 'call' },
-                      { key: 'video', label: 'Video Call', icon: 'videocam' }
-                    ].map((mode) => (
+                      { key: 'video', label: 'Video Call', icon: 'videocam' },
+                    ].map(mode => (
                       <TouchableOpacity
                         key={mode.key}
                         style={[
                           styles.modeOption,
-                          formData.consultationModes[mode.key] && styles.modeSelected
+                          formData.consultationModes[mode.key] &&
+                            styles.modeSelected,
                         ]}
-                        onPress={() => handleInputChange('consultationModes', {
-                          ...formData.consultationModes,
-                          [mode.key]: !formData.consultationModes[mode.key]
-                        })}
+                        onPress={() =>
+                          handleInputChange('consultationModes', {
+                            ...formData.consultationModes,
+                            [mode.key]: !formData.consultationModes[mode.key],
+                          })
+                        }
                       >
-                        <VectorIcon name={mode.icon} size={20} color={
-                          formData.consultationModes[mode.key] ? '#FFFFFF' : '#666'
-                        } />
-                        <Text style={[
-                          styles.modeText,
-                          formData.consultationModes[mode.key] && styles.modeTextSelected
-                        ]}>
+                        <VectorIcon
+                          name={mode.icon}
+                          size={20}
+                          color={
+                            formData.consultationModes[mode.key]
+                              ? '#FFFFFF'
+                              : '#666'
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.modeText,
+                            formData.consultationModes[mode.key] &&
+                              styles.modeTextSelected,
+                          ]}
+                        >
                           {mode.label}
                         </Text>
                       </TouchableOpacity>
@@ -368,10 +568,12 @@ const RegisterScreen = ({ navigation }) => {
                   label="Call Rate (₹ per minute)"
                   placeholder="Enter your rate per minute"
                   value={formData.rates.callRate.toString()}
-                  onChangeText={(value) => handleInputChange('rates', { 
-                    ...formData.rates, 
-                    callRate: parseInt(value) || 0 
-                  })}
+                  onChangeText={value =>
+                    handleInputChange('rates', {
+                      ...formData.rates,
+                      callRate: parseInt(value) || 0,
+                    })
+                  }
                   error={errors.callRate}
                   keyboardType="numeric"
                   leftIcon={<Text style={styles.currencyIcon}>₹</Text>}
@@ -381,7 +583,9 @@ const RegisterScreen = ({ navigation }) => {
                   label="Aadhar Number"
                   placeholder="Enter 12-digit Aadhar number"
                   value={formData.aadharNumber}
-                  onChangeText={(value) => handleInputChange('aadharNumber', value.replace(/\D/g, ''))}
+                  onChangeText={value =>
+                    handleInputChange('aadharNumber', value.replace(/\D/g, ''))
+                  }
                   error={errors.aadharNumber}
                   keyboardType="numeric"
                   maxLength={12}
@@ -394,15 +598,17 @@ const RegisterScreen = ({ navigation }) => {
             {currentStep === 4 && (
               <View style={styles.stepContainer}>
                 <Text style={styles.stepTitle}>Bank Details & Password</Text>
-                
+
                 <Input
                   label="Account Number"
                   placeholder="Enter bank account number"
                   value={formData.bankDetails.accountNumber}
-                  onChangeText={(value) => handleInputChange('bankDetails', {
-                    ...formData.bankDetails,
-                    accountNumber: value
-                  })}
+                  onChangeText={value =>
+                    handleInputChange('bankDetails', {
+                      ...formData.bankDetails,
+                      accountNumber: value,
+                    })
+                  }
                   error={errors.accountNumber}
                   keyboardType="numeric"
                 />
@@ -411,10 +617,12 @@ const RegisterScreen = ({ navigation }) => {
                   label="IFSC Code"
                   placeholder="e.g., SBIN0001234"
                   value={formData.bankDetails.ifscCode}
-                  onChangeText={(value) => handleInputChange('bankDetails', {
-                    ...formData.bankDetails,
-                    ifscCode: value.toUpperCase()
-                  })}
+                  onChangeText={value =>
+                    handleInputChange('bankDetails', {
+                      ...formData.bankDetails,
+                      ifscCode: value.toUpperCase(),
+                    })
+                  }
                   error={errors.ifscCode}
                   autoCapitalize="characters"
                   maxLength={11}
@@ -424,10 +632,12 @@ const RegisterScreen = ({ navigation }) => {
                   label="Account Holder Name"
                   placeholder="Enter account holder name"
                   value={formData.bankDetails.accountHolderName}
-                  onChangeText={(value) => handleInputChange('bankDetails', {
-                    ...formData.bankDetails,
-                    accountHolderName: value
-                  })}
+                  onChangeText={value =>
+                    handleInputChange('bankDetails', {
+                      ...formData.bankDetails,
+                      accountHolderName: value,
+                    })
+                  }
                   error={errors.accountHolderName}
                   autoCapitalize="words"
                 />
@@ -436,10 +646,12 @@ const RegisterScreen = ({ navigation }) => {
                   label="Bank Name"
                   placeholder="Enter bank name"
                   value={formData.bankDetails.bankName}
-                  onChangeText={(value) => handleInputChange('bankDetails', {
-                    ...formData.bankDetails,
-                    bankName: value
-                  })}
+                  onChangeText={value =>
+                    handleInputChange('bankDetails', {
+                      ...formData.bankDetails,
+                      bankName: value,
+                    })
+                  }
                   error={errors.bankName}
                   autoCapitalize="words"
                 />
@@ -448,20 +660,26 @@ const RegisterScreen = ({ navigation }) => {
                   label="Password"
                   placeholder="Create a password"
                   value={formData.password}
-                  onChangeText={(value) => handleInputChange('password', value)}
+                  onChangeText={value => handleInputChange('password', value)}
                   error={errors.password}
                   secureTextEntry
-                  leftIcon={<VectorIcon name="lock-closed" size={18} color="#666" />}
+                  leftIcon={
+                    <VectorIcon name="lock-closed" size={18} color="#666" />
+                  }
                 />
 
                 <Input
                   label="Confirm Password"
                   placeholder="Confirm your password"
                   value={formData.confirmPassword}
-                  onChangeText={(value) => handleInputChange('confirmPassword', value)}
+                  onChangeText={value =>
+                    handleInputChange('confirmPassword', value)
+                  }
                   error={errors.confirmPassword}
                   secureTextEntry
-                  leftIcon={<VectorIcon name="lock-closed" size={18} color="#666" />}
+                  leftIcon={
+                    <VectorIcon name="lock-closed" size={18} color="#666" />
+                  }
                 />
               </View>
             )}
@@ -476,7 +694,7 @@ const RegisterScreen = ({ navigation }) => {
                   style={styles.prevButton}
                 />
               )}
-              
+
               {currentStep < 4 ? (
                 <Button
                   title="Next"
@@ -498,8 +716,7 @@ const RegisterScreen = ({ navigation }) => {
           <View style={styles.termsContainer}>
             <Text style={styles.termsText}>
               By creating an account, you agree to our{' '}
-              <Text style={styles.termsLink}>Terms of Service</Text>
-              {' '}and{' '}
+              <Text style={styles.termsLink}>Terms of Service</Text> and{' '}
               <Text style={styles.termsLink}>Privacy Policy</Text>
             </Text>
           </View>
@@ -596,7 +813,7 @@ const styles = StyleSheet.create({
   form: {
     marginBottom: SPACING.lg,
   },
-  
+
   // Step Indicator
   stepIndicator: {
     marginBottom: SPACING.xl,
@@ -619,7 +836,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.webPrimary[500],
     borderRadius: 2,
   },
-  
+
   // Step Container
   stepContainer: {
     marginBottom: SPACING.lg,
@@ -631,7 +848,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.lg,
     textAlign: 'center',
   },
-  
+
   // Input Styles
   inputContainer: {
     marginBottom: SPACING.lg,
@@ -642,7 +859,7 @@ const styles = StyleSheet.create({
     color: '#1C1E21',
     marginBottom: SPACING.sm,
   },
-  
+
   // Gender Selection
   genderContainer: {
     flexDirection: 'row',
@@ -670,7 +887,7 @@ const styles = StyleSheet.create({
   genderTextSelected: {
     color: '#FFFFFF',
   },
-  
+
   // Consultation Modes
   consultationModes: {
     flexDirection: 'row',
@@ -701,14 +918,14 @@ const styles = StyleSheet.create({
   modeTextSelected: {
     color: '#FFFFFF',
   },
-  
+
   // Currency Icon
   currencyIcon: {
     fontSize: 18,
     color: '#666',
     fontWeight: 'bold',
   },
-  
+
   // Navigation Buttons
   navigationButtons: {
     flexDirection: 'row',

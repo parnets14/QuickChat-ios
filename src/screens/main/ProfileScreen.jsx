@@ -1653,11 +1653,11 @@ const styles = StyleSheet.create({
     width: width < 400 ? '100%' : '48%',
     borderRadius: BORDER_RADIUS.xl,
     padding: SPACING.lg,
-    elevation: 4,
+    elevation: 2, // Reduced from 4
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
+    shadowOpacity: 0.05, // Reduced from 0.1
+    shadowRadius: 3, // Reduced from 8
     marginBottom: SPACING.md,
   },
   statCardHeader: {
@@ -1721,11 +1721,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: BORDER_RADIUS.xl,
     padding: SPACING.lg,
-    elevation: 4,
+    elevation: 2, // Reduced from 4
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
+    shadowOpacity: 0.05, // Reduced from 0.1
+    shadowRadius: 3, // Reduced from 8
   },
   performanceHeader: {
     marginBottom: SPACING.lg,

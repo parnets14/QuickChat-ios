@@ -6,7 +6,6 @@ import { useSelector } from 'react-redux';
 import VectorIcon from '../components/common/VectorIcon';
 
 // Import tab screens (we'll create these next)
-import HomeScreenWebMatch from '../screens/main/HomeScreenWebMatch';
 import ConsultationsScreen from '../screens/main/ConsultationsScreen';
 import WalletScreen from '../screens/main/WalletScreen';
 import ChatScreen from '../screens/main/ChatScreen';
