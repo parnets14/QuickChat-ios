@@ -189,6 +189,14 @@ class ChatSocketService {
         console.log('💬 Using guest user token for socket connection');
       }
 
+      // CRITICAL FIX: Don't connect socket during registration flow
+      if (!token) {
+        console.log(
+          '💬 No auth token available - skipping socket connection during registration/login flow',
+        );
+        throw new Error('Authentication required for socket connection');
+      }
+
       // Store connection params for reconnection
       this.lastConnectionParams = { token };
 

@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
@@ -25,7 +26,9 @@ import {
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import StatusToggle from '../../components/common/StatusToggle';
+import VerificationStatus from '../../components/common/VerificationStatus';
 import { API_BASE_URL } from '../../config/api';
+import { apiService } from '../../services/api';
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -128,6 +131,8 @@ const DashboardScreen = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
   const [activeRole, setActiveRole] = useState('both'); // 'provider', 'user', 'both'
+  const [verificationData, setVerificationData] = useState(null);
+  const [verificationLoading, setVerificationLoading] = useState(false);
 
   // Get the access token
   const getAccessToken = () => {
@@ -136,6 +141,7 @@ const DashboardScreen = ({ navigation }) => {
 
   useEffect(() => {
     loadDashboardData();
+    loadVerificationStatus();
   }, []);
 
   const loadDashboardData = async () => {
@@ -195,9 +201,48 @@ const DashboardScreen = ({ navigation }) => {
     userActivity: [],
   });
 
+  const loadVerificationStatus = async () => {
+    // Only load verification status for service providers
+    if (!user?.isServiceProvider) {
+      return;
+    }
+
+    try {
+      setVerificationLoading(true);
+      console.log('🔍 Dashboard: Loading verification status...');
+
+      const response = await apiService.getVerificationStatus();
+
+      if (response.data.success) {
+        console.log(
+          '✅ Dashboard: Verification status loaded:',
+          response.data.data,
+        );
+        setVerificationData(response.data.data);
+      } else {
+        console.log(
+          '⚠️ Dashboard: Verification status API returned success: false',
+        );
+      }
+    } catch (error) {
+      console.error('❌ Dashboard: Error loading verification status:', error);
+      // Set default pending status if API fails
+      setVerificationData({
+        status: 'pending',
+        notes: '',
+        verifiedAt: null,
+        verifiedBy: null,
+        isVerified: false,
+        canAccessFeatures: false,
+      });
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
+
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadDashboardData();
+    await Promise.all([loadDashboardData(), loadVerificationStatus()]);
     setRefreshing(false);
   };
 
@@ -768,6 +813,27 @@ const DashboardScreen = ({ navigation }) => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
+        {/* Verification Status - Show for service providers */}
+        {user?.isServiceProvider &&
+          verificationData &&
+          verificationData.status !== 'verified' && (
+            <VerificationStatus
+              status={verificationData.status}
+              notes={verificationData.notes}
+              verifiedAt={verificationData.verifiedAt}
+              verifiedBy={verificationData.verifiedBy}
+              onContactSupport={() => {
+                Alert.alert(
+                  'Contact Support',
+                  'Please email us at support@skillhub.com or call +91-XXXXXXXXXX for assistance with your verification.',
+                  [{ text: 'OK' }],
+                );
+              }}
+              onCheckStatus={() => {
+                loadVerificationStatus();
+              }}
+            />
+          )}
         {renderMilestoneBanner()}
         {renderRoleToggle()}
         {renderStatsGrid()}

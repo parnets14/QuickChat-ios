@@ -6,7 +6,13 @@ import {
   StyleSheet,
   TouchableOpacity,
 } from 'react-native';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
+import VectorIcon from './VectorIcon';
 
 const Input = ({
   label,
@@ -38,36 +44,32 @@ const Input = ({
     <View style={[styles.wrapper, style]}>
       {/* Label above input */}
       {label && (
-        <Text style={[
-          styles.label,
-          isFocused && styles.labelFocused,
-          error && styles.labelError,
-        ]}>
+        <Text
+          style={[
+            styles.label,
+            isFocused && styles.labelFocused,
+            error && styles.labelError,
+          ]}
+        >
           {label}
         </Text>
       )}
-      
+
       {/* Input container */}
-      <View style={[
-        styles.inputContainer,
-        isFocused && styles.inputContainerFocused,
-        error && styles.inputContainerError,
-        disabled && styles.inputContainerDisabled,
-      ]}>
+      <View
+        style={[
+          styles.inputContainer,
+          isFocused && styles.inputContainerFocused,
+          error && styles.inputContainerError,
+          disabled && styles.inputContainerDisabled,
+        ]}
+      >
         {/* Left icon */}
-        {leftIcon && (
-          <View style={styles.leftIconContainer}>
-            {leftIcon}
-          </View>
-        )}
-        
+        {leftIcon && <View style={styles.leftIconContainer}>{leftIcon}</View>}
+
         {/* Text input */}
         <TextInput
-          style={[
-            styles.input,
-            inputStyle,
-            multiline && styles.multilineInput,
-          ]}
+          style={[styles.input, inputStyle, multiline && styles.multilineInput]}
           placeholder={placeholder}
           placeholderTextColor="#9CA3AF"
           value={value}
@@ -84,7 +86,7 @@ const Input = ({
           textAlignVertical={multiline ? 'top' : 'center'}
           {...props}
         />
-        
+
         {/* Right icon / Eye toggle */}
         {(rightIcon || secureTextEntry) && (
           <TouchableOpacity
@@ -93,15 +95,21 @@ const Input = ({
             activeOpacity={secureTextEntry ? 0.7 : 1}
             disabled={!secureTextEntry}
           >
-            {rightIcon}
+            {secureTextEntry ? (
+              <VectorIcon
+                name={isSecure ? 'eye-off' : 'eye'}
+                size={20}
+                color="#666"
+              />
+            ) : (
+              rightIcon
+            )}
           </TouchableOpacity>
         )}
       </View>
-      
+
       {/* Error message */}
-      {error && (
-        <Text style={styles.errorText}>{error}</Text>
-      )}
+      {error && <Text style={styles.errorText}>{error}</Text>}
     </View>
   );
 };
@@ -110,7 +118,7 @@ const styles = StyleSheet.create({
   wrapper: {
     marginBottom: SPACING.md,
   },
-  
+
   // Label styles
   label: {
     fontSize: FONT_SIZES.sm,
@@ -119,15 +127,15 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
     letterSpacing: 0.2,
   },
-  
+
   labelFocused: {
     color: COLORS.primary,
   },
-  
+
   labelError: {
     color: COLORS.error,
   },
-  
+
   // Input container styles
   inputContainer: {
     flexDirection: 'row',
@@ -139,23 +147,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     minHeight: 52,
   },
-  
+
   inputContainerFocused: {
     borderColor: COLORS.primary,
     borderWidth: 2,
     backgroundColor: '#FFFFFF',
   },
-  
+
   inputContainerError: {
     borderColor: COLORS.error,
     backgroundColor: '#FEF2F2',
   },
-  
+
   inputContainerDisabled: {
     backgroundColor: '#F3F4F6',
     opacity: 0.7,
   },
-  
+
   // Icon containers
   leftIconContainer: {
     marginRight: SPACING.md,
@@ -164,7 +172,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
   },
-  
+
   rightIconContainer: {
     marginLeft: SPACING.md,
     justifyContent: 'center',
@@ -173,7 +181,7 @@ const styles = StyleSheet.create({
     height: 24,
     padding: 2,
   },
-  
+
   // Input styles
   input: {
     flex: 1,
@@ -182,13 +190,13 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     fontWeight: '400',
   },
-  
+
   multilineInput: {
     textAlignVertical: 'top',
     paddingTop: SPACING.md,
     minHeight: 100,
   },
-  
+
   // Error text
   errorText: {
     fontSize: FONT_SIZES.xs,

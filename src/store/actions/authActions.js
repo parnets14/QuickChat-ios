@@ -26,7 +26,8 @@ export const sendOTP = createAsyncThunk(
     { dispatch, rejectWithValue },
   ) => {
     try {
-      dispatch(setLoading(true));
+      // CRITICAL FIX: Don't set loading state during OTP sending to prevent navigation interference
+      console.log('🔍 DEBUG: Sending OTP without setting global loading state');
       dispatch(setError(null));
 
       const response = await apiService.sendOTP({
@@ -59,9 +60,8 @@ export const sendOTP = createAsyncThunk(
       const errorMessage = handleApiError(error);
       dispatch(setError(errorMessage));
       return rejectWithValue(errorMessage);
-    } finally {
-      dispatch(setLoading(false));
     }
+    // CRITICAL FIX: Don't set loading to false in finally block to prevent state conflicts
   },
 );
 
@@ -105,14 +105,24 @@ export const registerUser = createAsyncThunk(
   'auth/registerUser',
   async (userData, { dispatch, rejectWithValue }) => {
     try {
+      console.log('🔍 DEBUG: Starting registerUser with data:', userData);
       dispatch(setLoading(true));
       dispatch(setError(null));
 
+      console.log('🔍 DEBUG: Calling apiService.register...');
       const response = await apiService.register(userData);
+      console.log('🔍 DEBUG: Registration API response:', response);
 
       const { user, token, refreshToken } = response.data.data;
+      console.log(
+        '🔍 DEBUG: Extracted data - User:',
+        user,
+        'Token:',
+        token ? 'Present' : 'Missing',
+      );
 
       // Store data locally
+      console.log('🔍 DEBUG: Storing auth tokens and user data...');
       await Promise.all([
         storeAuthTokens({ accessToken: token, refreshToken }),
         storeUserData(user),
@@ -121,9 +131,12 @@ export const registerUser = createAsyncThunk(
       dispatch(setTokens({ accessToken: token, refreshToken }));
       dispatch(setUser(user));
 
+      console.log('🔍 DEBUG: Registration completed successfully');
       return { user, tokens: { accessToken: token, refreshToken } };
     } catch (error) {
+      console.log('🔍 DEBUG: Registration failed with error:', error);
       const errorMessage = handleApiError(error);
+      console.log('🔍 DEBUG: Processed error message:', errorMessage);
       dispatch(setError(errorMessage));
       return rejectWithValue(errorMessage);
     } finally {

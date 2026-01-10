@@ -38,8 +38,17 @@ const AppNavigator = () => {
 
   useEffect(() => {
     // Check for stored credentials on app start
+    // CRITICAL FIX: Only run autoLogin once and not during registration flow
     console.log('🔍 DEBUG: Dispatching autoLogin on app start');
-    dispatch(autoLogin());
+
+    // Add a small delay to prevent interference with registration flow
+    const autoLoginTimer = setTimeout(() => {
+      dispatch(autoLogin());
+    }, 100);
+
+    return () => {
+      clearTimeout(autoLoginTimer);
+    };
   }, [dispatch]);
 
   // Show loading screen while checking authentication

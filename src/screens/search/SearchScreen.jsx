@@ -149,13 +149,14 @@ const SearchScreen = ({ route, navigation }) => {
 
       // Handle different consultation types like web version
       if (mode === 'chat') {
-        // Navigate directly to consultation room for free chat (like web)
-        navigation.navigate('ConsultationRoom', {
+        // Navigate directly to ChatRoom for free direct messaging (no consultation needed)
+        navigation.navigate('ChatRoom', {
           providerId: provider._id,
           providerName: provider.fullName || provider.name,
-          mode: 'chat',
+          name: provider.fullName || provider.name,
+          isOnline: provider.consultationStatus === 'available',
           consultationType: 'chat',
-          isDirectChat: true, // Free chat
+          isDirectChat: true, // Free direct chat
         });
       } else if (mode === 'audio' || mode === 'video') {
         // Show call modal like web app

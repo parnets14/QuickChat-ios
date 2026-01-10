@@ -29,8 +29,9 @@ import {
 import { logout } from '../../store/actions/authActions';
 import VectorIcon from '../../components/common/VectorIcon';
 import StatusToggle from '../../components/common/StatusToggle';
+import VerificationStatus from '../../components/common/VerificationStatus';
 import { API_BASE_URL } from '../../config/api';
-import { fixImageUrl } from '../../services/api';
+import { fixImageUrl, apiService } from '../../services/api';
 
 const { width } = Dimensions.get('window');
 
@@ -45,6 +46,8 @@ const ProfileScreen = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [activeRole, setActiveRole] = useState('both'); // 'provider', 'user', 'both'
   const [loading, setLoading] = useState(true);
+  const [verificationData, setVerificationData] = useState(null);
+  const [verificationLoading, setVerificationLoading] = useState(false);
 
   // Animation values
   const fadeAnim = new Animated.Value(0);
@@ -97,6 +100,7 @@ const ProfileScreen = () => {
     // Only load dashboard data for non-guest users
     if (!isGuest) {
       loadDashboardData();
+      loadVerificationStatus();
     } else {
       setLoading(false);
     }
@@ -209,9 +213,43 @@ const ProfileScreen = () => {
     }
   };
 
+  const loadVerificationStatus = async () => {
+    // Only load verification status for service providers
+    if (!user?.isServiceProvider || isGuest) {
+      return;
+    }
+
+    try {
+      setVerificationLoading(true);
+      console.log('🔍 Loading verification status...');
+
+      const response = await apiService.getVerificationStatus();
+
+      if (response.data.success) {
+        console.log('✅ Verification status loaded:', response.data.data);
+        setVerificationData(response.data.data);
+      } else {
+        console.log('⚠️ Verification status API returned success: false');
+      }
+    } catch (error) {
+      console.error('❌ Error loading verification status:', error);
+      // Set default pending status if API fails
+      setVerificationData({
+        status: 'pending',
+        notes: '',
+        verifiedAt: null,
+        verifiedBy: null,
+        isVerified: false,
+        canAccessFeatures: false,
+      });
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
+
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadDashboardData();
+    await Promise.all([loadDashboardData(), loadVerificationStatus()]);
     setRefreshing(false);
   };
 
@@ -1188,6 +1226,27 @@ const ProfileScreen = () => {
           </>
         ) : (
           <>
+            {/* Verification Status - Show for service providers */}
+            {user?.isServiceProvider &&
+              verificationData &&
+              verificationData.status !== 'verified' && (
+                <VerificationStatus
+                  status={verificationData.status}
+                  notes={verificationData.notes}
+                  verifiedAt={verificationData.verifiedAt}
+                  verifiedBy={verificationData.verifiedBy}
+                  onContactSupport={() => {
+                    Alert.alert(
+                      'Contact Support',
+                      'Please email us at support@skillhub.com or call +91-XXXXXXXXXX for assistance with your verification.',
+                      [{ text: 'OK' }],
+                    );
+                  }}
+                  onCheckStatus={() => {
+                    loadVerificationStatus();
+                  }}
+                />
+              )}
             {renderRoleToggle()}
             {renderProfileSummary()}
             {renderQuickActions()}

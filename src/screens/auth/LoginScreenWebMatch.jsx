@@ -11,9 +11,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { loginWithPassword } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError, clearError } from '../../store/slices/authSlice';
+import {
+  selectAuthLoading,
+  selectAuthError,
+  clearError,
+} from '../../store/slices/authSlice';
 import { validateEmail, validateMobile } from '../../utils/validation';
 
 // Import components
@@ -45,7 +54,7 @@ const LoginScreenWebMatch = ({ navigation }) => {
       ...prev,
       [field]: value,
     }));
-    
+
     // Clear validation error for this field
     if (validationErrors[field]) {
       setValidationErrors(prev => ({
@@ -57,7 +66,7 @@ const LoginScreenWebMatch = ({ navigation }) => {
 
   const validateForm = () => {
     const errors = {};
-    
+
     if (!formData.emailOrMobile.trim()) {
       errors.emailOrMobile = 'Email or Mobile number is required';
     } else {
@@ -74,13 +83,13 @@ const LoginScreenWebMatch = ({ navigation }) => {
         }
       }
     }
-    
+
     if (!formData.password.trim()) {
       errors.password = 'Password is required';
     } else if (formData.password.length < 6) {
       errors.password = 'Password must be at least 6 characters';
     }
-    
+
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -94,16 +103,48 @@ const LoginScreenWebMatch = ({ navigation }) => {
       const isEmail = formData.emailOrMobile.includes('@');
       const loginData = {
         password: formData.password,
-        ...(isEmail 
+        ...(isEmail
           ? { email: formData.emailOrMobile }
-          : { mobile: formData.emailOrMobile }
-        ),
+          : { mobile: formData.emailOrMobile }),
       };
 
       await dispatch(loginWithPassword(loginData)).unwrap();
       // Navigation will be handled by AppNavigator based on auth state
     } catch (err) {
       console.error('Login error:', err);
+
+      // Enhanced error handling to match web version
+      let errorTitle = 'Login Failed';
+      let errorMessage = err || 'Login failed. Please check your credentials.';
+
+      if (typeof err === 'string') {
+        if (err.includes('Invalid credentials') || err.includes('incorrect')) {
+          errorTitle = 'Invalid Credentials';
+          errorMessage =
+            'The email/mobile or password you entered is incorrect. Please try again.';
+        } else if (
+          err.includes('not found') ||
+          err.includes('not registered')
+        ) {
+          errorTitle = 'Account Not Found';
+          errorMessage =
+            'No account found with this email/mobile. Please register first.';
+        } else if (err.includes('suspended') || err.includes('blocked')) {
+          errorTitle = 'Account Suspended';
+          errorMessage =
+            'Your account has been suspended. Please contact support.';
+        } else if (err.includes('Too many')) {
+          errorTitle = 'Too Many Attempts';
+          errorMessage =
+            'Too many failed login attempts. Please wait and try again.';
+        } else if (err.includes('Network')) {
+          errorTitle = 'Network Error';
+          errorMessage = 'Please check your internet connection and try again.';
+        }
+      }
+
+      // The error will be handled by the Redux error state and shown via InlineAlert
+      // No need to set additional state here as the error is already in Redux
     }
   };
 
@@ -126,8 +167,11 @@ const LoginScreenWebMatch = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.webSecondary[900]} />
-      
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor={COLORS.webSecondary[900]}
+      />
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -140,7 +184,12 @@ const LoginScreenWebMatch = ({ navigation }) => {
           <View style={styles.header}>
             <View style={styles.logoContainer}>
               <View style={styles.logo}>
-                <VectorIcon name="chatbubble" size={40} color={COLORS.textLight} filled={true} />
+                <VectorIcon
+                  name="chatbubble"
+                  size={40}
+                  color={COLORS.textLight}
+                  filled={true}
+                />
               </View>
               <Text style={styles.logoText}>Quick Chat</Text>
             </View>
@@ -171,7 +220,9 @@ const LoginScreenWebMatch = ({ navigation }) => {
                 <Input
                   placeholder="Enter email or mobile number"
                   value={formData.emailOrMobile}
-                  onChangeText={(value) => handleInputChange('emailOrMobile', value)}
+                  onChangeText={value =>
+                    handleInputChange('emailOrMobile', value)
+                  }
                   keyboardType="email-address"
                   autoCapitalize="none"
                   error={validationErrors.emailOrMobile}
@@ -184,7 +235,7 @@ const LoginScreenWebMatch = ({ navigation }) => {
                 <Input
                   placeholder="Enter your password"
                   value={formData.password}
-                  onChangeText={(value) => handleInputChange('password', value)}
+                  onChangeText={value => handleInputChange('password', value)}
                   secureTextEntry={!showPassword}
                   error={validationErrors.password}
                   style={styles.input}
@@ -193,9 +244,9 @@ const LoginScreenWebMatch = ({ navigation }) => {
                       onPress={() => setShowPassword(!showPassword)}
                       style={styles.passwordToggle}
                     >
-                      <VectorIcon 
-                        name={showPassword ? 'eye-off' : 'eye'} 
-                        size={20} 
+                      <VectorIcon
+                        name={showPassword ? 'eye-off' : 'eye'}
+                        size={20}
                         color={COLORS.textSecondary}
                         filled={false}
                       />
@@ -208,7 +259,9 @@ const LoginScreenWebMatch = ({ navigation }) => {
                 style={styles.forgotPasswordButton}
                 onPress={handleForgotPassword}
               >
-                <Text style={styles.forgotPasswordText}>Forgotten Password?</Text>
+                <Text style={styles.forgotPasswordText}>
+                  Forgotten Password?
+                </Text>
               </TouchableOpacity>
 
               <Button

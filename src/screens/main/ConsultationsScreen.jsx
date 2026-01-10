@@ -234,33 +234,36 @@ const ConsultationsScreen = ({ navigation }) => {
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  // Filter consultations based on view mode
-  const filteredConsultations = consultations.filter(() => {
-    return true; // Keep all consultations for now
+  // Filter consultations based on view mode - EXCLUDE CHAT CONSULTATIONS
+  const filteredConsultations = consultations.filter(consultation => {
+    // CRITICAL FIX: Only show audio/video consultations, NOT chat
+    // Chat should be handled by ChatScreen for direct messaging
+    if (consultation.type === 'chat') {
+      return false; // Don't show chat consultations here
+    }
+
+    // Only show audio and video consultations
+    return consultation.type === 'audio' || consultation.type === 'video';
   });
 
-  // Calculate stats
+  // Calculate stats - EXCLUDE CHAT CONSULTATIONS
+  const audioVideoConsultations = consultations.filter(
+    c => c.type === 'audio' || c.type === 'video',
+  );
   const stats = {
-    total: consultations.length,
-    pending: consultations.filter(c => c.status === 'pending').length,
-    ongoing: consultations.filter(c => c.status === 'ongoing').length,
-    completed: consultations.filter(c => c.status === 'completed').length,
-    // Type-based stats
-    chat: consultations.filter(c => c.type === 'chat').length,
-    audio: consultations.filter(c => c.type === 'audio').length,
-    video: consultations.filter(c => c.type === 'video').length,
+    total: audioVideoConsultations.length, // Only count audio/video
+    pending: audioVideoConsultations.filter(c => c.status === 'pending').length,
+    ongoing: audioVideoConsultations.filter(c => c.status === 'ongoing').length,
+    completed: audioVideoConsultations.filter(c => c.status === 'completed')
+      .length,
+    // Type-based stats - only audio/video
+    chat: 0, // Don't count chat consultations here
+    audio: audioVideoConsultations.filter(c => c.type === 'audio').length,
+    video: audioVideoConsultations.filter(c => c.type === 'video').length,
   };
 
   const renderStatsCards = () => (
     <View style={styles.statsContainer}>
-      <View style={styles.statsCard}>
-        <View style={[styles.statsIcon, { backgroundColor: '#2563EB20' }]}>
-          <VectorIcon name="chatbubble" size={18} color="#2563EB" />
-        </View>
-        <Text style={styles.statsNumber}>{stats.chat}</Text>
-        <Text style={styles.statsLabel}>Chat</Text>
-      </View>
-
       <View style={styles.statsCard}>
         <View style={[styles.statsIcon, { backgroundColor: '#7C3AED20' }]}>
           <VectorIcon name="mic" size={18} color="#7C3AED" />
@@ -285,6 +288,14 @@ const ConsultationsScreen = ({ navigation }) => {
         </View>
         <Text style={styles.statsNumber}>{stats.total}</Text>
         <Text style={styles.statsLabel}>Total</Text>
+      </View>
+
+      <View style={styles.statsCard}>
+        <View style={[styles.statsIcon, { backgroundColor: '#10B98120' }]}>
+          <VectorIcon name="checkmark-circle" size={18} color="#10B981" />
+        </View>
+        <Text style={styles.statsNumber}>{stats.completed}</Text>
+        <Text style={styles.statsLabel}>Completed</Text>
       </View>
     </View>
   );
@@ -536,19 +547,19 @@ const ConsultationsScreen = ({ navigation }) => {
       <Text style={styles.emptyStateSubtitle}>
         {viewMode === 'provider'
           ? selectedTab === 'pending'
-            ? 'No pending consultation requests'
+            ? 'No pending audio/video consultation requests'
             : selectedTab === 'ongoing'
-            ? 'No active consultations'
+            ? 'No active audio/video consultations'
             : selectedTab === 'completed'
-            ? 'No completed consultations yet'
-            : 'Clients will request consultations from you here'
+            ? 'No completed audio/video consultations yet'
+            : 'Audio/video consultation requests from clients will appear here. Chat messages are in the Chat tab.'
           : selectedTab === 'ongoing'
-          ? 'You have no active consultations'
+          ? 'You have no active audio/video consultations'
           : selectedTab === 'completed'
-          ? 'Your completed consultations will appear here'
+          ? 'Your completed audio/video consultations will appear here'
           : selectedTab === 'pending'
-          ? 'No pending consultation requests'
-          : 'Your consultation history will appear here'}
+          ? 'No pending audio/video consultation requests'
+          : 'Your audio/video consultation history will appear here. For chat messages, check the Chat tab.'}
       </Text>
 
       {selectedTab === 'all' && viewMode === 'provider' && (

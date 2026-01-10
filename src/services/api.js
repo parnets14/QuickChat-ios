@@ -207,8 +207,9 @@ export const apiService = {
   updateBankDetails: data => api.put('/users/bank-details', data),
   getBankDetails: () => api.get('/users/bank-details'),
   getDocuments: () => api.get('/users/documents'),
+  getVerificationStatus: () => api.get('/users/verification-status'),
 
-  // Consultation endpoints
+  // Consultation endpoints (for audio/video calls only)
   createConsultation: data => api.post('/consultations', data),
   getConsultations: params => api.get('/consultations', { params }),
   getConsultation: id => api.get(`/consultations/${id}`),
@@ -222,11 +223,6 @@ export const apiService = {
   submitRating: (id, data) => api.post(`/consultations/${id}/rating`, data),
   getProviderRatings: (providerId, params) =>
     api.get(`/consultations/provider/${providerId}/ratings`, { params }),
-
-  // Consultation messaging
-  sendConsultationMessage: data => api.post('/consultations/messages', data),
-  getConsultationMessages: (consultationId, params) =>
-    api.get(`/consultations/${consultationId}/messages`, { params }),
 
   // Call management
   acceptCall: data => api.post('/consultations/accept-call', data),
@@ -261,10 +257,12 @@ export const apiService = {
 
   // Categories
   getCategories: () => api.get('/categories'),
+  // Chat endpoints (for text messaging)
   getChatHistory: providerId => api.get(`/chat/history/${providerId}`),
   sendChatMessage: data => api.post('/chat/send', data),
-  getConversations: () => api.get('/chat/conversations'),
+  getConversations: () => api.get('/chat/list'),
   markMessagesAsRead: data => api.post('/chat/mark-read', data),
+  getChatNotifications: () => api.get('/chat/notifications'),
 
   // Reviews
   getReviews: params => api.get('/reviews', { params }),
@@ -334,23 +332,34 @@ export const fixImageUrl = url => {
 
 // Error handler utility
 export const handleApiError = error => {
+  console.log('🔍 DEBUG: handleApiError called with:', error);
+
   if (error.response) {
     // Server responded with error status
     const { status, data } = error.response;
+    console.log('🔍 DEBUG: Error response data:', data);
+
+    // Extract the specific error message
+    const errorMessage = data.error || data.message || data;
+    console.log('🔍 DEBUG: Extracted error message:', errorMessage);
 
     switch (status) {
       case 400:
-        return data.message || ERROR_MESSAGES.VALIDATION_ERROR;
+        // Return specific error message for validation errors
+        return errorMessage || ERROR_MESSAGES.VALIDATION_ERROR;
       case 401:
-        return ERROR_MESSAGES.UNAUTHORIZED;
+        return errorMessage || ERROR_MESSAGES.UNAUTHORIZED;
       case 403:
-        return ERROR_MESSAGES.FORBIDDEN;
+        return errorMessage || ERROR_MESSAGES.FORBIDDEN;
       case 404:
-        return ERROR_MESSAGES.NOT_FOUND;
+        return errorMessage || ERROR_MESSAGES.NOT_FOUND;
+      case 429:
+        // Rate limiting error
+        return errorMessage || 'Too many requests. Please try again later.';
       case 500:
-        return ERROR_MESSAGES.SERVER_ERROR;
+        return errorMessage || ERROR_MESSAGES.SERVER_ERROR;
       default:
-        return data.message || ERROR_MESSAGES.UNKNOWN_ERROR;
+        return errorMessage || ERROR_MESSAGES.UNKNOWN_ERROR;
     }
   } else if (error.request) {
     // Network error - check if it's due to network connectivity

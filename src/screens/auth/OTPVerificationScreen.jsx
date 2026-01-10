@@ -11,17 +11,25 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { validateOTP } from '../../utils/validation';
-import { 
-  verifyOTP, 
-  registerUser, 
-  sendOTP, 
+import {
+  verifyOTP,
+  registerUser,
+  sendOTP,
   sendGuestOTP,
   registerGuest,
-  loginGuest 
+  loginGuest,
 } from '../../store/actions/authActions';
-import { selectAuthLoading, selectAuthError } from '../../store/slices/authSlice';
+import {
+  selectAuthLoading,
+  selectAuthError,
+} from '../../store/slices/authSlice';
 
 // Import components
 import Button from '../../components/common/Button';
@@ -41,8 +49,17 @@ const OTPVerificationScreen = ({ route, navigation }) => {
   const [canResend, setCanResend] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
   const [alertConfig, setAlertConfig] = useState({});
+  const [developmentOtp, setDevelopmentOtp] = useState(''); // Store development OTP
 
   const otpInputs = useRef([]);
+
+  // Extract development OTP from route params
+  useEffect(() => {
+    if (route.params?.dummyOtp) {
+      console.log('🎯 DEBUG: Development OTP received:', route.params.dummyOtp);
+      setDevelopmentOtp(route.params.dummyOtp);
+    }
+  }, [route.params]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -95,33 +112,49 @@ const OTPVerificationScreen = ({ route, navigation }) => {
 
     try {
       if (type === 'register') {
+        console.log('🔍 DEBUG: Verifying OTP and registering user...');
+        console.log('🔍 DEBUG: User data to register:', userData);
+
         // First verify OTP
-        await dispatch(verifyOTP({
-          mobile,
-          email,
-          otp: otpString,
-          purpose: purpose || 'registration',
-        })).unwrap();
+        await dispatch(
+          verifyOTP({
+            mobile,
+            email,
+            otp: otpString,
+            purpose: purpose || 'registration',
+          }),
+        ).unwrap();
+
+        console.log(
+          '🔍 DEBUG: OTP verified successfully, now registering user...',
+        );
 
         // Then register user
-        await dispatch(registerUser(userData)).unwrap();
+        const registrationResult = await dispatch(
+          registerUser(userData),
+        ).unwrap();
+        console.log('🔍 DEBUG: Registration completed:', registrationResult);
       } else if (type === 'guest') {
         // For guest, register or login based on purpose
         if (purpose === 'registration') {
-          await dispatch(registerGuest({
-            name: guestData.name,
-            mobile: guestData.mobile,
-            description: guestData.description,
-            otp: otpString,
-          })).unwrap();
+          await dispatch(
+            registerGuest({
+              name: guestData.name,
+              mobile: guestData.mobile,
+              description: guestData.description,
+              otp: otpString,
+            }),
+          ).unwrap();
         } else {
-          await dispatch(loginGuest({
-            mobile,
-            otp: otpString,
-          })).unwrap();
+          await dispatch(
+            loginGuest({
+              mobile,
+              otp: otpString,
+            }),
+          ).unwrap();
         }
       }
-      
+
       // Navigation will be handled automatically by AppNavigator
     } catch (error) {
       setAlertConfig({
@@ -138,22 +171,26 @@ const OTPVerificationScreen = ({ route, navigation }) => {
 
     try {
       if (type === 'guest') {
-        await dispatch(sendGuestOTP({
-          mobile,
-          purpose: purpose || 'registration',
-        })).unwrap();
+        await dispatch(
+          sendGuestOTP({
+            mobile,
+            purpose: purpose || 'registration',
+          }),
+        ).unwrap();
       } else {
-        await dispatch(sendOTP({
-          mobile,
-          email,
-          purpose: purpose || 'registration',
-        })).unwrap();
+        await dispatch(
+          sendOTP({
+            mobile,
+            email,
+            purpose: purpose || 'registration',
+          }),
+        ).unwrap();
       }
 
       setResendTimer(60);
       setCanResend(false);
       setOtp(['', '', '', '', '', '']);
-      
+
       setAlertConfig({
         type: 'success',
         title: 'OTP Sent',
@@ -174,7 +211,7 @@ const OTPVerificationScreen = ({ route, navigation }) => {
     navigation.goBack();
   };
 
-  const formatTimer = (seconds) => {
+  const formatTimer = seconds => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -183,7 +220,7 @@ const OTPVerificationScreen = ({ route, navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -199,6 +236,13 @@ const OTPVerificationScreen = ({ route, navigation }) => {
               We've sent a 6-digit code to{'\n'}
               <Text style={styles.phoneNumber}>+91 {mobile}</Text>
             </Text>
+
+            {/* Development OTP Display */}
+            {developmentOtp && (
+              <Text style={styles.developmentOtp}>
+                Development OTP: {developmentOtp}
+              </Text>
+            )}
           </View>
 
           {/* OTP Input */}
@@ -207,15 +251,17 @@ const OTPVerificationScreen = ({ route, navigation }) => {
               {otp.map((digit, index) => (
                 <TextInput
                   key={index}
-                  ref={ref => otpInputs.current[index] = ref}
+                  ref={ref => (otpInputs.current[index] = ref)}
                   style={[
                     styles.otpInput,
                     digit && styles.otpInputFilled,
                     otpError && styles.otpInputError,
                   ]}
                   value={digit}
-                  onChangeText={(value) => handleOtpChange(index, value)}
-                  onKeyPress={({ nativeEvent }) => handleKeyPress(index, nativeEvent.key)}
+                  onChangeText={value => handleOtpChange(index, value)}
+                  onKeyPress={({ nativeEvent }) =>
+                    handleKeyPress(index, nativeEvent.key)
+                  }
                   keyboardType="numeric"
                   maxLength={1}
                   textAlign="center"
@@ -223,10 +269,8 @@ const OTPVerificationScreen = ({ route, navigation }) => {
                 />
               ))}
             </View>
-            
-            {otpError && (
-              <Text style={styles.errorText}>{otpError}</Text>
-            )}
+
+            {otpError && <Text style={styles.errorText}>{otpError}</Text>}
           </View>
 
           {/* Timer and Resend */}
@@ -251,10 +295,7 @@ const OTPVerificationScreen = ({ route, navigation }) => {
           />
 
           {/* Back Button */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={handleGoBack}
-          >
+          <TouchableOpacity style={styles.backButton} onPress={handleGoBack}>
             <Text style={styles.backButtonText}>Change Mobile Number</Text>
           </TouchableOpacity>
         </View>
@@ -325,6 +366,18 @@ const styles = StyleSheet.create({
   phoneNumber: {
     fontWeight: '600',
     color: COLORS.textPrimary,
+  },
+  developmentOtp: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: 'bold',
+    color: '#FF6B35',
+    textAlign: 'center',
+    marginTop: SPACING.sm,
+    backgroundColor: '#FFF3E0',
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#FFB74D',
   },
   otpContainer: {
     marginBottom: SPACING.xl,

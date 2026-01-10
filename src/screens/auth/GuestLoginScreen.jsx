@@ -22,6 +22,7 @@ import {
 // Import components
 import Input from '../../components/common/Input';
 import InlineAlert from '../../components/common/InlineAlert';
+import Alert from '../../components/common/Alert';
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 
@@ -38,6 +39,8 @@ const GuestLoginScreen = ({ navigation }) => {
   const [validationErrors, setValidationErrors] = useState({});
   const [otpTimer, setOtpTimer] = useState(0);
   const [devOtp, setDevOtp] = useState('');
+  const [showAlert, setShowAlert] = useState(false);
+  const [alertConfig, setAlertConfig] = useState({});
 
   // Debug logging for component lifecycle
   useEffect(() => {
@@ -134,23 +137,43 @@ const GuestLoginScreen = ({ navigation }) => {
       console.log('🔍 DEBUG: Error type:', typeof error);
       console.log('🔍 DEBUG: Error details:', JSON.stringify(error));
 
-      // Check if it's a "user not found" error specifically
-      if (
-        error &&
-        (error.includes('not found') ||
+      // Enhanced error handling to match web version
+      let errorTitle = 'Failed to Send OTP';
+      let errorMessage = error || 'Failed to send OTP. Please try again.';
+
+      if (typeof error === 'string') {
+        if (
+          error.includes('not found') ||
           error.includes('not registered') ||
-          error.includes('does not exist'))
-      ) {
-        console.log('👤 DEBUG: User not found - showing step 3');
-        setStep(3);
-      } else {
-        // For other errors, show error message but stay on step 1
-        console.log('⚠️ DEBUG: Other error - staying on step 1');
-        console.log('🔍 DEBUG: Setting validation error for mobile field');
-        setValidationErrors({
-          mobile: error || 'Failed to send OTP. Please try again.',
-        });
+          error.includes('does not exist')
+        ) {
+          console.log('👤 DEBUG: User not found - showing step 3');
+          setStep(3);
+          return; // Don't show validation error, just go to step 3
+        } else if (
+          error.includes('already registered') ||
+          error.includes('already exists')
+        ) {
+          errorTitle = 'Account Already Exists';
+          errorMessage =
+            'This mobile number is already registered. Please use the correct OTP or try a different number.';
+        } else if (error.includes('Too many')) {
+          errorTitle = 'Too Many Requests';
+          errorMessage =
+            'Too many OTP requests. Please wait a minute and try again.';
+        } else if (error.includes('Network')) {
+          errorTitle = 'Network Error';
+          errorMessage = 'Please check your internet connection and try again.';
+        }
       }
+
+      // Show specific error message instead of generic validation error
+      setAlertConfig({
+        type: 'error',
+        title: errorTitle,
+        message: errorMessage,
+      });
+      setShowAlert(true);
     }
   };
 
@@ -176,9 +199,35 @@ const GuestLoginScreen = ({ navigation }) => {
         routes: [{ name: 'GuestMain' }],
       });
     } catch (error) {
-      setValidationErrors({
-        otp: error || 'Login failed. Please try again.',
+      console.log('❌ DEBUG: Guest login failed:', error);
+
+      // Enhanced error handling to match web version
+      let errorTitle = 'Login Failed';
+      let errorMessage = error || 'Login failed. Please try again.';
+
+      if (typeof error === 'string') {
+        if (error.includes('Invalid OTP') || error.includes('incorrect')) {
+          errorTitle = 'Invalid OTP';
+          errorMessage =
+            'The OTP you entered is incorrect. Please check and try again.';
+        } else if (error.includes('expired')) {
+          errorTitle = 'OTP Expired';
+          errorMessage = 'Your OTP has expired. Please request a new one.';
+        } else if (error.includes('Too many')) {
+          errorTitle = 'Too Many Attempts';
+          errorMessage = 'Too many failed attempts. Please wait and try again.';
+        } else if (error.includes('Network')) {
+          errorTitle = 'Network Error';
+          errorMessage = 'Please check your internet connection and try again.';
+        }
+      }
+
+      setAlertConfig({
+        type: 'error',
+        title: errorTitle,
+        message: errorMessage,
       });
+      setShowAlert(true);
     }
   };
 
@@ -500,6 +549,15 @@ const GuestLoginScreen = ({ navigation }) => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Alert */}
+      <Alert
+        visible={showAlert}
+        type={alertConfig.type}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        onClose={() => setShowAlert(false)}
+      />
     </SafeAreaView>
   );
 };

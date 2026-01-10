@@ -1,15 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigation } from '@react-navigation/native';
+import { useSelector } from 'react-redux';
 import IncomingCallModal from '../call/IncomingCallModal';
 import incomingCallService from '../../services/incomingCallService';
+import {
+  selectIsAuthenticated,
+  selectIsGuest,
+} from '../../store/slices/authSlice';
 
 const IncomingCallProvider = ({ children }) => {
   const navigation = useNavigation();
+  const isAuthenticated = useSelector(selectIsAuthenticated);
+  const isGuest = useSelector(selectIsGuest);
 
   const [showIncomingCall, setShowIncomingCall] = useState(false);
   const [callData, setCallData] = useState(null);
 
   useEffect(() => {
+    // CRITICAL FIX: Only initialize incoming call service when user is authenticated
+    // This prevents socket connection attempts during registration/login flow
+    if (!isAuthenticated && !isGuest) {
+      console.log(
+        '📞 IncomingCallProvider: User not authenticated, skipping initialization',
+      );
+      return;
+    }
+
+    console.log(
+      '📞 IncomingCallProvider: User authenticated, initializing incoming call service',
+    );
+
     // Initialize incoming call service
     incomingCallService.initialize();
 
@@ -40,7 +60,7 @@ const IncomingCallProvider = ({ children }) => {
       unsubscribeCallTimeout();
       unsubscribeCallAccepted();
     };
-  }, []);
+  }, [isAuthenticated, isGuest]); // Re-run when authentication state changes
 
   const handleIncomingCall = incomingCallData => {
     console.log('📞 IncomingCallProvider: Showing incoming call modal');

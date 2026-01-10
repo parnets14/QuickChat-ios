@@ -118,7 +118,16 @@ const ChatRoomScreen = () => {
 
         // Listen for consultation messages
         chatSocketService.on('consultation:message', handleIncomingMessage);
-        chatSocketService.on('consultation:messageStatus', handleMessageStatus);
+        // Listen for message read status updates
+        chatSocketService.on(
+          'consultation:messageRead',
+          ({ messageId, readBy }) => {
+            console.log('📖 Message read status update:', messageId, readBy);
+            dispatch(
+              updateMessage({ messageId, updates: { status: 'read', readBy } }),
+            );
+          },
+        );
 
         // Listen for typing indicators like web version
         chatSocketService.on(
@@ -133,6 +142,37 @@ const ChatRoomScreen = () => {
                 setTimeout(() => {
                   setOtherUserTyping(false);
                 }, 3000);
+              }
+            }
+          },
+        );
+
+        // Listen for user online/offline status changes for WhatsApp-like message status
+        chatSocketService.on(
+          'user:statusChange',
+          ({ userId, isOnline: userOnline }) => {
+            if (userId === providerId) {
+              console.log(
+                '📱 Provider status changed:',
+                userOnline ? 'online' : 'offline',
+              );
+
+              // Update message statuses when user comes online
+              if (userOnline) {
+                // Update all 'sent' messages to 'delivered'
+                messages.forEach(msg => {
+                  if (
+                    msg.status === 'sent' &&
+                    msg.sender._id === (user?.id || user?._id)
+                  ) {
+                    dispatch(
+                      updateMessage({
+                        messageId: msg._id,
+                        updates: { status: 'delivered' },
+                      }),
+                    );
+                  }
+                });
               }
             }
           },
@@ -155,12 +195,11 @@ const ChatRoomScreen = () => {
         message: messageData.message,
         sender: {
           _id: senderId,
-          // Fix sender name resolution like web version
-          name:
-            senderId === providerId
-              ? name
-              : messageData.senderName || 'Unknown',
+          // FIXED: Use the sender name from the message data or the provider name
+          name: messageData.senderName || name || 'Unknown',
         },
+        senderName: messageData.senderName || name || 'Unknown',
+        senderAvatar: messageData.senderAvatar || null, // Include sender avatar
         timestamp: messageData.timestamp,
         status: 'delivered',
       };
@@ -192,73 +231,13 @@ const ChatRoomScreen = () => {
   };
 
   const handleSendMessage = async messageText => {
-    console.log('🚀🚀🚀 HANDLE SEND MESSAGE CALLED 🚀🚀🚀', messageText);
+    console.log('🚀 MOBILE: Sending message via new chat API', messageText);
     if (!messageText.trim()) return;
 
     const messageTextTrimmed = messageText.trim();
     console.log('📝 Message trimmed:', messageTextTrimmed);
 
-    // Find or create consultation like web version
-    let activeConsultationId = consultationId || conversationId;
-
-    if (!activeConsultationId) {
-      try {
-        // Create consultation like web version
-        const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
-        let token = null;
-
-        if (tokens) {
-          const { accessToken } = JSON.parse(tokens);
-          token = accessToken;
-        }
-
-        if (!token) {
-          throw new Error('No authentication token found');
-        }
-
-        const consultationResponse = await fetch(
-          `${API_CONFIG.BASE_URL}/consultations`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              providerId: providerId,
-              type: 'chat',
-              paymentCompleted: true,
-              status: 'ongoing',
-            }),
-          },
-        );
-
-        const consultationData = await consultationResponse.json();
-
-        if (consultationData.success) {
-          const consultation =
-            consultationData.consultation || consultationData.data;
-          activeConsultationId = consultation._id;
-
-          // Join consultation room via socket
-          if (chatSocketService.socket && chatSocketService.socket.connected) {
-            chatSocketService.joinConsultation(
-              activeConsultationId,
-              providerId,
-              user?.id || user?._id,
-            );
-          }
-        } else {
-          throw new Error('Failed to create consultation');
-        }
-      } catch (error) {
-        console.error('❌ Failed to create consultation:', error);
-        Alert.alert('Error', 'Failed to start conversation. Please try again.');
-        return;
-      }
-    }
-
-    // Add message to local state immediately (optimistic update like web)
+    // Add message to local state immediately (optimistic update)
     const tempId = `temp_${Date.now()}_${Math.random()}`;
     const tempMessage = {
       _id: tempId,
@@ -267,75 +246,68 @@ const ChatRoomScreen = () => {
         _id: user?.id || user?._id,
         name: user?.fullName || user?.name || 'You',
       },
+      senderName: user?.fullName || user?.name || 'You',
+      senderAvatar: user?.profilePhoto || null,
       timestamp: new Date().toISOString(),
       status: 'sending',
     };
 
     console.log('📤 Adding message optimistically:', tempMessage);
-    // Add to Redux state immediately
     dispatch(addMessage(tempMessage));
     console.log('✅ Message dispatched to Redux');
 
     try {
-      // Send via socket first (real-time like web)
-      if (chatSocketService.socket && chatSocketService.socket.connected) {
-        const consultationMessageData = {
-          consultationId: activeConsultationId,
+      // Use the new chat API instead of consultation system
+      const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      let token = null;
+
+      if (tokens) {
+        const { accessToken } = JSON.parse(tokens);
+        token = accessToken;
+      }
+
+      if (!token) {
+        throw new Error('No authentication token found');
+      }
+
+      // Send message using new chat API
+      const messageResponse = await fetch(`${API_CONFIG.BASE_URL}/chat/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          providerId: providerId, // The user we're sending to
           message: messageTextTrimmed,
           type: 'text',
-          senderName:
-            user?.fullName ||
-            user?.firstName + ' ' + (user?.lastName || '') ||
-            user?.name ||
-            'You',
-          senderId: user?.id || user?._id,
-        };
+        }),
+      });
 
-        const chatMessageData = {
-          chatId: activeConsultationId,
-          senderId: user?.id || user?._id,
-          senderName: user?.fullName || user?.name || 'You',
-          message: messageTextTrimmed,
-          timestamp: new Date().toISOString(),
-          isGuestUser: user?.isGuest || false,
-          providerId: providerId,
-          providerName: name,
-          consultationId: activeConsultationId,
-        };
+      const messageData = await messageResponse.json();
 
-        // Emit like web version
-        chatSocketService.socket.emit(
-          'consultation:message',
-          consultationMessageData,
-        );
-        chatSocketService.socket.emit('chat:newMessage', chatMessageData);
-
-        // Send notification like web version
-        const senderFullName =
-          user?.fullName ||
-          user?.firstName + ' ' + (user?.lastName || '') ||
-          user?.name ||
-          'You';
-        chatSocketService.socket.emit('chat:notification', {
-          type: 'new_message',
-          senderId: user?.id || user?._id,
-          senderName: senderFullName.trim(),
-          receiverId: providerId,
-          receiverName: name,
-          message: messageTextTrimmed,
-          consultationId: activeConsultationId,
-          timestamp: new Date().toISOString(),
-        });
+      if (messageData.success) {
+        console.log('✅ Message sent via new chat API');
 
         // Update status to sent
         dispatch(
           updateMessage({ messageId: tempId, updates: { status: 'sent' } }),
         );
-      }
 
-      // Save to database (background like web)
-      // Note: Messages are automatically saved by the backend socket handler
-      // when sent via socket, so no need for separate API call
+        // Update to delivered if other user is online
+        if (isOnline) {
+          setTimeout(() => {
+            dispatch(
+              updateMessage({
+                messageId: tempId,
+                updates: { status: 'delivered' },
+              }),
+            );
+          }, 500);
+        }
+      } else {
+        throw new Error(messageData.message || 'Failed to send message');
+      }
     } catch (error) {
       console.error('❌ Error sending message:', error);
       // Update message status to failed
@@ -404,9 +376,12 @@ const ChatRoomScreen = () => {
         message={{
           ...item,
           text: item.message || item.text, // Handle both message formats
+          senderName: item.senderName || item.sender?.name || name,
+          senderAvatar: item.senderAvatar || null, // Include sender avatar from database
         }}
         isUser={isUser}
         showTime={showTime}
+        otherUserOnline={isOnline} // Pass online status for WhatsApp-like message status
       />
     );
   };

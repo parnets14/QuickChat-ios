@@ -40,6 +40,8 @@ const GuestRegisterScreen = ({ navigation }) => {
   const [otpSent, setOtpSent] = useState(false);
   const [otpTimer, setOtpTimer] = useState(0);
   const [devOtp, setDevOtp] = useState('');
+  const [showAlert, setShowAlert] = useState(false);
+  const [alertConfig, setAlertConfig] = useState({});
 
   // OTP Timer effect
   useEffect(() => {
@@ -102,21 +104,45 @@ const GuestRegisterScreen = ({ navigation }) => {
     } catch (error) {
       console.error('❌ DEBUG: Guest Register - OTP Error:', error);
 
-      const errorMessage = error || 'Could not send OTP. Please try again.';
-      const isAlreadyRegistered =
-        errorMessage.includes('already registered') ||
-        errorMessage.includes('already exists');
+      // Enhanced error handling to match web version
+      let errorTitle = 'Failed to Send OTP';
+      let errorMessage = error || 'Could not send OTP. Please try again.';
 
-      if (isAlreadyRegistered) {
-        setValidationErrors({
-          mobile:
-            'This mobile number is already registered. Please use Guest Login instead.',
-        });
-      } else {
-        setValidationErrors({
-          mobile: errorMessage,
-        });
+      if (typeof error === 'string') {
+        if (
+          error.includes('already registered') ||
+          error.includes('already exists')
+        ) {
+          errorTitle = 'Already Registered';
+          errorMessage =
+            'This mobile number is already registered. Please use Guest Login instead.';
+
+          // Show additional guidance after 3 seconds
+          setTimeout(() => {
+            setAlertConfig({
+              type: 'info',
+              title: 'Already Have an Account?',
+              message:
+                'Click "Login Here" below to access your existing guest account.',
+            });
+            setShowAlert(true);
+          }, 3000);
+        } else if (error.includes('Too many')) {
+          errorTitle = 'Too Many Requests';
+          errorMessage =
+            'Too many OTP requests. Please wait a minute and try again.';
+        } else if (error.includes('Network')) {
+          errorTitle = 'Network Error';
+          errorMessage = 'Please check your internet connection and try again.';
+        }
       }
+
+      setAlertConfig({
+        type: 'error',
+        title: errorTitle,
+        message: errorMessage,
+      });
+      setShowAlert(true);
     }
   };
 
@@ -146,10 +172,35 @@ const GuestRegisterScreen = ({ navigation }) => {
         routes: [{ name: 'Main' }],
       });
     } catch (error) {
-      const errorMessage = error || 'Invalid OTP. Please try again.';
-      setValidationErrors({
-        otp: errorMessage,
+      console.log('❌ DEBUG: Guest registration failed:', error);
+
+      // Enhanced error handling to match web version
+      let errorTitle = 'Registration Failed';
+      let errorMessage = error || 'Invalid OTP. Please try again.';
+
+      if (typeof error === 'string') {
+        if (error.includes('Invalid OTP') || error.includes('incorrect')) {
+          errorTitle = 'Invalid OTP';
+          errorMessage =
+            'The OTP you entered is incorrect. Please check and try again.';
+        } else if (error.includes('expired')) {
+          errorTitle = 'OTP Expired';
+          errorMessage = 'Your OTP has expired. Please request a new one.';
+        } else if (error.includes('Too many')) {
+          errorTitle = 'Too Many Attempts';
+          errorMessage = 'Too many failed attempts. Please wait and try again.';
+        } else if (error.includes('Network')) {
+          errorTitle = 'Network Error';
+          errorMessage = 'Please check your internet connection and try again.';
+        }
+      }
+
+      setAlertConfig({
+        type: 'error',
+        title: errorTitle,
+        message: errorMessage,
       });
+      setShowAlert(true);
     }
   };
 
@@ -430,6 +481,15 @@ const GuestRegisterScreen = ({ navigation }) => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Alert */}
+      <Alert
+        visible={showAlert}
+        type={alertConfig.type}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        onClose={() => setShowAlert(false)}
+      />
     </SafeAreaView>
   );
 };

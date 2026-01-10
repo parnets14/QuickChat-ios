@@ -1,7 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { apiService, handleApiError } from '../../services/api';
 
-// Get chat history with a provider (from consultation messages)
+// Get chat history with a provider (from new chat system)
 export const getChatHistory = createAsyncThunk(
   'chat/getChatHistory',
   async ({ providerId, consultationId }, { rejectWithValue }) => {
@@ -9,118 +9,70 @@ export const getChatHistory = createAsyncThunk(
       console.log(
         '💬 Getting chat history for provider:',
         providerId,
-        'consultation:',
+        'chatId:',
         consultationId,
       );
 
-      if (consultationId) {
-        // Get messages from specific consultation
-        try {
-          const response = await apiService.getConsultation(consultationId);
-          if (
-            response.data &&
-            (response.data.success ||
-              response.data.consultation ||
-              response.data.data)
-          ) {
-            const consultation =
-              response.data.consultation || response.data.data || response.data;
-            if (consultation.messages) {
-              const messages = consultation.messages.map(msg => ({
-                _id: msg._id || `${msg.timestamp}_${Math.random()}`,
-                message: msg.message,
-                sender: {
-                  _id: msg.sender,
-                  name:
-                    msg.sender === providerId
-                      ? consultation.provider?.fullName ||
-                        consultation.provider?.name ||
-                        'Provider'
-                      : 'You',
-                },
-                timestamp: msg.timestamp,
-                status: 'delivered',
-              }));
+      // Use the new chat history API
+      const response = await apiService.getChatHistory(providerId);
 
-              return {
-                providerId,
-                consultationId,
-                messages,
-                chatId: consultationId,
-              };
-            }
-          }
-        } catch (error) {
-          console.log('No consultation found or no messages yet');
-        }
+      console.log('📨 Chat history API response:', response.data);
+
+      if (response.data.success && response.data.data?.messages) {
+        const messages = response.data.data.messages.map(msg => ({
+          _id: msg._id,
+          message: msg.message,
+          sender: {
+            _id: msg.sender._id || msg.sender,
+            name: msg.senderName || msg.sender?.name || 'Unknown',
+            avatar: msg.senderAvatar || msg.sender?.avatar,
+          },
+          senderName: msg.senderName,
+          senderAvatar: msg.senderAvatar,
+          timestamp: msg.timestamp,
+          status: msg.status || 'delivered',
+        }));
+
+        console.log(
+          `✅ Loaded ${messages.length} messages from new chat system`,
+        );
+
+        return {
+          providerId,
+          consultationId: consultationId || response.data.data.chat?._id,
+          messages,
+          chatId: consultationId || response.data.data.chat?._id,
+        };
+      } else {
+        console.log('📝 No chat history found, starting fresh conversation');
+        return {
+          providerId,
+          consultationId,
+          messages: [],
+          chatId: consultationId,
+        };
       }
-
-      // If no consultation or no messages, try to find recent consultations with this provider
-      try {
-        const response = await apiService.getConsultations({
-          page: 1,
-          limit: 50,
-        });
-
-        if (
-          response.data.success ||
-          response.data.consultations ||
-          response.data.data
-        ) {
-          const consultations =
-            response.data.consultations || response.data.data || [];
-          const providerConsultations = consultations.filter(
-            c => c.provider._id === providerId || c.provider.id === providerId,
-          );
-
-          if (providerConsultations.length > 0) {
-            // Get messages from the most recent consultation
-            const recentConsultation = providerConsultations[0];
-            const messages = (recentConsultation.messages || []).map(msg => ({
-              _id: msg._id || `${msg.timestamp}_${Math.random()}`,
-              message: msg.message,
-              sender: {
-                _id: msg.sender,
-                name:
-                  msg.sender === providerId
-                    ? recentConsultation.provider?.fullName ||
-                      recentConsultation.provider?.name ||
-                      'Provider'
-                    : 'You',
-              },
-              timestamp: msg.timestamp,
-              status: 'delivered',
-            }));
-
-            return {
-              providerId,
-              consultationId: recentConsultation._id,
-              messages,
-              chatId: recentConsultation._id,
-            };
-          }
-        }
-      } catch (error) {
-        console.log('No consultations found with this provider');
-      }
-
-      // No existing chat history found - start fresh
-      console.log('📝 No chat history found, starting fresh conversation');
-      return {
-        providerId,
-        consultationId: null,
-        messages: [],
-        chatId: null,
-      };
     } catch (error) {
       console.error('❌ Chat history error:', error);
+
+      // If no chat found, return empty instead of error
+      if (error.response?.status === 404) {
+        console.log('No chat found, starting fresh conversation');
+        return {
+          providerId,
+          consultationId,
+          messages: [],
+          chatId: consultationId,
+        };
+      }
+
       const errorMessage = handleApiError(error);
       return rejectWithValue(errorMessage);
     }
   },
 );
 
-// Send a message (through consultation system)
+// Send a message (through new chat system)
 export const sendMessage = createAsyncThunk(
   'chat/sendMessage',
   async ({ providerId, message, consultationId }, { rejectWithValue }) => {
@@ -131,40 +83,33 @@ export const sendMessage = createAsyncThunk(
         consultationId,
       });
 
-      if (!consultationId) {
-        // Need to create a new consultation for chat
-        console.log(
-          '📝 No consultation ID provided - chat messages need consultation context',
-        );
-        return rejectWithValue(
-          'Chat requires an active consultation. Please start a consultation first.',
-        );
-      }
-
-      // Send message through consultation system (this will be handled by socket)
-      const messageData = {
-        consultationId,
+      // Use the new chat send message API
+      const response = await apiService.sendChatMessage({
+        providerId,
         message,
         type: 'text',
-        timestamp: new Date().toISOString(),
-      };
+      });
 
-      // For now, return optimistic response since socket will handle the real-time part
-      const mockResponse = {
-        message: {
-          _id: `msg_${Date.now()}`,
-          message: message,
-          sender: {
-            _id: 'currentUser',
-            name: 'You',
+      console.log('✅ Message sent via new chat system:', response.data);
+
+      if (response.data.success && response.data.data?.chatMessage) {
+        const sentMessage = response.data.data.chatMessage;
+
+        return {
+          message: {
+            _id: sentMessage._id,
+            message: sentMessage.message,
+            sender: sentMessage.sender,
+            senderName: sentMessage.senderName,
+            senderAvatar: sentMessage.senderAvatar,
+            timestamp: sentMessage.timestamp,
+            status: sentMessage.status || 'sent',
           },
-          timestamp: new Date().toISOString(),
-          status: 'sent',
-        },
-        chatId: consultationId,
-      };
-
-      return mockResponse;
+          chatId: response.data.data.chatId,
+        };
+      } else {
+        throw new Error('Failed to send message');
+      }
     } catch (error) {
       console.error('❌ Send message error:', error);
       const errorMessage = handleApiError(error);
@@ -173,12 +118,12 @@ export const sendMessage = createAsyncThunk(
   },
 );
 
-// Get conversations list (from user's consultations)
+// Get conversations list (from new chat system)
 export const getConversations = createAsyncThunk(
   'chat/getConversations',
   async (_, { rejectWithValue, getState }) => {
     try {
-      console.log('💬 Getting conversations list...');
+      console.log('💬 Getting conversations list from new chat system...');
 
       // Get current user ID from auth state
       const state = getState();
@@ -187,149 +132,102 @@ export const getConversations = createAsyncThunk(
 
       console.log('👤 Current user ID:', currentUserId);
 
-      // Get user's consultations and convert them to conversations
-      const response = await apiService.getConsultations({
-        page: 1,
-        limit: 50,
-      });
+      // Get user's chat list from new chat system
+      const response = await apiService.getConversations();
 
-      if (
-        response.data.success ||
-        response.data.consultations ||
-        response.data.data
-      ) {
-        const consultations =
-          response.data.consultations || response.data.data || [];
+      console.log('📋 Chat list API response:', response.data);
 
-        // Convert consultations to conversation format
-        const conversations = consultations
-          .filter(
-            consultation =>
-              consultation.messages && consultation.messages.length > 0,
-          )
-          .map(consultation => {
-            const lastMessage =
-              consultation.messages[consultation.messages.length - 1];
-            const provider = consultation.provider;
+      if (response.data.success && response.data.data?.chats) {
+        const chats = response.data.data.chats;
 
-            console.log('🔍 Processing consultation:', {
-              consultationId: consultation._id,
-              currentUserId: currentUserId,
-              messageCount: consultation.messages?.length || 0,
-            });
+        // Convert chat list to conversation format expected by the UI
+        const conversations = chats.map(chat => {
+          console.log('🔍 Processing chat:', {
+            chatId: chat.chatId,
+            otherUser: chat.otherUser?.name,
+            lastMessage: chat.lastMessage,
+            lastMessageTime: chat.lastMessageTime,
+          });
 
-            // Calculate unread count - count messages from OTHER user that current user hasn't read
-            const unreadCount = consultation.messages.filter(msg => {
-              const messageSenderId =
-                msg.sender?._id?.toString() || msg.sender?.toString();
-              const isSentByOtherUser = messageSenderId !== currentUserId;
+          return {
+            _id: chat.chatId,
+            consultationId: chat.chatId, // Use chatId as consultationId for compatibility
+            otherUser: {
+              _id: chat.otherUser.id,
+              name: chat.otherUser.name,
+              profilePhoto: chat.otherUser.avatar,
+              avatar: chat.otherUser.avatar,
+              isOnline: true, // Default to online, can be updated via socket
+              isGuest: chat.otherUser.isGuest || false,
+            },
+            lastMessage: {
+              message: chat.lastMessage || '',
+              timestamp: chat.lastMessageTime || new Date(),
+              senderId: null, // Will be populated from message history
+              isRead: !chat.hasUnreadMessages, // Set based on backend data
+            },
+            unreadCount: chat.unreadCount || 0, // Use actual unread count from backend
+            hasUnreadMessages: chat.hasUnreadMessages || false, // Use actual data from backend
+            hasNotification: chat.hasUnreadMessages || false,
+            consultationType: 'chat',
+          };
+        });
 
-              // Check if current user has read this message (check readBy array)
-              const readByArray = msg.readBy || [];
-              const isReadByCurrentUser = readByArray.some(
-                readerId => readerId?.toString() === currentUserId,
-              );
-
-              return isSentByOtherUser && !isReadByCurrentUser;
-            }).length;
-
-            // Check if last message is from other user and unread (for blue dot)
-            const lastMessageSenderId =
-              lastMessage.sender?._id?.toString() ||
-              lastMessage.sender?.toString();
-            const lastMessageReadBy = lastMessage.readBy || [];
-            const lastMessageIsReadByCurrentUser = lastMessageReadBy.some(
-              readerId => readerId?.toString() === currentUserId,
-            );
-            const lastMessageIsUnread =
-              lastMessageSenderId !== currentUserId &&
-              !lastMessageIsReadByCurrentUser;
-
-            return {
-              _id: consultation._id,
-              consultationId: consultation._id,
-              otherUser: {
-                _id: provider._id || provider.id,
-                name: provider.fullName || provider.name || 'Provider',
-                profilePhoto:
-                  provider.profilePhoto ||
-                  provider.avatar ||
-                  provider.profilePicture ||
-                  provider.image,
-                isOnline: provider.isOnline !== false, // Default to true unless explicitly false
-              },
-              lastMessage: {
-                message: lastMessage.message,
-                timestamp: lastMessage.timestamp,
-                senderId: lastMessageSenderId,
-                isRead: lastMessageIsReadByCurrentUser,
-              },
-              unreadCount: unreadCount,
-              hasUnreadMessages: unreadCount > 0, // For blue dot indicator
-              hasNotification: unreadCount > 0, // Show red badge if there are unread messages
-              consultationType: consultation.consultationType || 'chat',
-            };
-          })
-          .sort(
-            (a, b) =>
-              new Date(b.lastMessage.timestamp) -
-              new Date(a.lastMessage.timestamp),
-          );
-
-        console.log('✅ Found conversations:', conversations.length);
-        return conversations;
+        console.log('✅ Processed conversations:', conversations.length);
+        return conversations.sort(
+          (a, b) =>
+            new Date(b.lastMessage.timestamp) -
+            new Date(a.lastMessage.timestamp),
+        );
+      } else {
+        console.log('⚠️ No chats found or invalid response format');
+        return [];
       }
-
-      console.log('📝 No consultations found, returning empty conversations');
-      return [];
     } catch (error) {
-      console.error('❌ Conversations error:', error);
+      console.error('❌ Error getting conversations:', error);
 
-      // If no consultations found, return empty array instead of error
+      // If no chats found, return empty array instead of error
       if (error.response?.status === 404) {
-        console.log('No consultations found, returning empty conversations');
+        console.log('No chats found, returning empty conversations');
         return [];
       }
 
-      const errorMessage = handleApiError(error);
-      return rejectWithValue(errorMessage);
+      return rejectWithValue(
+        error.response?.data?.message || 'Failed to get conversations',
+      );
     }
   },
 );
 
-// Mark messages as read (through consultation system)
+// Mark messages as read (through new chat system)
 export const markMessagesAsRead = createAsyncThunk(
   'chat/markMessagesAsRead',
   async ({ consultationId, messageIds }, { rejectWithValue, getState }) => {
     try {
-      console.log('✅ Marking messages as read:', {
+      console.log('✅ Marking messages as read via new chat API:', {
         consultationId,
         messageIds,
       });
 
-      // Import chatSocketService dynamically to avoid circular dependency
-      const chatSocketService = require('../../services/chatSocket').default;
+      // Use the new chat API to mark messages as read
+      const response = await apiService.markMessagesAsRead({
+        consultationId,
+        messageIds,
+      });
 
-      // Get all message IDs from the consultation if not provided
-      if (!messageIds || messageIds.length === 0) {
-        // Get messages from state
-        const state = getState();
-        const messages = state.chat.messages || [];
-        messageIds = messages.map(msg => msg._id).filter(id => id);
-      }
+      console.log('📖 Messages marked as read via API:', response.data);
 
-      // Emit socket event to mark messages as read
-      if (chatSocketService.socket && chatSocketService.socket.connected) {
-        chatSocketService.socket.emit('consultation:markAsRead', {
+      if (response.data.success) {
+        return {
           consultationId,
           messageIds,
-        });
-        console.log('📤 Emitted consultation:markAsRead event');
+          modifiedCount: response.data.data?.modifiedCount || 0,
+        };
       } else {
-        console.warn('⚠️ Socket not connected, cannot mark messages as read');
+        throw new Error(
+          response.data.message || 'Failed to mark messages as read',
+        );
       }
-
-      return { consultationId, messageIds };
     } catch (error) {
       console.error('❌ Mark as read error:', error);
       const errorMessage = handleApiError(error);

@@ -9,6 +9,7 @@ import {
   TextInput,
   Image,
   RefreshControl,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -28,6 +29,7 @@ import {
 } from '../../store/slices/chatSlice';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { fixImageUrl } from '../../services/api';
+import { formatChatListTime } from '../../utils/timeUtils';
 
 const ChatScreen = () => {
   const navigation = useNavigation();
@@ -193,28 +195,7 @@ const ChatScreen = () => {
   };
 
   const formatTimestamp = timestamp => {
-    if (!timestamp) return '';
-
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffInHours = (now - date) / (1000 * 60 * 60);
-
-    if (diffInHours < 1) {
-      return 'Just now';
-    } else if (diffInHours < 24) {
-      return date.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-    } else if (diffInHours < 48) {
-      return 'Yesterday';
-    } else {
-      return date.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-    }
+    return formatChatListTime(timestamp);
   };
 
   return (
@@ -250,15 +231,29 @@ const ChatScreen = () => {
           <LoadingSpinner text="Loading conversations..." />
         </View>
       ) : filteredConversations.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <VectorIcon name="message-circle" size={64} color="#cccccc" />
-          <Text style={styles.emptyTitle}>No conversations yet</Text>
-          <Text style={styles.emptySubtitle}>
-            {searchText
-              ? 'No conversations match your search'
-              : 'Start a conversation with an advisor'}
-          </Text>
-        </View>
+        <ScrollView
+          style={styles.conversationsList}
+          contentContainerStyle={styles.emptyScrollContainer}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#2196F3']}
+              tintColor="#2196F3"
+            />
+          }
+        >
+          <View style={styles.emptyContainer}>
+            <VectorIcon name="message-circle" size={64} color="#cccccc" />
+            <Text style={styles.emptyTitle}>No conversations yet</Text>
+            <Text style={styles.emptySubtitle}>
+              {searchText
+                ? 'No conversations match your search'
+                : 'Start a conversation with an advisor'}
+            </Text>
+          </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={filteredConversations}
@@ -475,6 +470,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACING.xl,
     backgroundColor: '#ffffff', // White background
+  },
+  emptyScrollContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
+    minHeight: 400, // Minimum height to enable pull-to-refresh
   },
   emptyTitle: {
     fontSize: FONT_SIZES.lg,

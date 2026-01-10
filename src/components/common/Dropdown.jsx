@@ -117,11 +117,21 @@ const Dropdown = ({
                   style={styles.searchInput}
                   placeholder="Search..."
                   value={searchText}
-                  onChangeText={setSearchText}
+                  onChangeText={text => {
+                    console.log(`🔍 Search text changed to: "${text}"`);
+                    setSearchText(text);
+                  }}
                   placeholderTextColor={COLORS.textSecondary}
+                  autoCorrect={false}
+                  autoCapitalize="none"
                 />
                 {searchText.length > 0 && (
-                  <TouchableOpacity onPress={() => setSearchText('')}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      console.log('🔍 Clearing search text');
+                      setSearchText('');
+                    }}
+                  >
                     <VectorIcon name="close" size={18} color="#666" />
                   </TouchableOpacity>
                 )}
@@ -131,7 +141,8 @@ const Dropdown = ({
             {/* Options List */}
             <ScrollView
               style={styles.optionsList}
-              showsVerticalScrollIndicator={false}
+              showsVerticalScrollIndicator={true}
+              keyboardShouldPersistTaps="handled"
             >
               {filteredOptions.length > 0 ? (
                 filteredOptions.map((option, index) => (
@@ -166,7 +177,7 @@ const Dropdown = ({
                 <View style={styles.noOptionsContainer}>
                   <Text style={styles.noOptionsText}>
                     {searchable && searchText
-                      ? 'No results found'
+                      ? `No results found for "${searchText}"`
                       : 'No options available'}
                   </Text>
                 </View>
@@ -235,8 +246,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: BORDER_RADIUS.xl,
     borderTopRightRadius: BORDER_RADIUS.xl,
-    maxHeight: '80%',
+    height: '85%', // Increased height for better visibility
     paddingBottom: SPACING.xl,
+    flexDirection: 'column', // Ensure proper flex layout
   },
   modalHeader: {
     flexDirection: 'row',
@@ -246,6 +258,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+    flexShrink: 0, // Prevent header from shrinking
   },
   cancelButton: {
     fontSize: FONT_SIZES.md,
@@ -269,16 +282,19 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
     margin: SPACING.lg,
     gap: SPACING.sm,
+    flexShrink: 0, // Prevent search container from shrinking
   },
   searchInput: {
     flex: 1,
     fontSize: FONT_SIZES.md,
     color: COLORS.textPrimary,
-    paddingVertical: 0,
+    paddingVertical: SPACING.xs,
+    minHeight: 40, // Ensure minimum touch target
   },
   optionsList: {
     flex: 1,
     paddingHorizontal: SPACING.lg,
+    minHeight: 200, // Ensure minimum height for scrolling
   },
   optionItem: {
     flexDirection: 'row',

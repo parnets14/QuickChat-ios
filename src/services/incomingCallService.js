@@ -45,6 +45,20 @@ class IncomingCallService {
     try {
       console.log('📞 Connecting socket for incoming call service...');
 
+      // CRITICAL FIX: Don't try to connect socket during registration/login flow
+      // Check if user is authenticated first
+      const { store } = require('../store/store');
+      const state = store.getState();
+      const isAuthenticated = state.auth.isAuthenticated;
+      const isGuest = state.auth.isGuest;
+
+      if (!isAuthenticated && !isGuest) {
+        console.log(
+          '📞 User not authenticated yet - skipping socket connection for incoming calls',
+        );
+        return;
+      }
+
       // Get socket from chatSocketService
       await chatSocketService.connect();
       const socket = chatSocketService.getSocket();
@@ -83,7 +97,12 @@ class IncomingCallService {
       this.setupSocketListeners(socket);
     } catch (error) {
       console.error('❌ Error connecting socket for incoming calls:', error);
-      // Retry after delay
+      // Don't retry if it's an authentication error during registration
+      if (error.message && error.message.includes('Authentication required')) {
+        console.log('📞 Authentication required - will retry after user login');
+        return;
+      }
+      // Retry after delay for other errors
       setTimeout(() => this.connectSocket(), 5000);
     }
   }

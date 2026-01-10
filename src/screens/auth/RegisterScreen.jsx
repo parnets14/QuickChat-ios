@@ -19,6 +19,7 @@ import {
 } from '../../config/constants';
 import { validateForm } from '../../utils/validation';
 import { sendOTP } from '../../store/actions/authActions';
+import { apiService } from '../../services/api'; // Import for file uploads
 import {
   selectAuthLoading,
   selectAuthError,
@@ -32,6 +33,8 @@ import Alert from '../../components/common/Alert';
 import VectorIcon from '../../components/common/VectorIcon';
 import DatePicker from '../../components/common/DatePicker';
 import Dropdown from '../../components/common/Dropdown';
+import DocumentUpload from '../../components/common/DocumentUpload';
+import RateSuggestionModal from '../../components/common/RateSuggestionModal';
 
 // Import location data
 import {
@@ -85,6 +88,9 @@ const RegisterScreen = ({ navigation }) => {
 
     // Documents
     aadharNumber: '',
+    profilePhoto: null,
+    aadharDocument: null,
+    portfolioMedia: [],
 
     // Bank Details
     bankDetails: {
@@ -98,6 +104,20 @@ const RegisterScreen = ({ navigation }) => {
   const [errors, setErrors] = useState({});
   const [showAlert, setShowAlert] = useState(false);
   const [alertConfig, setAlertConfig] = useState({});
+  const [showRateSuggestionModal, setShowRateSuggestionModal] = useState(false);
+  const [hasShownRateSuggestionModal, setHasShownRateSuggestionModal] =
+    useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false); // Local loading state for registration
+
+  // Debug: Log current step changes
+  React.useEffect(() => {
+    console.log('🔍 RegisterScreen - Current Step:', currentStep);
+    console.log('🔍 Button condition (currentStep <= 4):', currentStep <= 4);
+    console.log(
+      '🔍 Will show:',
+      currentStep <= 4 ? 'Next Button' : 'Create Account Button',
+    );
+  }, [currentStep]);
 
   // Location dropdown states
   const [selectedCountry, setSelectedCountry] = useState(null);
@@ -106,15 +126,23 @@ const RegisterScreen = ({ navigation }) => {
 
   // Initialize location dropdowns with default country (India)
   React.useEffect(() => {
-    if (formData.place.country && !selectedCountry) {
-      const defaultCountry = countries.find(
-        c => c.name === formData.place.country,
-      );
+    // Always initialize with India as default if no country is selected
+    if (!selectedCountry) {
+      const defaultCountry = countries.find(c => c.value === 'IN'); // Use value instead of name
       if (defaultCountry) {
+        console.log('🔍 Initializing with default country:', defaultCountry);
         setSelectedCountry(defaultCountry);
+        // Also update formData to keep it in sync
+        setFormData(prev => ({
+          ...prev,
+          place: {
+            ...prev.place,
+            country: defaultCountry.name,
+          },
+        }));
       }
     }
-  }, [formData.place.country, selectedCountry]);
+  }, []); // Remove dependencies to run only once on mount
 
   // Debug effect to log state changes
   React.useEffect(() => {
@@ -141,7 +169,13 @@ const RegisterScreen = ({ navigation }) => {
   };
 
   const handleRegister = async () => {
-    // Validate form
+    console.log('🔍 DEBUG: handleRegister called, validating form data...');
+    console.log(
+      '🔍 DEBUG: Current form data:',
+      JSON.stringify(formData, null, 2),
+    );
+
+    // Comprehensive validation for all required fields
     const validation = validateForm({
       fullName: { type: 'name', value: formData.fullName },
       email: { type: 'email', value: formData.email },
@@ -152,15 +186,155 @@ const RegisterScreen = ({ navigation }) => {
         value: formData.confirmPassword,
         compareWith: formData.password,
       },
+      dateOfBirth: {
+        type: 'required',
+        value: formData.dateOfBirth,
+        label: 'Date of Birth',
+      },
+      gender: { type: 'required', value: formData.gender, label: 'Gender' },
+      country: {
+        type: 'required',
+        value: formData.place.country,
+        label: 'Country',
+      },
+      state: { type: 'required', value: formData.place.state, label: 'State' },
+      city: { type: 'required', value: formData.place.city, label: 'City' },
+      village: {
+        type: 'required',
+        value: formData.place.village,
+        label: 'Village/Town',
+      },
+      profession: {
+        type: 'required',
+        value: formData.profession,
+        label: 'Profession',
+      },
+      education: {
+        type: 'required',
+        value: formData.education,
+        label: 'Education',
+      },
+      bio: { type: 'required', value: formData.bio, label: 'Bio' },
+      aadharNumber: {
+        type: 'required',
+        value: formData.aadharNumber,
+        label: 'Aadhar Number',
+      },
+      accountNumber: {
+        type: 'required',
+        value: formData.bankDetails.accountNumber,
+        label: 'Account Number',
+      },
+      ifscCode: {
+        type: 'required',
+        value: formData.bankDetails.ifscCode,
+        label: 'IFSC Code',
+      },
+      accountHolderName: {
+        type: 'required',
+        value: formData.bankDetails.accountHolderName,
+        label: 'Account Holder Name',
+      },
+      bankName: {
+        type: 'required',
+        value: formData.bankDetails.bankName,
+        label: 'Bank Name',
+      },
     });
 
+    console.log('🔍 DEBUG: Validation result:', validation);
+
     if (!validation.isValid) {
+      console.log(
+        '❌ DEBUG: Validation failed with errors:',
+        validation.errors,
+      );
       setErrors(validation.errors);
+
+      // Show specific error message
+      const errorFields = Object.keys(validation.errors);
+      setAlertConfig({
+        type: 'error',
+        title: 'Please Complete All Fields',
+        message: `Please fill in the following required fields: ${errorFields.join(
+          ', ',
+        )}`,
+      });
+      setShowAlert(true);
       return;
     }
 
+    console.log(
+      '✅ DEBUG: Validation passed, uploading documents and sending OTP...',
+    );
+
     try {
-      await dispatch(
+      setIsSubmitting(true); // Use local loading state
+
+      // Step 1: Upload documents first to get URLs
+      console.log('📤 DEBUG: Starting document uploads...');
+      let profilePhotoUrl = null;
+      let aadharDocumentUrl = null;
+      let portfolioMediaUrls = [];
+
+      // Upload profile photo
+      if (formData.profilePhoto) {
+        console.log('📤 DEBUG: Uploading profile photo...');
+        const profileFormData = new FormData();
+        profileFormData.append('photo', {
+          uri: formData.profilePhoto.uri,
+          type: formData.profilePhoto.type,
+          name: formData.profilePhoto.name,
+        });
+
+        const profileResponse = await apiService.uploadProfilePhoto(
+          profileFormData,
+        );
+        profilePhotoUrl = profileResponse.data.data.url;
+        console.log('✅ DEBUG: Profile photo uploaded:', profilePhotoUrl);
+      }
+
+      // Upload Aadhar document
+      if (formData.aadharDocument) {
+        console.log('📤 DEBUG: Uploading Aadhar document...');
+        const aadharFormData = new FormData();
+        aadharFormData.append('front', {
+          uri: formData.aadharDocument.uri,
+          type: formData.aadharDocument.type,
+          name: formData.aadharDocument.name,
+        });
+        aadharFormData.append('aadharNumber', formData.aadharNumber);
+
+        const aadharResponse = await apiService.uploadAadhar(aadharFormData);
+        aadharDocumentUrl = aadharResponse.data.data.front;
+        console.log('✅ DEBUG: Aadhar document uploaded:', aadharDocumentUrl);
+      }
+
+      // Upload portfolio media
+      if (formData.portfolioMedia && formData.portfolioMedia.length > 0) {
+        console.log('📤 DEBUG: Uploading portfolio media...');
+        for (const media of formData.portfolioMedia) {
+          const portfolioFormData = new FormData();
+          portfolioFormData.append('photo', {
+            uri: media.uri,
+            type: media.type,
+            name: media.name,
+          });
+
+          const portfolioResponse = await apiService.uploadPortfolio(
+            portfolioFormData,
+          );
+          portfolioMediaUrls.push({
+            type: media.type?.includes('video') ? 'video' : 'image',
+            url: portfolioResponse.data.data.url,
+          });
+        }
+        console.log('✅ DEBUG: Portfolio media uploaded:', portfolioMediaUrls);
+      }
+
+      // Step 2: Send OTP
+      console.log('📤 DEBUG: Documents uploaded successfully, sending OTP...');
+      const otpResult = await dispatch(
         sendOTP({
           mobile: formData.mobile,
           email: formData.email.trim().toLowerCase(),
@@ -168,26 +342,122 @@ const RegisterScreen = ({ navigation }) => {
         }),
       ).unwrap();
 
-      // Navigate to OTP verification with form data
+      console.log(
+        '✅ DEBUG: OTP sent successfully, navigating to verification...',
+      );
+
+      // Navigate to OTP verification with complete form data
       navigation.navigate('OTPVerification', {
         type: 'register',
         mobile: formData.mobile,
         email: formData.email.trim().toLowerCase(),
         purpose: 'registration',
+        dummyOtp: otpResult.dummyOtp, // Pass development OTP to screen
         userData: {
+          // Basic Information
           fullName: formData.fullName.trim(),
           email: formData.email.trim().toLowerCase(),
           mobile: formData.mobile,
           password: formData.password,
+          dateOfBirth: formData.dateOfBirth,
+          gender: formData.gender,
+
+          // Location & Professional Details
+          place: formData.place,
+          profession: formData.profession.trim(),
+          education: formData.education.trim(),
+
+          // Split hobbiesSkills into separate arrays for backend compatibility
+          hobbies: formData.hobbiesSkills.trim()
+            ? formData.hobbiesSkills
+                .trim()
+                .split(',')
+                .map(item => item.trim())
+            : [],
+          skills: formData.hobbiesSkills.trim()
+            ? formData.hobbiesSkills
+                .trim()
+                .split(',')
+                .map(item => item.trim())
+            : [],
+          languagesKnown: formData.languagesKnown.trim()
+            ? formData.languagesKnown
+                .trim()
+                .split(',')
+                .map(item => item.trim())
+            : [],
+
+          // Service Details
+          bio: formData.bio.trim(),
+          consultationModes: formData.consultationModes,
+
+          // Convert rates to backend format
+          rates: {
+            chargeType: formData.rates.chargeType,
+            chat: 0, // Always free
+            perMinute: {
+              audioVideo: formData.rates.callRate,
+              audio: formData.rates.callRate, // Legacy compatibility
+              video: formData.rates.callRate, // Legacy compatibility
+            },
+            // Legacy fields for backward compatibility
+            audio: formData.rates.callRate,
+            video: formData.rates.callRate,
+          },
+
+          // Documents - Use uploaded URLs instead of file objects
+          aadharNumber: formData.aadharNumber,
+          profilePhoto: profilePhotoUrl,
+          aadharDocuments: {
+            front: aadharDocumentUrl,
+            back: '', // Not required
+          },
+          portfolioMedia: portfolioMediaUrls,
+
+          // Bank Details
+          bankDetails: formData.bankDetails,
+
+          // Set as service provider
+          isServiceProvider: true,
         },
       });
     } catch (error) {
+      console.log('❌ DEBUG: OTP sending failed:', error);
+
+      // Check for specific error types and show appropriate messages
+      let errorTitle = 'Registration Failed';
+      let errorMessage = error || 'Failed to send OTP. Please try again.';
+
+      if (typeof error === 'string') {
+        if (error.includes('already registered')) {
+          errorTitle = 'Account Already Exists';
+          if (error.includes('mobile number')) {
+            errorMessage =
+              'This mobile number is already registered. Please login instead or use a different mobile number.';
+          } else if (error.includes('email')) {
+            errorMessage =
+              'This email is already registered. Please login instead or use a different email.';
+          } else {
+            errorMessage = error;
+          }
+        } else if (error.includes('Too many')) {
+          errorTitle = 'Too Many Requests';
+          errorMessage =
+            'Too many OTP requests. Please wait a minute and try again.';
+        } else if (error.includes('Network')) {
+          errorTitle = 'Network Error';
+          errorMessage = 'Please check your internet connection and try again.';
+        }
+      }
+
       setAlertConfig({
         type: 'error',
-        title: 'Registration Failed',
-        message: error || 'Failed to send OTP. Please try again.',
+        title: errorTitle,
+        message: errorMessage,
       });
       setShowAlert(true);
+    } finally {
+      setIsSubmitting(false); // Reset local loading state
     }
   };
 
@@ -225,12 +495,12 @@ const RegisterScreen = ({ navigation }) => {
           <View style={styles.form}>
             {/* Step Indicator */}
             <View style={styles.stepIndicator}>
-              <Text style={styles.stepText}>Step {currentStep} of 4</Text>
+              <Text style={styles.stepText}>Step {currentStep} of 5</Text>
               <View style={styles.progressBar}>
                 <View
                   style={[
                     styles.progressFill,
-                    { width: `${(currentStep / 4) * 100}%` },
+                    { width: `${(currentStep / 5) * 100}%` },
                   ]}
                 />
               </View>
@@ -288,7 +558,7 @@ const RegisterScreen = ({ navigation }) => {
                 <View style={styles.inputContainer}>
                   <Text style={styles.inputLabel}>Gender</Text>
                   <View style={styles.genderContainer}>
-                    {['Male', 'Female', 'Other'].map(gender => (
+                    {['male', 'female', 'other'].map(gender => (
                       <TouchableOpacity
                         key={gender}
                         style={[
@@ -304,7 +574,7 @@ const RegisterScreen = ({ navigation }) => {
                               styles.genderTextSelected,
                           ]}
                         >
-                          {gender}
+                          {gender.charAt(0).toUpperCase() + gender.slice(1)}
                         </Text>
                       </TouchableOpacity>
                     ))}
@@ -369,6 +639,8 @@ const RegisterScreen = ({ navigation }) => {
                   options={
                     selectedCountry
                       ? (() => {
+                          console.log('🔍 Generating state options...');
+                          console.log('🔍 selectedCountry:', selectedCountry);
                           const stateOptions = getStatesForCountry(
                             selectedCountry.value,
                           );
@@ -378,9 +650,18 @@ const RegisterScreen = ({ navigation }) => {
                             ':',
                             stateOptions.length,
                           );
+                          console.log(
+                            '🔍 First 3 state options:',
+                            stateOptions.slice(0, 3),
+                          );
                           return stateOptions;
                         })()
-                      : []
+                      : (() => {
+                          console.log(
+                            '🔍 No selectedCountry, returning empty array',
+                          );
+                          return [];
+                        })()
                   }
                   error={errors.state}
                   disabled={!selectedCountry}
@@ -464,6 +745,7 @@ const RegisterScreen = ({ navigation }) => {
                   value={formData.profession}
                   onChangeText={value => handleInputChange('profession', value)}
                   error={errors.profession}
+                  autoCapitalize="words" // Auto-capitalize each word
                   leftIcon={
                     <VectorIcon name="briefcase" size={18} color="#666" />
                   }
@@ -475,6 +757,7 @@ const RegisterScreen = ({ navigation }) => {
                   value={formData.education}
                   onChangeText={value => handleInputChange('education', value)}
                   error={errors.education}
+                  autoCapitalize="words" // Auto-capitalize each word
                   leftIcon={
                     <VectorIcon name="briefcase" size={18} color="#666" />
                   }
@@ -488,6 +771,7 @@ const RegisterScreen = ({ navigation }) => {
                     handleInputChange('hobbiesSkills', value)
                   }
                   error={errors.hobbiesSkills}
+                  autoCapitalize="words" // Auto-capitalize each word
                   multiline
                   numberOfLines={3}
                 />
@@ -500,6 +784,7 @@ const RegisterScreen = ({ navigation }) => {
                     handleInputChange('languagesKnown', value)
                   }
                   error={errors.languagesKnown}
+                  autoCapitalize="words" // Auto-capitalize each language name
                 />
               </View>
             )}
@@ -515,6 +800,7 @@ const RegisterScreen = ({ navigation }) => {
                   value={formData.bio}
                   onChangeText={value => handleInputChange('bio', value)}
                   error={errors.bio}
+                  autoCapitalize="sentences" // Auto-capitalize first letter of sentences
                   multiline
                   numberOfLines={4}
                 />
@@ -562,21 +848,59 @@ const RegisterScreen = ({ navigation }) => {
                       </TouchableOpacity>
                     ))}
                   </View>
+                  <Text style={styles.chatFreeMessage}>
+                    💬 Chat consultations are always free for users
+                  </Text>
                 </View>
 
                 <Input
                   label="Call Rate (₹ per minute)"
                   placeholder="Enter your rate per minute"
                   value={formData.rates.callRate.toString()}
-                  onChangeText={value =>
+                  onChangeText={value => {
+                    const numericValue = parseInt(value) || 0;
                     handleInputChange('rates', {
                       ...formData.rates,
-                      callRate: parseInt(value) || 0,
-                    })
-                  }
+                      callRate: numericValue,
+                    });
+
+                    // Show rate suggestion modal when user enters any rate
+                    if (!hasShownRateSuggestionModal && value !== '') {
+                      setShowRateSuggestionModal(true);
+                      setHasShownRateSuggestionModal(true);
+                    }
+                  }}
                   error={errors.callRate}
                   keyboardType="numeric"
                   leftIcon={<Text style={styles.currencyIcon}>₹</Text>}
+                />
+                <Text style={styles.rateHelpText}>
+                  Same rate applies to both audio and video calls (₹0 = Free)
+                </Text>
+              </View>
+            )}
+
+            {/* Step 4: Documents */}
+            {currentStep === 4 && (
+              <View style={styles.stepContainer}>
+                <Text style={styles.stepTitle}>Documents & Verification</Text>
+
+                <DocumentUpload
+                  label="Profile Photo"
+                  placeholder="Upload your profile photo"
+                  value={formData.profilePhoto}
+                  onSelect={file => handleInputChange('profilePhoto', file)}
+                  error={errors.profilePhoto}
+                  required={true}
+                />
+
+                <DocumentUpload
+                  label="Aadhar Card"
+                  placeholder="Upload Aadhar card (front side)"
+                  value={formData.aadharDocument}
+                  onSelect={file => handleInputChange('aadharDocument', file)}
+                  error={errors.aadharDocument}
+                  required={true}
                 />
 
                 <Input
@@ -591,11 +915,21 @@ const RegisterScreen = ({ navigation }) => {
                   maxLength={12}
                   leftIcon={<VectorIcon name="card" size={18} color="#666" />}
                 />
+
+                <DocumentUpload
+                  label="Portfolio Media (Optional)"
+                  placeholder="Upload your work samples"
+                  value={formData.portfolioMedia}
+                  onSelect={files => handleInputChange('portfolioMedia', files)}
+                  error={errors.portfolioMedia}
+                  multiple={true}
+                  accept="image/*,video/*"
+                />
               </View>
             )}
 
-            {/* Step 4: Bank Details & Password */}
-            {currentStep === 4 && (
+            {/* Step 5: Bank Details & Password */}
+            {currentStep === 5 && (
               <View style={styles.stepContainer}>
                 <Text style={styles.stepTitle}>Bank Details & Password</Text>
 
@@ -695,17 +1029,33 @@ const RegisterScreen = ({ navigation }) => {
                 />
               )}
 
-              {currentStep < 4 ? (
+              {currentStep <= 4 ? (
                 <Button
-                  title="Next"
-                  onPress={() => setCurrentStep(currentStep + 1)}
+                  title={`Next (Step ${currentStep}/5)`}
+                  onPress={() => {
+                    console.log(
+                      '🔍 Next button pressed, current step:',
+                      currentStep,
+                      'Going to step:',
+                      currentStep + 1,
+                      'Condition (currentStep <= 4):',
+                      currentStep <= 4,
+                    );
+                    setCurrentStep(currentStep + 1);
+                  }}
                   style={styles.nextButton}
                 />
               ) : (
                 <Button
-                  title="Create Account"
-                  onPress={handleRegister}
-                  loading={loading}
+                  title={`Create Account (Step ${currentStep}/5)`}
+                  onPress={() => {
+                    console.log(
+                      '🔍 Create Account pressed, current step:',
+                      currentStep,
+                    );
+                    handleRegister();
+                  }}
+                  loading={isSubmitting} // Use local loading state instead of global
                   style={styles.registerButton}
                 />
               )}
@@ -749,7 +1099,9 @@ const RegisterScreen = ({ navigation }) => {
       </KeyboardAvoidingView>
 
       {/* Loading Overlay */}
-      {loading && <LoadingSpinner overlay text="Sending OTP..." />}
+      {isSubmitting && (
+        <LoadingSpinner overlay text="Uploading documents and sending OTP..." />
+      )}
 
       {/* Alert */}
       <Alert
@@ -758,6 +1110,12 @@ const RegisterScreen = ({ navigation }) => {
         title={alertConfig.title}
         message={alertConfig.message}
         onClose={() => setShowAlert(false)}
+      />
+
+      {/* Rate Suggestion Modal */}
+      <RateSuggestionModal
+        visible={showRateSuggestionModal}
+        onClose={() => setShowRateSuggestionModal(false)}
       />
     </SafeAreaView>
   );
@@ -924,6 +1282,23 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: '#666',
     fontWeight: 'bold',
+  },
+
+  // Chat Free Message
+  chatFreeMessage: {
+    fontSize: FONT_SIZES.xs,
+    color: '#3B82F6',
+    textAlign: 'center',
+    marginTop: SPACING.sm,
+    fontWeight: '500',
+  },
+
+  // Rate Help Text
+  rateHelpText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#6B7280',
+    marginTop: SPACING.xs,
+    textAlign: 'center',
   },
 
   // Navigation Buttons
