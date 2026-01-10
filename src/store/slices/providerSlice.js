@@ -41,14 +41,14 @@ const providerSlice = createSlice({
     setError: (state, action) => {
       state.error = action.payload;
     },
-    clearError: (state) => {
+    clearError: state => {
       state.error = null;
     },
-    clearProviders: (state) => {
+    clearProviders: state => {
       state.providers = [];
       state.pagination = initialState.pagination;
     },
-    clearCurrentProvider: (state) => {
+    clearCurrentProvider: state => {
       state.currentProvider = null;
       state.ratings = [];
       state.ratingsPagination = initialState.ratingsPagination;
@@ -56,26 +56,43 @@ const providerSlice = createSlice({
     setSearchParams: (state, action) => {
       state.searchParams = action.payload;
     },
+    updateProviderStatus: (state, action) => {
+      const { providerId, status } = action.payload;
+      state.providers = state.providers.map(provider =>
+        provider._id === providerId
+          ? {
+              ...provider,
+              consultationStatus: status,
+              available: status === 'available',
+            }
+          : provider,
+      );
+    },
     resetProvider: () => initialState,
   },
-  extraReducers: (builder) => {
+  extraReducers: builder => {
     // Search providers
     builder
-      .addCase(searchProviders.pending, (state) => {
+      .addCase(searchProviders.pending, state => {
         state.loading = true;
         state.error = null;
       })
       .addCase(searchProviders.fulfilled, (state, action) => {
         state.loading = false;
         const { providers, pagination, searchParams } = action.payload;
-        
+
         if (!pagination || pagination.page === 1) {
           state.providers = providers;
         } else {
           state.providers = [...state.providers, ...providers];
         }
-        
-        state.pagination = pagination || { page: 1, limit: 20, total: 0, hasMore: false };
+
+        state.pagination = pagination || {
+          page: 1,
+          limit: 20,
+          total: 0,
+          hasMore: false,
+        };
         state.searchParams = searchParams;
       })
       .addCase(searchProviders.rejected, (state, action) => {
@@ -85,7 +102,7 @@ const providerSlice = createSlice({
 
     // Get provider profile
     builder
-      .addCase(getProviderProfile.pending, (state) => {
+      .addCase(getProviderProfile.pending, state => {
         state.loading = true;
         state.error = null;
       })
@@ -100,21 +117,27 @@ const providerSlice = createSlice({
 
     // Get provider ratings
     builder
-      .addCase(getProviderRatings.pending, (state) => {
+      .addCase(getProviderRatings.pending, state => {
         state.loading = true;
         state.error = null;
       })
       .addCase(getProviderRatings.fulfilled, (state, action) => {
         state.loading = false;
-        const { ratings, pagination, averageRating, totalReviews } = action.payload;
-        
+        const { ratings, pagination, averageRating, totalReviews } =
+          action.payload;
+
         if (!pagination || pagination.page === 1) {
           state.ratings = ratings;
         } else {
           state.ratings = [...state.ratings, ...ratings];
         }
-        
-        state.ratingsPagination = pagination || { page: 1, limit: 10, total: 0, hasMore: false };
+
+        state.ratingsPagination = pagination || {
+          page: 1,
+          limit: 10,
+          total: 0,
+          hasMore: false,
+        };
         state.averageRating = averageRating;
         state.totalReviews = totalReviews;
       })
@@ -125,7 +148,7 @@ const providerSlice = createSlice({
 
     // Get categories
     builder
-      .addCase(getCategories.pending, (state) => {
+      .addCase(getCategories.pending, state => {
         state.loading = true;
         state.error = null;
       })
@@ -147,21 +170,22 @@ export const {
   clearProviders,
   clearCurrentProvider,
   setSearchParams,
+  updateProviderStatus,
   resetProvider,
 } = providerSlice.actions;
 
 // Memoized selectors to prevent unnecessary re-renders
-export const selectProvider = (state) => state.provider;
-export const selectProviderLoading = (state) => state.provider.loading;
-export const selectProviderError = (state) => state.provider.error;
-export const selectSearchParams = (state) => state.provider.searchParams;
-export const selectAverageRating = (state) => state.provider.averageRating;
-export const selectTotalReviews = (state) => state.provider.totalReviews;
+export const selectProvider = state => state.provider;
+export const selectProviderLoading = state => state.provider.loading;
+export const selectProviderError = state => state.provider.error;
+export const selectSearchParams = state => state.provider.searchParams;
+export const selectAverageRating = state => state.provider.averageRating;
+export const selectTotalReviews = state => state.provider.totalReviews;
 
 // Memoized selectors for arrays to prevent re-renders
 export const selectProviders = createSelector(
-  [(state) => state.provider.providers],
-  (providers) => {
+  [state => state.provider.providers],
+  providers => {
     // Always return the same empty array reference if providers is empty
     if (!Array.isArray(providers) || providers.length === 0) {
       return [];
@@ -171,15 +195,19 @@ export const selectProviders = createSelector(
       ...provider,
       rating: provider.rating || { average: 0, count: 0 },
       totalReviews: provider.totalReviews || provider.rating?.count || 0,
-      consultationModes: provider.consultationModes || { chat: true, audio: true, video: true },
+      consultationModes: provider.consultationModes || {
+        chat: true,
+        audio: true,
+        video: true,
+      },
       rates: provider.rates || { chat: 0, audio: 50, video: 50 },
     }));
-  }
+  },
 );
 
 export const selectCategories = createSelector(
-  [(state) => state.provider.categories],
-  (categories) => {
+  [state => state.provider.categories],
+  categories => {
     // Always return the same empty array reference if categories is empty
     if (!Array.isArray(categories) || categories.length === 0) {
       return [];
@@ -189,12 +217,12 @@ export const selectCategories = createSelector(
       ...category,
       name: category.name || 'Unknown Category',
     }));
-  }
+  },
 );
 
 export const selectRatings = createSelector(
-  [(state) => state.provider.ratings],
-  (ratings) => {
+  [state => state.provider.ratings],
+  ratings => {
     // Always return a consistent array
     if (!Array.isArray(ratings) || ratings.length === 0) {
       return [];
@@ -205,12 +233,12 @@ export const selectRatings = createSelector(
       stars: rating.stars || 0,
       review: rating.review || '',
     }));
-  }
+  },
 );
 
 export const selectPagination = createSelector(
-  [(state) => state.provider.pagination],
-  (pagination) => {
+  [state => state.provider.pagination],
+  pagination => {
     // Always return a consistent pagination object
     return {
       page: pagination?.page || 1,
@@ -218,12 +246,12 @@ export const selectPagination = createSelector(
       total: pagination?.total || 0,
       hasMore: pagination?.hasMore || false,
     };
-  }
+  },
 );
 
 export const selectCurrentProvider = createSelector(
-  [(state) => state.provider.currentProvider],
-  (currentProvider) => {
+  [state => state.provider.currentProvider],
+  currentProvider => {
     // Return null if no provider, otherwise ensure consistent structure
     if (!currentProvider) {
       return null;
@@ -231,13 +259,18 @@ export const selectCurrentProvider = createSelector(
     return {
       ...currentProvider,
       rating: currentProvider.rating || { average: 0, count: 0 },
-      totalReviews: currentProvider.totalReviews || currentProvider.rating?.count || 0,
-      consultationModes: currentProvider.consultationModes || { chat: true, audio: true, video: true },
+      totalReviews:
+        currentProvider.totalReviews || currentProvider.rating?.count || 0,
+      consultationModes: currentProvider.consultationModes || {
+        chat: true,
+        audio: true,
+        video: true,
+      },
       rates: currentProvider.rates || { chat: 0, audio: 50, video: 50 },
       skills: currentProvider.skills || [],
       languagesKnown: currentProvider.languagesKnown || [],
     };
-  }
+  },
 );
 
 export default providerSlice.reducer;

@@ -285,6 +285,8 @@ export const apiService = {
 // Utility function to fix image URLs for mobile
 export const fixImageUrl = url => {
   console.log('🖼️ fixImageUrl called with:', url);
+  console.log('🖼️ fixImageUrl input type:', typeof url);
+  console.log('🖼️ fixImageUrl input length:', url?.length);
 
   if (!url) {
     console.log('🖼️ No URL provided, returning null');
@@ -294,6 +296,14 @@ export const fixImageUrl = url => {
   // Skip blob URLs as they won't work in mobile
   if (url.startsWith('blob:')) {
     console.log('🖼️ Blob URL detected, returning null (will show placeholder)');
+    return null;
+  }
+
+  // Skip file:// URLs as they are temporary cache files
+  if (url.startsWith('file://')) {
+    console.log(
+      '🖼️ File URL detected (temporary cache), returning null (will show placeholder)',
+    );
     return null;
   }
 
@@ -327,6 +337,16 @@ export const fixImageUrl = url => {
   }
 
   console.log('🖼️ Final fixed URL:', fixedUrl);
+  console.log('🖼️ Final URL type:', typeof fixedUrl);
+  console.log('🖼️ Final URL length:', fixedUrl?.length);
+
+  // Additional validation
+  if (fixedUrl && !fixedUrl.startsWith('http')) {
+    console.log('⚠️ WARNING: Final URL does not start with http:', fixedUrl);
+    console.log('🖼️ Returning null to show placeholder instead');
+    return null;
+  }
+
   return fixedUrl;
 };
 

@@ -230,8 +230,31 @@ export const markMessagesAsRead = createAsyncThunk(
       }
     } catch (error) {
       console.error('❌ Mark as read error:', error);
-      const errorMessage = handleApiError(error);
-      return rejectWithValue(errorMessage);
+
+      // Don't treat mark-as-read failures as critical errors
+      // This is a non-essential operation that shouldn't break the chat flow
+      if (error.response?.status === 404) {
+        console.log('⚠️ Mark as read API not found - treating as non-critical');
+        // Return a successful result to prevent UI errors
+        return {
+          consultationId,
+          messageIds,
+          modifiedCount: 0,
+          warning: 'Mark as read API not available',
+        };
+      }
+
+      // For other errors, also treat as non-critical but log them
+      console.log(
+        '⚠️ Mark as read failed - treating as non-critical:',
+        error.message,
+      );
+      return {
+        consultationId,
+        messageIds,
+        modifiedCount: 0,
+        warning: error.message,
+      };
     }
   },
 );

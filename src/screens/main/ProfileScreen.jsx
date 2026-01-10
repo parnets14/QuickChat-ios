@@ -77,31 +77,27 @@ const ProfileScreen = () => {
   // Always call all hooks first, before any conditional logic
   useEffect(() => {
     console.log('🚀🚀🚀 PROFILE SCREEN LOADED - NEW VERSION 🚀🚀🚀');
-    if (user) {
-      console.log('🔍 Profile Debug - User data:', {
-        fullName: user.fullName,
-        profilePhoto: user.profilePhoto,
-        isServiceProvider: user.isServiceProvider,
-      });
 
-      setProfileData(prev => ({
-        ...prev,
-        fullName: user.fullName || '',
-        profession: user.profession || '',
-        bio: user.bio || '',
-        skills: user.skills || [],
-        languagesKnown: user.languagesKnown || [],
-        profilePhoto: user.profilePhoto || null,
-        isProfileVisible: user.isProfileVisible !== false,
-        consultationModes: user.consultationModes || prev.consultationModes,
-      }));
-    }
-
-    // Only load dashboard data for non-guest users
+    // Load fresh user data and dashboard data
     if (!isGuest) {
+      loadFreshUserData();
       loadDashboardData();
       loadVerificationStatus();
     } else {
+      // For guest users, use Redux data
+      if (user) {
+        setProfileData(prev => ({
+          ...prev,
+          fullName: user.fullName || user.name || '',
+          profession: user.profession || '',
+          bio: user.bio || '',
+          skills: user.skills || [],
+          languagesKnown: user.languagesKnown || [],
+          profilePhoto: user.profilePhoto || null,
+          isProfileVisible: user.isProfileVisible !== false,
+          consultationModes: user.consultationModes || prev.consultationModes,
+        }));
+      }
       setLoading(false);
     }
 
@@ -118,7 +114,7 @@ const ProfileScreen = () => {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [user, isGuest]);
+  }, [isGuest]);
 
   const loadDashboardData = async () => {
     try {
@@ -213,6 +209,104 @@ const ProfileScreen = () => {
     }
   };
 
+  const loadFreshUserData = async () => {
+    try {
+      const accessToken = getAccessToken();
+      if (!accessToken) {
+        console.log('❌ No access token available for fresh user data');
+        // Fallback to Redux data
+        if (user) {
+          setProfileData(prev => ({
+            ...prev,
+            fullName: user.fullName || '',
+            profession: user.profession || '',
+            bio: user.bio || '',
+            skills: user.skills || [],
+            languagesKnown: user.languagesKnown || [],
+            profilePhoto: user.profilePhoto || null,
+            isProfileVisible: user.isProfileVisible !== false,
+            consultationModes: user.consultationModes || prev.consultationModes,
+          }));
+        }
+        return;
+      }
+
+      console.log('🔄 Loading fresh user data from server...');
+
+      const response = await fetch(`${API_BASE_URL}/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const result = await response.json();
+      console.log('👤 Fresh user data response:', result);
+
+      if (result.success && result.data) {
+        const freshUser = result.data;
+        console.log('✅ Fresh user data loaded:', {
+          fullName: freshUser.fullName,
+          profilePhoto: freshUser.profilePhoto,
+          isServiceProvider: freshUser.isServiceProvider,
+        });
+
+        console.log('🔍 FRESH PROFILE PHOTO DEBUG:', {
+          'freshUser.profilePhoto': freshUser.profilePhoto,
+          'typeof freshUser.profilePhoto': typeof freshUser.profilePhoto,
+          'starts with http': freshUser.profilePhoto?.startsWith('http'),
+          'starts with file': freshUser.profilePhoto?.startsWith('file'),
+        });
+
+        setProfileData(prev => ({
+          ...prev,
+          fullName: freshUser.fullName || '',
+          profession: freshUser.profession || '',
+          bio: freshUser.bio || '',
+          skills: freshUser.skills || [],
+          languagesKnown: freshUser.languagesKnown || [],
+          profilePhoto: freshUser.profilePhoto || null,
+          isProfileVisible: freshUser.isProfileVisible !== false,
+          consultationModes:
+            freshUser.consultationModes || prev.consultationModes,
+        }));
+      } else {
+        console.log('⚠️ Fresh user data API failed, using Redux data');
+        // Fallback to Redux data
+        if (user) {
+          setProfileData(prev => ({
+            ...prev,
+            fullName: user.fullName || '',
+            profession: user.profession || '',
+            bio: user.bio || '',
+            skills: user.skills || [],
+            languagesKnown: user.languagesKnown || [],
+            profilePhoto: user.profilePhoto || null,
+            isProfileVisible: user.isProfileVisible !== false,
+            consultationModes: user.consultationModes || prev.consultationModes,
+          }));
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error loading fresh user data:', error);
+      // Fallback to Redux data
+      if (user) {
+        console.log('🔄 Using Redux fallback data');
+        setProfileData(prev => ({
+          ...prev,
+          fullName: user.fullName || '',
+          profession: user.profession || '',
+          bio: user.bio || '',
+          skills: user.skills || [],
+          languagesKnown: user.languagesKnown || [],
+          profilePhoto: user.profilePhoto || null,
+          isProfileVisible: user.isProfileVisible !== false,
+          consultationModes: user.consultationModes || prev.consultationModes,
+        }));
+      }
+    }
+  };
+
   const loadVerificationStatus = async () => {
     // Only load verification status for service providers
     if (!user?.isServiceProvider || isGuest) {
@@ -249,7 +343,13 @@ const ProfileScreen = () => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([loadDashboardData(), loadVerificationStatus()]);
+    if (!isGuest) {
+      await Promise.all([
+        loadFreshUserData(),
+        loadDashboardData(),
+        loadVerificationStatus(),
+      ]);
+    }
     setRefreshing(false);
   };
 
@@ -422,22 +522,24 @@ const ProfileScreen = () => {
           <View style={styles.profilePhotoSection}>
             <TouchableOpacity
               style={styles.photoDisplay}
-              onPress={() => navigation.navigate('ProviderProfileManagement')}
+              onPress={() => navigation.navigate('DocumentManagement')}
             >
               {(() => {
                 const validImageUrl = fixImageUrl(profileData.profilePhoto);
 
+                console.log('🔍 PROFILE PHOTO DEBUG:', {
+                  originalUrl: profileData.profilePhoto,
+                  fixedUrl: validImageUrl,
+                  userFullName: profileData.fullName,
+                  timestamp: new Date().toISOString(),
+                });
+
+                // Simplified approach matching DocumentManagement screen
                 return validImageUrl ? (
                   <Image
                     source={{ uri: validImageUrl }}
                     style={styles.profilePhoto}
-                    onError={error => {
-                      console.log('❌ Profile image failed to load:', {
-                        url: validImageUrl,
-                        error: error.nativeEvent.error,
-                        user: profileData.fullName,
-                      });
-                    }}
+                    resizeMode="cover"
                   />
                 ) : (
                   <View style={styles.photoPlaceholder}>

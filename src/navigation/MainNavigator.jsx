@@ -98,6 +98,7 @@ const GuestTabNavigator = () => {
 
   return (
     <Tab.Navigator
+      initialRouteName="Search"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: COLORS.primary, // Use primary color for guests too
@@ -191,6 +192,7 @@ const TabNavigator = () => {
 
   return (
     <Tab.Navigator
+      initialRouteName="Search"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: COLORS.primary, // Blue for active
@@ -297,7 +299,6 @@ const TabNavigator = () => {
 // Main Stack Navigator with modals
 const MainNavigator = ({ route }) => {
   const isGuest = useSelector(selectIsGuest);
-  const initialRoute = route?.params?.initialRoute;
 
   // Determine the initial route based on user type
   const getInitialRouteName = () => {

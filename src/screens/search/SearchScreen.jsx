@@ -13,11 +13,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import io from 'socket.io-client';
 import {
   COLORS,
   SPACING,
   FONT_SIZES,
   BORDER_RADIUS,
+  STORAGE_KEYS,
+  API_CONFIG,
 } from '../../config/constants';
 import {
   searchProviders,
@@ -27,6 +31,7 @@ import {
   selectProviders,
   selectProviderLoading,
   selectPagination,
+  updateProviderStatus,
 } from '../../store/slices/providerSlice';
 import {
   selectUser,
@@ -56,14 +61,101 @@ const SearchScreen = ({ route, navigation }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('fees'); // Default to fees like web
   const [refreshing, setRefreshing] = useState(false);
+  const [socket, setSocket] = useState(null);
+  const [statusUpdateTimeouts, setStatusUpdateTimeouts] = useState(new Map());
 
   // Call modal state
   const [showCallModal, setShowCallModal] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [selectedCallType, setSelectedCallType] = useState(null);
 
+  // Fetch providers on component mount and setup socket listeners
   useEffect(() => {
     loadInitialData();
+
+    // Setup socket connection for real-time status updates (like web version)
+    const setupSocketConnection = async () => {
+      try {
+        const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+        let token = null;
+
+        if (tokens) {
+          const { accessToken } = JSON.parse(tokens);
+          token = accessToken;
+        }
+
+        if (token) {
+          // Use imported socket.io-client
+          const socketInstance = io(
+            API_CONFIG.SOCKET_URL || API_CONFIG.BASE_URL.replace('/api', ''),
+            {
+              auth: { token },
+              transports: ['websocket', 'polling'],
+            },
+          );
+
+          socketInstance.on('connect', () => {
+            console.log('🔄 Search screen socket connected for status updates');
+          });
+
+          // Listen for provider status changes (like web version)
+          socketInstance.on('providerStatusChanged', data => {
+            console.log('🔄 Provider status changed in search screen:', data);
+
+            // Use debounced status update to prevent flashing
+            updateProviderStatusDebounced(data.providerId, data.status);
+          });
+
+          // Also listen for user online/offline events
+          socketInstance.on('user:online', ({ userId }) => {
+            console.log('👤 User came online in search screen:', userId);
+            updateProviderStatusDebounced(userId, 'available');
+          });
+
+          socketInstance.on('user:offline', ({ userId }) => {
+            console.log('👤 User went offline in search screen:', userId);
+            updateProviderStatusDebounced(userId, 'offline');
+          });
+
+          socketInstance.on('disconnect', () => {
+            console.log('🔄 Search screen socket disconnected');
+          });
+
+          setSocket(socketInstance);
+
+          // Return cleanup function
+          return () => {
+            if (socketInstance && socketInstance.connected) {
+              console.log('🧹 Cleaning up search screen socket connection');
+              socketInstance.disconnect();
+            }
+          };
+        }
+      } catch (error) {
+        console.error('❌ Error setting up socket connection:', error);
+        return null;
+      }
+    };
+
+    let cleanup = null;
+    setupSocketConnection().then(cleanupFn => {
+      cleanup = cleanupFn;
+    });
+
+    return () => {
+      if (cleanup && typeof cleanup === 'function') {
+        cleanup();
+      }
+      if (socket && socket.connected) {
+        socket.disconnect();
+      }
+
+      // Clear all pending status update timeouts
+      statusUpdateTimeouts.forEach(timeoutId => {
+        clearTimeout(timeoutId);
+      });
+      setStatusUpdateTimeouts(new Map());
+    };
   }, []);
 
   useEffect(() => {
@@ -91,6 +183,40 @@ const SearchScreen = ({ route, navigation }) => {
       console.error('❌ Error loading initial data:', error);
     }
   }, [dispatch, fetchProviders]);
+
+  // Debounced status update to prevent rapid online/offline flashing
+  const updateProviderStatusDebounced = useCallback(
+    (providerId, status) => {
+      // Clear any existing timeout for this provider
+      if (statusUpdateTimeouts.has(providerId)) {
+        clearTimeout(statusUpdateTimeouts.get(providerId));
+      }
+
+      // For online status, update immediately
+      if (status === 'available') {
+        dispatch(updateProviderStatus({ providerId, status }));
+        statusUpdateTimeouts.delete(providerId);
+        return;
+      }
+
+      // For offline status, add a small delay to prevent flashing
+      const timeoutId = setTimeout(() => {
+        dispatch(updateProviderStatus({ providerId, status }));
+        setStatusUpdateTimeouts(prev => {
+          const newMap = new Map(prev);
+          newMap.delete(providerId);
+          return newMap;
+        });
+      }, 1000); // 1 second delay for offline status
+
+      setStatusUpdateTimeouts(prev => {
+        const newMap = new Map(prev);
+        newMap.set(providerId, timeoutId);
+        return newMap;
+      });
+    },
+    [dispatch, statusUpdateTimeouts],
+  );
 
   // Fetch providers from API
   const fetchProviders = useCallback(
@@ -123,17 +249,6 @@ const SearchScreen = ({ route, navigation }) => {
 
   const handleConsultationPress = useCallback(
     (provider, mode) => {
-      // Check if provider is available
-      if (provider.consultationStatus !== 'available') {
-        Alert.alert(
-          'Provider Unavailable',
-          `${provider.fullName || provider.name} is currently ${
-            provider.consultationStatus
-          }. Please try again later or choose another provider.`,
-        );
-        return;
-      }
-
       // Check authentication like web version
       if (!isAuthenticated) {
         Alert.alert(
@@ -149,7 +264,16 @@ const SearchScreen = ({ route, navigation }) => {
 
       // Handle different consultation types like web version
       if (mode === 'chat') {
-        // Navigate directly to ChatRoom for free direct messaging (no consultation needed)
+        // Chat: Navigate directly to chat without availability check (like web version)
+        // Chat should work even when provider is offline - messages will be delivered when they come online
+        console.log('🔍 DEBUG - Starting direct chat with provider:', {
+          providerId: provider._id,
+          providerName: provider.fullName || provider.name,
+          userIsProvider: user?.isServiceProvider || false,
+          userIsGuest: user?.isGuest || false,
+          userName: user?.fullName || 'User',
+        });
+
         navigation.navigate('ChatRoom', {
           providerId: provider._id,
           providerName: provider.fullName || provider.name,
@@ -159,13 +283,24 @@ const SearchScreen = ({ route, navigation }) => {
           isDirectChat: true, // Free direct chat
         });
       } else if (mode === 'audio' || mode === 'video') {
+        // Audio/Video: Check if provider is available (calls need real-time interaction)
+        if (provider.consultationStatus !== 'available') {
+          Alert.alert(
+            'Provider Unavailable',
+            `${provider.fullName || provider.name} is currently ${
+              provider.consultationStatus
+            }. Please try again later or choose another provider.`,
+          );
+          return;
+        }
+
         // Show call modal like web app
         setSelectedProvider(provider);
         setSelectedCallType(mode);
         setShowCallModal(true);
       }
     },
-    [isAuthenticated, navigation],
+    [isAuthenticated, navigation, user],
   );
 
   // Sort providers like web version - memoized to prevent re-renders
@@ -473,22 +608,12 @@ const SearchScreen = ({ route, navigation }) => {
                   style={[
                     styles.quickActionBtn,
                     styles.chatBtn,
-                    !isAvailable && styles.disabledBtn,
+                    // Chat is always available (messages work offline)
                   ]}
-                  onPress={() =>
-                    isAvailable && handleConsultationPress(provider, 'chat')
-                  }
-                  disabled={!isAvailable}
+                  onPress={() => handleConsultationPress(provider, 'chat')}
                 >
                   <VectorIcon name="chatbubble" size={16} color="#FFFFFF" />
-                  <Text
-                    style={[
-                      styles.actionBtnText,
-                      !isAvailable && styles.disabledText,
-                    ]}
-                  >
-                    Chat
-                  </Text>
+                  <Text style={styles.actionBtnText}>Chat</Text>
                 </TouchableOpacity>
               )}
 

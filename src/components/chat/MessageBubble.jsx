@@ -30,27 +30,21 @@ const MessageBubble = ({
       case 'sending':
         return <VectorIcon name="clock" size={12} color="rgba(0, 0, 0, 0.4)" />;
       case 'sent':
+        // Always show single tick for sent messages
         return <VectorIcon name="check" size={12} color="rgba(0, 0, 0, 0.4)" />;
       case 'delivered':
-        // Show double tick in gray when delivered (user is online)
+        // Show double tick for delivered messages (they were delivered when user was online)
         return (
           <VectorIcon name="check-check" size={12} color="rgba(0, 0, 0, 0.4)" />
         );
       case 'read':
-        // Show blue double tick when read
+        // Always show blue double tick for read messages (they were read, so user was online)
         return <VectorIcon name="check-check" size={12} color="#4FC3F7" />;
       case 'failed':
         return <VectorIcon name="x" size={12} color="rgba(255, 0, 0, 0.6)" />;
       default:
-        // If other user is offline, show single tick
-        if (!otherUserOnline) {
-          return (
-            <VectorIcon name="check" size={12} color="rgba(0, 0, 0, 0.4)" />
-          );
-        }
-        return (
-          <VectorIcon name="check-check" size={12} color="rgba(0, 0, 0, 0.4)" />
-        );
+        // Default to single tick
+        return <VectorIcon name="check" size={12} color="rgba(0, 0, 0, 0.4)" />;
     }
   };
 

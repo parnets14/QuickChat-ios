@@ -47,8 +47,7 @@ const ChatRoomScreen = () => {
   const dispatch = useDispatch();
   const flatListRef = useRef(null);
 
-  const { conversationId, providerId, name, isOnline, consultationId } =
-    route.params;
+  const { conversationId, providerId, name, consultationId } = route.params;
 
   // Redux selectors
   const currentChat = useSelector(selectCurrentChat);
@@ -56,9 +55,10 @@ const ChatRoomScreen = () => {
   const loading = useSelector(selectChatLoading);
   const user = useSelector(selectUser);
 
-  // Local state for typing indicators like web version
+  // Local state for typing indicators and online status
   const [isTyping, setIsTyping] = useState(false);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
+  const [isOnline, setIsOnline] = useState(false); // Dynamic online status
 
   useEffect(() => {
     // Set current chat and load history
@@ -68,6 +68,10 @@ const ChatRoomScreen = () => {
 
     // Initialize socket connection first
     initializeSocket();
+
+    // Check initial online status (default to offline for accurate status)
+    setIsOnline(false);
+    checkUserOnlineStatus();
 
     return () => {
       // Mark messages as read when leaving chat
@@ -85,6 +89,18 @@ const ChatRoomScreen = () => {
       }
     };
   }, [providerId, conversationId, consultationId, dispatch]);
+
+  const checkUserOnlineStatus = async () => {
+    try {
+      // For now, default to offline - real status will come from socket events
+      // In a real app, you might call an API to check user's last seen status
+      console.log('📱 Checking user online status - defaulting to offline');
+      setIsOnline(false);
+    } catch (error) {
+      console.error('❌ Error checking online status:', error);
+      setIsOnline(false);
+    }
+  };
 
   // Mark messages as read when messages are loaded
   useEffect(() => {
@@ -157,6 +173,9 @@ const ChatRoomScreen = () => {
                 userOnline ? 'online' : 'offline',
               );
 
+              // Update local online status
+              setIsOnline(userOnline);
+
               // Update message statuses when user comes online
               if (userOnline) {
                 // Update all 'sent' messages to 'delivered'
@@ -177,6 +196,21 @@ const ChatRoomScreen = () => {
             }
           },
         );
+
+        // Listen for user online/offline events (for real-time status)
+        chatSocketService.on('user:online', ({ userId: onlineUserId }) => {
+          if (onlineUserId === providerId) {
+            console.log('📱 Provider came online:', onlineUserId);
+            setIsOnline(true);
+          }
+        });
+
+        chatSocketService.on('user:offline', ({ userId: offlineUserId }) => {
+          if (offlineUserId === providerId) {
+            console.log('📱 Provider went offline:', offlineUserId);
+            setIsOnline(false);
+          }
+        });
       }
     } catch (error) {
       console.error('❌ Failed to initialize socket:', error);
@@ -294,7 +328,7 @@ const ChatRoomScreen = () => {
           updateMessage({ messageId: tempId, updates: { status: 'sent' } }),
         );
 
-        // Update to delivered if other user is online
+        // Only update to delivered if other user is actually online at the time of sending
         if (isOnline) {
           setTimeout(() => {
             dispatch(
@@ -305,6 +339,7 @@ const ChatRoomScreen = () => {
             );
           }, 500);
         }
+        // If user is offline, message stays as 'sent' (single tick)
       } else {
         throw new Error(messageData.message || 'Failed to send message');
       }
