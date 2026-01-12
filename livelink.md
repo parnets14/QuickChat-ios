@@ -13,7 +13,7 @@ Successfully updated the mobile app to use your live backend:
 
 ```javascript
 // Before:
-export const API_BASE_URL = 'http://192.168.1.60:5001/api';
+export const API_BASE_URL = 'https://skillhub-a00h.onrender.com/api';
 
 // After:
 export const API_BASE_URL = 'https://skillhub-a00h.onrender.com/api';
@@ -78,7 +78,7 @@ These files were already properly configured for production:
 
 The app automatically detects the environment and uses the appropriate backend:
 
-- **Local Development**: `http://192.168.1.60:5001/api`
+- **Local Development**: `https://skillhub-a00h.onrender.com/api`
 - **Production Build**: `https://skillhub-a00h.onrender.com/api`
 
 ### Image URL Handling

@@ -9,7 +9,7 @@ const io = require('socket.io-client');
 
 // Test configuration
 const CONFIG = {
-  API_URL: 'http://192.168.1.60:5001', // Your actual IP from logs
+  API_URL: 'https://skillhub-a00h.onrender.com', // Your actual IP from logs
   WEB_USER: {
     email: 'Shubham123@gmail.com',
     password: 'Shubham@123',

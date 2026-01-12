@@ -1,5 +1,5 @@
 // API Configuration
-export const API_BASE_URL = 'http://192.168.1.60:5001/api';
+export const API_BASE_URL = 'https://skillhub-a00h.onrender.com/api';
 
 // API Endpoints
 export const API_ENDPOINTS = {

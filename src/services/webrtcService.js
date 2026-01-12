@@ -4,28 +4,113 @@ let RTCPeerConnection = null;
 let RTCIceCandidate = null;
 let RTCSessionDescription = null;
 let webrtcAvailable = false;
+let webrtcError = null;
 
 // Permission handling
 let PermissionsAndroid = null;
 
 try {
+  console.log('🔍 Attempting to load react-native-webrtc...');
+
+  // More robust WebRTC loading with better error handling
   const webrtc = require('react-native-webrtc');
-  mediaDevices = webrtc.mediaDevices;
-  RTCPeerConnection = webrtc.RTCPeerConnection;
-  RTCIceCandidate = webrtc.RTCIceCandidate;
-  RTCSessionDescription = webrtc.RTCSessionDescription;
-  webrtcAvailable = true;
-  console.log('✅ WebRTC available');
+
+  if (webrtc) {
+    console.log('✅ react-native-webrtc module loaded');
+
+    // Extract components with individual checks
+    mediaDevices = webrtc.mediaDevices;
+    RTCPeerConnection = webrtc.RTCPeerConnection;
+    RTCIceCandidate = webrtc.RTCIceCandidate;
+    RTCSessionDescription = webrtc.RTCSessionDescription;
+
+    console.log('🔍 WebRTC components check:', {
+      mediaDevices: !!mediaDevices,
+      RTCPeerConnection: !!RTCPeerConnection,
+      RTCIceCandidate: !!RTCIceCandidate,
+      RTCSessionDescription: !!RTCSessionDescription,
+    });
+
+    // Verify critical components
+    if (RTCPeerConnection && mediaDevices) {
+      console.log('✅ Critical WebRTC components available');
+
+      // Test peer connection creation with better error handling
+      try {
+        console.log('🧪 Testing RTCPeerConnection creation...');
+        const testConfig = {
+          iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        };
+        const testPC = new RTCPeerConnection(testConfig);
+
+        // Test basic operations
+        console.log('🧪 Testing peer connection operations...');
+        console.log('   - Connection state:', testPC.connectionState);
+        console.log('   - Signaling state:', testPC.signalingState);
+        console.log('   - ICE connection state:', testPC.iceConnectionState);
+        console.log('   - ICE gathering state:', testPC.iceGatheringState);
+
+        testPC.close();
+        webrtcAvailable = true;
+        console.log(
+          '✅ RTCPeerConnection test successful - WebRTC fully available',
+        );
+      } catch (testError) {
+        console.error('❌ RTCPeerConnection test failed:', testError);
+        webrtcError = `Peer connection test failed: ${testError.message}`;
+        webrtcAvailable = false;
+
+        // Provide specific error guidance
+        if (testError.message.includes('Constructor')) {
+          console.error(
+            '💡 Fix: RTCPeerConnection constructor issue - check library linking',
+          );
+        } else if (testError.message.includes('not supported')) {
+          console.error('💡 Fix: WebRTC not supported on this device/platform');
+        } else {
+          console.error(
+            '💡 Fix: Unknown WebRTC error - check device compatibility',
+          );
+        }
+      }
+    } else {
+      const missing = [];
+      if (!RTCPeerConnection) missing.push('RTCPeerConnection');
+      if (!mediaDevices) missing.push('mediaDevices');
+
+      webrtcError = `Missing WebRTC components: ${missing.join(', ')}`;
+      console.warn('⚠️ WebRTC components missing:', missing);
+      console.warn('💡 Fix: Reinstall react-native-webrtc and rebuild the app');
+    }
+  } else {
+    webrtcError = 'react-native-webrtc module not found';
+    console.warn('⚠️ react-native-webrtc module not found');
+    console.warn(
+      '💡 Fix: Install react-native-webrtc: npm install react-native-webrtc',
+    );
+  }
 
   // Import PermissionsAndroid for runtime permissions
-  const { PermissionsAndroid: PA } = require('react-native');
-  PermissionsAndroid = PA;
-  console.log('✅ PermissionsAndroid available');
+  try {
+    const { PermissionsAndroid: PA } = require('react-native');
+    PermissionsAndroid = PA;
+    console.log('✅ PermissionsAndroid available');
+  } catch (permError) {
+    console.warn('⚠️ PermissionsAndroid not available:', permError.message);
+  }
 } catch (error) {
-  console.warn(
-    '⚠️ WebRTC not available, video calls will be disabled:',
-    error.message,
+  webrtcError = error.message;
+  console.error('❌ WebRTC initialization failed:', error);
+  console.error('💡 Possible fixes:');
+  console.error('   1. Install WebRTC: npm install react-native-webrtc');
+  console.error(
+    '   2. Clean and rebuild: npx react-native clean && npx react-native run-android',
   );
+  console.error(
+    '   3. Clear Metro cache: npx react-native start --reset-cache',
+  );
+  console.error('   4. Test on real device (not emulator)');
+  console.error('   5. Check permissions in device settings');
 }
 
 import chatSocketService from './chatSocket';
@@ -46,25 +131,29 @@ class WebRTCService {
     this.isConnecting = false;
     this.networkChangeTimeout = null;
 
-    // WebRTC configuration matching web app (simplified for faster connection)
+    // WebRTC configuration optimized for IP-based connections
     this.configuration = {
       iceServers: [
-        // Primary Google STUN servers (same as web)
+        // Primary Google STUN servers
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
 
-        // Additional reliable STUN servers for mobile
-        { urls: 'stun:stun2.l.google.com:19302' },
+        // Additional reliable STUN servers
         { urls: 'stun:stun.services.mozilla.com' },
 
-        // One reliable TURN server for mobile networks
+        // Free TURN servers for better connectivity through NAT/firewalls
         {
           urls: 'turn:openrelay.metered.ca:80',
           username: 'openrelayproject',
           credential: 'openrelayproject',
         },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
       ],
-      iceCandidatePoolSize: 10, // Reduced from 15
+      iceCandidatePoolSize: 10,
       iceTransportPolicy: 'all',
       bundlePolicy: 'max-bundle',
       rtcpMuxPolicy: 'require',
@@ -325,26 +414,42 @@ class WebRTCService {
   }
   async initialize(consultationId, mode = 'audio', isInitiator = false) {
     try {
-      console.log('🎥 Initializing WebRTC...', {
-        consultationId,
-        mode,
-        isInitiator,
-      });
+      // CRITICAL FIX: Check if already initialized for this consultation
+      if (this.peerConnection && this.consultationId === consultationId) {
+        return true;
+      }
 
-      // Check if WebRTC is available
+      // CRITICAL FIX: If initialized for different consultation, reset first
+      if (this.peerConnection && this.consultationId !== consultationId) {
+        this.reset();
+      }
+
+      // Enhanced WebRTC availability check
       if (!webrtcAvailable) {
-        throw new Error('WebRTC not available - video calls disabled');
+        const errorMessage = webrtcError || 'WebRTC not available';
+
+        if (webrtcError?.includes('not found')) {
+          throw new Error('WebRTC library not installed');
+        } else if (webrtcError?.includes('Missing components')) {
+          throw new Error('WebRTC library incomplete');
+        } else if (webrtcError?.includes('test failed')) {
+          throw new Error('WebRTC not supported on this device');
+        } else {
+          throw new Error(`WebRTC initialization failed: ${errorMessage}`);
+        }
+      }
+
+      if (!RTCPeerConnection) {
+        throw new Error('RTCPeerConnection not available');
       }
 
       // Validate consultation ID
       if (!consultationId) {
-        throw new Error(
-          'No consultation ID provided for WebRTC initialization',
-        );
+        throw new Error('No consultation ID provided');
       }
 
       this.consultationId = consultationId;
-      this.mode = mode; // Store mode
+      this.mode = mode;
       this.isInitiator = isInitiator;
       this.isConnecting = true;
       this.reconnectAttempts = 0;
@@ -362,7 +467,6 @@ class WebRTCService {
       this.createPeerConnection();
 
       // Request permissions and get user media
-      console.log('🔐 Requesting permissions before media access...');
       const permissionsGranted = await this.requestPermissions(mode);
 
       if (!permissionsGranted) {
@@ -372,8 +476,7 @@ class WebRTCService {
       // Get user media after permissions are granted
       await this.startLocalMedia(mode);
 
-      console.log('✅ WebRTC initialized successfully');
-      this.onNotification?.('Media devices ready', 'success');
+      this.onNotification?.('Call ready', 'success');
 
       return true;
     } catch (error) {
@@ -381,11 +484,26 @@ class WebRTCService {
       this.isConnecting = false;
       this.onError?.(error);
 
-      // Handle specific error types
-      if (error.message.includes('WebRTC not available')) {
+      // Enhanced error handling with specific user-friendly messages
+      if (error.message.includes('WebRTC library not installed')) {
+        this.onNotification?.(
+          'Video calls not available. Please update the app or contact support.',
+          'error',
+        );
+      } else if (error.message.includes('WebRTC library incomplete')) {
+        this.onNotification?.(
+          'Video call feature needs to be updated. Please restart the app.',
+          'error',
+        );
+      } else if (error.message.includes('not supported on this device')) {
         this.onNotification?.(
           'Video calls not supported on this device. Chat is still available.',
           'warning',
+        );
+      } else if (error.message.includes('Try rebuilding')) {
+        this.onNotification?.(
+          'Video call feature unavailable. Please restart the app or contact support.',
+          'error',
         );
       } else if (error.message.includes('No consultation ID')) {
         this.onNotification?.(
@@ -403,7 +521,7 @@ class WebRTCService {
         );
       } else {
         this.onNotification?.(
-          'Failed to initialize call. Please try again.',
+          'Failed to initialize call. Please try again or use chat only.',
           'error',
         );
       }
@@ -422,12 +540,42 @@ class WebRTCService {
     // WebRTC signaling events
     socket.on('webrtc:offer', async data => {
       console.log('📥 WebRTC offer received:', data);
+      console.log('📥 Current consultation ID:', this.consultationId);
+      console.log('📥 Offer consultation ID:', data.consultationId);
+      console.log('📥 Has peer connection:', !!this.peerConnection);
 
       // For cross-platform calls, automatically process the offer if we're already in a call
       if (this.consultationId === data.consultationId && this.peerConnection) {
         console.log('📞 Auto-processing offer for active consultation');
         await this.handleOffer(data.offer);
         return;
+      }
+
+      // If we don't have a peer connection but the consultation ID matches, initialize WebRTC first
+      if (this.consultationId === data.consultationId && !this.peerConnection) {
+        console.log(
+          '📞 Consultation ID matches but no peer connection - initializing WebRTC...',
+        );
+        try {
+          // Initialize WebRTC as answerer (not initiator)
+          await this.initialize(
+            data.consultationId,
+            this.mode || 'video',
+            false,
+          );
+
+          // Now process the offer
+          if (this.peerConnection) {
+            console.log('📞 WebRTC initialized, processing offer...');
+            await this.handleOffer(data.offer);
+            return;
+          }
+        } catch (error) {
+          console.error(
+            '❌ Failed to initialize WebRTC for incoming offer:',
+            error,
+          );
+        }
       }
 
       // Store pending offer for manual acceptance like web app
@@ -458,6 +606,9 @@ class WebRTCService {
     // WEB FORMAT LISTENERS (no prefix) - for cross-platform compatibility
     socket.on('offer', async data => {
       console.log('📥 WebRTC offer received (web format):', data);
+      console.log('📥 Current consultation ID:', this.consultationId);
+      console.log('📥 Offer consultation ID:', data.consultationId);
+      console.log('📥 Has peer connection:', !!this.peerConnection);
 
       // For cross-platform calls, automatically process the offer if we're already in a call
       if (this.consultationId === data.consultationId && this.peerConnection) {
@@ -466,6 +617,33 @@ class WebRTCService {
         );
         await this.handleOffer(data.offer);
         return;
+      }
+
+      // If we don't have a peer connection but the consultation ID matches, initialize WebRTC first
+      if (this.consultationId === data.consultationId && !this.peerConnection) {
+        console.log(
+          '📞 Consultation ID matches but no peer connection - initializing WebRTC...',
+        );
+        try {
+          // Initialize WebRTC as answerer (not initiator)
+          await this.initialize(
+            data.consultationId,
+            this.mode || 'video',
+            false,
+          );
+
+          // Now process the offer
+          if (this.peerConnection) {
+            console.log('📞 WebRTC initialized, processing offer...');
+            await this.handleOffer(data.offer);
+            return;
+          }
+        } catch (error) {
+          console.error(
+            '❌ Failed to initialize WebRTC for incoming offer:',
+            error,
+          );
+        }
       }
 
       // Store pending offer for manual acceptance like web app
@@ -495,17 +673,16 @@ class WebRTCService {
 
     // Enhanced offer creation request handler
     socket.on('webrtc:create-offer-request', async data => {
-      console.log('🚀 Received offer creation request:', data);
+      console.log('Received offer creation request:', data);
 
       if (this.consultationId === data.consultationId && this.peerConnection) {
-        console.log('📞 Creating offer as requested...');
         await this.createOffer();
       }
     });
 
     // Handle call acceptance from mobile provider
     socket.on('consultation:call-accepted', async data => {
-      console.log('✅ Call accepted notification received:', data);
+      console.log('Call accepted notification received:', data);
 
       // If we're the initiator (client calling provider), create offer when provider accepts
       if (
@@ -513,8 +690,6 @@ class WebRTCService {
         this.consultationId === data.consultationId &&
         this.peerConnection
       ) {
-        console.log('📞 Provider accepted call - creating WebRTC offer...');
-
         // Small delay to ensure provider is ready
         setTimeout(async () => {
           try {
@@ -527,6 +702,9 @@ class WebRTCService {
             );
           }
         }, 1000);
+      } else if (!this.isInitiator) {
+        // If we're not the initiator (answerer), just wait for offer
+        console.log('📞 Call accepted - waiting for offer as answerer...');
       }
     });
 
@@ -573,10 +751,73 @@ class WebRTCService {
     console.log('🔗 Creating peer connection...');
 
     if (!webrtcAvailable || !RTCPeerConnection) {
-      throw new Error('WebRTC not available');
+      const errorDetails =
+        webrtcError ||
+        'WebRTC not available - react-native-webrtc not installed or not working';
+      const error = new Error(
+        `Failed to initialize peer connection: ${errorDetails}`,
+      );
+      console.error('❌ WebRTC Error:', error.message);
+
+      // Provide actionable error messages
+      if (errorDetails.includes('not found')) {
+        console.error(
+          '💡 Fix: Install WebRTC library - npm install react-native-webrtc',
+        );
+      } else if (errorDetails.includes('Missing components')) {
+        console.error(
+          '💡 Fix: Reinstall WebRTC library - npm install react-native-webrtc && npx react-native clean',
+        );
+      } else if (errorDetails.includes('test failed')) {
+        console.error(
+          '💡 Fix: Test on real device (not emulator) or check device compatibility',
+        );
+      }
+
+      throw error;
     }
 
-    this.peerConnection = new RTCPeerConnection(this.configuration);
+    try {
+      console.log(
+        '🔗 Using configuration:',
+        JSON.stringify(this.configuration, null, 2),
+      );
+      this.peerConnection = new RTCPeerConnection(this.configuration);
+      console.log('✅ Peer connection created successfully');
+
+      // Verify the peer connection was created properly
+      if (!this.peerConnection) {
+        throw new Error('Peer connection creation returned null');
+      }
+
+      console.log('🔍 Peer connection initial state:', {
+        connectionState: this.peerConnection.connectionState,
+        signalingState: this.peerConnection.signalingState,
+        iceConnectionState: this.peerConnection.iceConnectionState,
+        iceGatheringState: this.peerConnection.iceGatheringState,
+      });
+    } catch (error) {
+      console.error('❌ Failed to create peer connection:', error);
+
+      // Provide specific error guidance
+      if (error.message.includes('Constructor')) {
+        throw new Error(
+          `Failed to initialize peer connection: RTCPeerConnection constructor failed. Check WebRTC library installation.`,
+        );
+      } else if (error.message.includes('iceServers')) {
+        throw new Error(
+          `Failed to initialize peer connection: Invalid ICE server configuration. Check network connectivity.`,
+        );
+      } else if (error.message.includes('not supported')) {
+        throw new Error(
+          `Failed to initialize peer connection: WebRTC not supported on this device. Try on a real device.`,
+        );
+      } else {
+        throw new Error(
+          `Failed to initialize peer connection: ${error.message}`,
+        );
+      }
+    }
 
     // Handle ICE candidates
     this.peerConnection.onicecandidate = event => {
@@ -585,16 +826,17 @@ class WebRTCService {
 
         const socket = chatSocketService.getSocket();
         if (socket && socket.connected) {
-          // Send in both formats for cross-platform compatibility
-          socket.emit('webrtc:ice-candidate', {
+          // CRITICAL FIX: Send ICE candidates in web-compatible format for mobile-to-web calls
+          const candidateData = {
             consultationId: this.consultationId,
             candidate: event.candidate,
-          });
+            from: 'mobile-client',
+            timestamp: new Date().toISOString(),
+          };
 
-          socket.emit('ice-candidate', {
-            consultationId: this.consultationId,
-            candidate: event.candidate,
-          });
+          // Send in both formats for cross-platform compatibility
+          socket.emit('webrtc:ice-candidate', candidateData);
+          socket.emit('ice-candidate', candidateData);
         } else {
           // Queue ICE candidates if socket not ready
           this.queuedIceCandidates.push(event.candidate);
@@ -607,16 +849,17 @@ class WebRTCService {
           const socket = chatSocketService.getSocket();
           if (socket && socket.connected) {
             this.queuedIceCandidates.forEach(candidate => {
-              // Send in both formats for cross-platform compatibility
-              socket.emit('webrtc:ice-candidate', {
+              // CRITICAL FIX: Send queued ICE candidates in web-compatible format
+              const candidateData = {
                 consultationId: this.consultationId,
                 candidate: candidate,
-              });
+                from: 'mobile-client',
+                timestamp: new Date().toISOString(),
+              };
 
-              socket.emit('ice-candidate', {
-                consultationId: this.consultationId,
-                candidate: candidate,
-              });
+              // Send in both formats for cross-platform compatibility
+              socket.emit('webrtc:ice-candidate', candidateData);
+              socket.emit('ice-candidate', candidateData);
             });
             this.queuedIceCandidates = [];
           }
@@ -649,12 +892,13 @@ class WebRTCService {
       if (!this.peerConnection) return;
 
       const state = this.peerConnection.connectionState;
-      console.log('🔗 Connection state changed:', state);
+      console.log('🔗 MOBILE: Peer connection state changed:', state);
 
       this.connectionState = state;
       this.onConnectionStateChange?.(state);
 
       if (state === 'connected') {
+        console.log('✅ MOBILE: Peer connection CONNECTED - call established!');
         this.isConnecting = false;
         this.reconnectAttempts = 0;
 
@@ -665,19 +909,28 @@ class WebRTCService {
         }
 
         this.onNotification?.('Call connected successfully!', 'success');
+      } else if (state === 'connecting') {
+        console.log('🔄 MOBILE: Peer connection CONNECTING...');
+        this.isConnecting = true;
+        this.onNotification?.('Establishing connection...', 'info');
       } else if (state === 'disconnected') {
+        console.log('⚠️ MOBILE: Peer connection DISCONNECTED');
         this.onNotification?.(
           'Connection lost, attempting to reconnect...',
           'warning',
         );
         this.attemptReconnection();
       } else if (state === 'failed') {
+        console.log('❌ MOBILE: Peer connection FAILED');
+        this.isConnecting = false;
         this.onNotification?.(
           'Call connection failed. Please try again.',
           'error',
         );
         this.handleConnectionFailure();
       } else if (state === 'closed') {
+        console.log('🔚 MOBILE: Peer connection CLOSED');
+        this.isConnecting = false;
         this.onNotification?.('Call ended', 'info');
         this.cleanup();
       }
@@ -689,17 +942,57 @@ class WebRTCService {
       if (!this.peerConnection) return;
 
       const state = this.peerConnection.iceConnectionState;
-      console.log('🧊 ICE connection state changed:', state);
+      console.log('🧊 MOBILE: ICE connection state changed:', state);
 
       this.iceConnectionState = state;
       this.onIceConnectionStateChange?.(state);
 
       if (state === 'connected' || state === 'completed') {
+        console.log('✅ MOBILE: ICE connection established - media can flow!');
         this.isConnecting = false;
+
+        // CRITICAL FIX: Set peer connection state to connected when ICE connects
+        // This ensures the UI updates properly
+        if (this.connectionState !== 'connected') {
+          console.log(
+            '🔧 MOBILE: Updating connection state to connected via ICE',
+          );
+          this.connectionState = 'connected';
+          this.onConnectionStateChange?.('connected');
+        }
+
         this.onNotification?.('Connection established!', 'success');
+      } else if (state === 'checking') {
+        console.log('🔍 MOBILE: ICE checking connection paths...');
+        this.isConnecting = true;
+        this.onNotification?.('Connecting...', 'info');
       } else if (state === 'failed') {
+        console.log('❌ MOBILE: ICE connection failed');
+        this.isConnecting = false;
         this.onNotification?.('Connection failed. Retrying...', 'warning');
         this.attemptReconnection();
+      } else if (state === 'disconnected') {
+        console.log('⚠️ MOBILE: ICE connection disconnected');
+        this.onNotification?.(
+          'Connection interrupted, reconnecting...',
+          'warning',
+        );
+
+        // Attempt ICE restart after a short delay
+        setTimeout(() => {
+          if (
+            this.peerConnection &&
+            this.peerConnection.iceConnectionState === 'disconnected'
+          ) {
+            console.log('🔄 MOBILE: Attempting ICE restart...');
+            try {
+              this.peerConnection.restartIce();
+            } catch (error) {
+              console.error('❌ MOBILE: ICE restart failed:', error);
+              this.attemptReconnection();
+            }
+          }
+        }, 2000);
       }
     };
 
@@ -815,21 +1108,25 @@ class WebRTCService {
       if (socket && socket.connected) {
         console.log('📤 Sending offer to consultation:', this.consultationId);
 
-        // Send in both formats for cross-platform compatibility
+        // CRITICAL FIX: Send offer in web-compatible format for mobile-to-web calls
         const offerData = {
           consultationId: this.consultationId,
           offer: offer,
           from: 'mobile-client',
           type: this.mode,
+          timestamp: new Date().toISOString(),
         };
 
-        // Primary format for web app compatibility
+        // Primary format for web app compatibility (MOST IMPORTANT)
         socket.emit('webrtc:offer', offerData);
 
         // Alternative format for mobile-to-mobile compatibility
         socket.emit('offer', offerData);
 
-        console.log('📤 Offer sent in both formats:', offerData);
+        console.log(
+          '📤 Offer sent in both formats for cross-platform compatibility:',
+          offerData,
+        );
         this.onNotification?.(
           'Call offer sent. Waiting for response...',
           'info',
@@ -851,13 +1148,16 @@ class WebRTCService {
   // Handle received offer like web app
   async handleOffer(offer) {
     try {
-      console.log('📞 Handling WebRTC offer...');
+      console.log('📞 Handling WebRTC offer...', {
+        signalingState: this.peerConnection?.signalingState,
+        hasRemoteDescription: !!this.peerConnection?.remoteDescription,
+      });
 
       if (!this.peerConnection) {
         throw new Error('Peer connection not initialized');
       }
 
-      // Check if we already have a remote description to prevent duplicate processing
+      // CRITICAL FIX: Check if we already have a remote description to prevent duplicate processing
       if (this.peerConnection.remoteDescription) {
         console.log(
           '⚠️ Remote description already set, ignoring duplicate offer',
@@ -865,12 +1165,29 @@ class WebRTCService {
         return;
       }
 
-      // Check signaling state to prevent setting offer in wrong state
-      if (this.peerConnection.signalingState !== 'stable') {
+      // CRITICAL FIX: More robust signaling state check
+      const currentState = this.peerConnection.signalingState;
+      if (currentState !== 'stable' && currentState !== 'have-local-offer') {
         console.log(
-          `⚠️ Cannot set offer in signaling state: ${this.peerConnection.signalingState}`,
+          `⚠️ Cannot set offer in signaling state: ${currentState}, ignoring`,
         );
         return;
+      }
+
+      // CRITICAL FIX: If we're in have-local-offer state, we need to handle this as a glare condition
+      if (currentState === 'have-local-offer') {
+        console.log('🔄 Handling glare condition - both sides sent offers');
+        // In glare condition, the side with the lower session ID should act as answerer
+        // For simplicity, mobile will always act as answerer in glare condition
+        try {
+          await this.peerConnection.setLocalDescription({ type: 'rollback' });
+          console.log('✅ Rolled back local offer to handle glare');
+        } catch (rollbackError) {
+          console.log(
+            '⚠️ Rollback failed, continuing anyway:',
+            rollbackError.message,
+          );
+        }
       }
 
       await this.peerConnection.setRemoteDescription(
@@ -885,18 +1202,21 @@ class WebRTCService {
       // Send answer via socket - CROSS-PLATFORM COMPATIBILITY
       const socket = chatSocketService.getSocket();
       if (socket && socket.connected) {
+        // CRITICAL FIX: Send answer in web-compatible format for mobile-to-web calls
+        const answerData = {
+          consultationId: this.consultationId,
+          answer: answer,
+          from: 'mobile-client',
+          timestamp: new Date().toISOString(),
+        };
+
         // Send in both formats for cross-platform compatibility
-        socket.emit('webrtc:answer', {
-          consultationId: this.consultationId,
-          answer: answer,
-        });
+        socket.emit('webrtc:answer', answerData);
+        socket.emit('answer', answerData);
 
-        socket.emit('answer', {
-          consultationId: this.consultationId,
-          answer: answer,
-        });
-
-        console.log('📤 Answer sent in both mobile and web formats');
+        console.log(
+          '📤 Answer sent in both mobile and web formats for cross-platform compatibility',
+        );
         this.onNotification?.('Answering call...', 'info');
       } else {
         throw new Error('Socket not connected');
@@ -906,6 +1226,18 @@ class WebRTCService {
       await this.processQueuedIceCandidates();
     } catch (error) {
       console.error('❌ Error handling offer:', error);
+
+      // CRITICAL FIX: Don't throw error for state-related issues, just log them
+      if (
+        error.message.includes('wrong state') ||
+        error.message.includes('InvalidStateError')
+      ) {
+        console.log(
+          'ℹ️ Offer handling failed due to state issue, but connection may still work',
+        );
+        return;
+      }
+
       this.onError?.(error);
       throw error;
     }
@@ -1323,8 +1655,6 @@ class WebRTCService {
 
   // Cleanup resources like web app
   cleanup() {
-    console.log('🧹 Cleaning up WebRTC resources...');
-
     // Stop call timer
     this.stopCallTimer();
 
@@ -1346,13 +1676,18 @@ class WebRTCService {
       this.peerConnection = null;
     }
 
-    // Clear state
+    // CRITICAL: Reset ALL state variables for subsequent calls
     this.remoteStream = null;
     this.consultationId = null;
     this.callStartTime = null;
     this.isConnecting = false;
     this.reconnectAttempts = 0;
     this.queuedIceCandidates = [];
+    this.isInitiator = false;
+    this.callMode = null;
+    this.connectionState = 'new';
+    this.iceConnectionState = 'new';
+    this.isWebRTCInitialized = false;
 
     // Remove socket listeners
     const socket = chatSocketService.getSocket();
@@ -1362,9 +1697,40 @@ class WebRTCService {
       socket.removeAllListeners('webrtc:ice-candidate');
       socket.removeAllListeners('webrtc:video-upgrade-offer');
       socket.removeAllListeners('webrtc:video-upgrade-answer');
+      socket.removeAllListeners('consultation:ended');
+      socket.removeAllListeners('consultation:call-timeout');
+      socket.removeAllListeners('consultation:call-rejected');
     }
 
-    console.log('✅ WebRTC cleanup completed');
+    // Reset callbacks to prevent stale references
+    this.onLocalStream = null;
+    this.onRemoteStream = null;
+    this.onConnectionStateChange = null;
+    this.onIceConnectionStateChange = null;
+    this.onCallTimer = null;
+    this.onNotification = null;
+    this.onError = null;
+  }
+
+  // Reset service for subsequent calls
+  reset() {
+    // Cleanup existing resources
+    this.cleanup();
+
+    // Reinitialize core properties
+    this.peerConnection = null;
+    this.localStream = null;
+    this.remoteStream = null;
+    this.consultationId = null;
+    this.callMode = null;
+    this.isInitiator = false;
+    this.isConnecting = false;
+    this.connectionState = 'new';
+    this.iceConnectionState = 'new';
+    this.callStartTime = null;
+    this.reconnectAttempts = 0;
+    this.queuedIceCandidates = [];
+    this.isWebRTCInitialized = false;
   }
 
   // Get connection stats
@@ -1380,7 +1746,23 @@ class WebRTCService {
     };
   }
 
-  // Update consultation ID if it changes
+  // Ensure WebRTC is initialized for incoming offers
+  async ensureInitialized(consultationId, mode = 'video') {
+    if (!this.peerConnection || this.consultationId !== consultationId) {
+      console.log(
+        '🔄 Ensuring WebRTC is initialized for consultation:',
+        consultationId,
+      );
+
+      // Update consultation ID
+      this.updateConsultationId(consultationId);
+
+      // Initialize if not already done
+      if (!this.peerConnection) {
+        await this.initialize(consultationId, mode, false); // Always answerer for incoming offers
+      }
+    }
+  }
   updateConsultationId(consultationId) {
     if (consultationId && consultationId !== this.consultationId) {
       console.log('🔄 Updating WebRTC consultation ID:', consultationId);
@@ -1490,11 +1872,60 @@ class WebRTCService {
   getWebRTCStatus() {
     return {
       available: webrtcAvailable,
+      error: webrtcError,
       mediaDevices: !!mediaDevices,
       RTCPeerConnection: !!RTCPeerConnection,
       RTCIceCandidate: !!RTCIceCandidate,
       RTCSessionDescription: !!RTCSessionDescription,
+      detailedStatus: {
+        libraryLoaded: !!require('react-native-webrtc'),
+        componentsAvailable: {
+          mediaDevices: !!mediaDevices,
+          RTCPeerConnection: !!RTCPeerConnection,
+          RTCIceCandidate: !!RTCIceCandidate,
+          RTCSessionDescription: !!RTCSessionDescription,
+        },
+        lastError: webrtcError,
+        recommendations: this.getWebRTCRecommendations(),
+      },
     };
+  }
+
+  // Get recommendations based on WebRTC status
+  getWebRTCRecommendations() {
+    const recommendations = [];
+
+    if (!webrtcAvailable) {
+      if (webrtcError?.includes('not found')) {
+        recommendations.push(
+          'Install WebRTC library: npm install react-native-webrtc',
+        );
+        recommendations.push('Rebuild the app: npx react-native run-android');
+      } else if (webrtcError?.includes('Missing components')) {
+        recommendations.push(
+          'Reinstall WebRTC: npm install react-native-webrtc',
+        );
+        recommendations.push(
+          'Clean and rebuild: npx react-native clean && npx react-native run-android',
+        );
+      } else if (webrtcError?.includes('test failed')) {
+        recommendations.push('Test on a real device (not emulator)');
+        recommendations.push('Check device compatibility with WebRTC');
+        recommendations.push(
+          'Ensure camera/microphone permissions are granted',
+        );
+      } else {
+        recommendations.push(
+          'Check WebRTC installation and device compatibility',
+        );
+        recommendations.push('Try restarting the app');
+        recommendations.push('Test on a different device');
+      }
+    } else {
+      recommendations.push('WebRTC is working properly');
+    }
+
+    return recommendations;
   }
 }
 

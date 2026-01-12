@@ -18,7 +18,6 @@ import {
   FONT_SIZES,
   BORDER_RADIUS,
 } from '../../config/constants';
-import { selectUser } from '../../store/slices/authSlice';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 

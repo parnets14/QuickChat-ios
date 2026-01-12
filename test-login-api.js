@@ -4,7 +4,7 @@ const axios = require('axios');
 const testLogin = async () => {
   console.log('🧪 Testing login API endpoint...');
 
-  const baseUrl = 'http://192.168.1.60:5001/api';
+  const baseUrl = 'https://skillhub-a00h.onrender.com/api';
 
   try {
     console.log(`📡 Testing login at: ${baseUrl}/auth/login`);
@@ -45,9 +45,12 @@ const testLogin = async () => {
     // Test if the server is reachable at all
     try {
       console.log('\n🔄 Testing basic server connectivity...');
-      const pingResponse = await axios.get(`http://192.168.1.60:5001`, {
-        timeout: 5000,
-      });
+      const pingResponse = await axios.get(
+        `https://skillhub-a00h.onrender.com`,
+        {
+          timeout: 5000,
+        },
+      );
       console.log('✅ Server is reachable');
     } catch (pingError) {
       console.error('❌ Server is not reachable:', pingError.message);

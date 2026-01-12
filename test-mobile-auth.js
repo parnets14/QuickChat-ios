@@ -7,7 +7,7 @@
 
 const axios = require('axios');
 
-const API_BASE_URL = 'http://192.168.1.60:5001/api';
+const API_BASE_URL = 'https://skillhub-a00h.onrender.com/api';
 
 // Test credentials (use your actual test credentials)
 const TEST_CREDENTIALS = {

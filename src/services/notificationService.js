@@ -187,6 +187,17 @@ class NotificationService {
     const diffInWeeks = Math.floor(diffInDays / 7);
     return `${diffInWeeks}w ago`;
   }
+
+  // Show incoming call notification (placeholder for system notifications)
+  showIncomingCallNotification(callData) {
+    // This is a placeholder function for system-level notifications
+    // In a production app, this would integrate with native notification systems
+    console.log('📞 System notification for incoming call:', callData);
+
+    // For now, we rely on the in-app modal for incoming call notifications
+    // Future enhancement: integrate with React Native push notifications
+    return Promise.resolve();
+  }
 }
 
 export default new NotificationService();

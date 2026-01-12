@@ -4,7 +4,7 @@ const io = require('socket.io-client');
 async function testIncomingCallIntegration() {
   console.log('🧪 Testing Incoming Call Integration...\n');
 
-  const BACKEND_URL = 'http://192.168.1.60:5001';
+  const BACKEND_URL = 'https://skillhub-a00h.onrender.com';
 
   try {
     console.log('1️⃣ Testing Mobile Authentication...');

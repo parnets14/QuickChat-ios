@@ -171,32 +171,21 @@ class IncomingCallService {
     socket.emit('ping', response => {
       console.log('📞 Socket ping response:', response);
     });
-
-    console.log('✅ Socket listeners set up for incoming calls');
   }
 
-  // Handle incoming call
+  // Handle incoming call - Auto-accept for professional experience
   handleIncomingCall(callData) {
     try {
-      console.log('📞 ===== INCOMING CALL DEBUG =====');
-      console.log(
-        '📞 Raw call data received:',
-        JSON.stringify(callData, null, 2),
-      );
+      console.log('📞 ===== INCOMING CALL =====');
+      console.log('📞 Call data:', JSON.stringify(callData, null, 2));
 
       const state = store.getState();
       const currentUser = state.auth.user;
       const currentUserId = currentUser?._id || currentUser?.id;
 
-      console.log('📞 Current user info:', {
-        currentUserId,
-        userFullName: currentUser?.fullName,
-        userName: currentUser?.name,
-      });
-
       // Handle different call data formats
       const callerId = callData.from || callData.clientId;
-      const targetUserId = callData.to || callData.providerId || currentUserId; // Default to current user if no target
+      const targetUserId = callData.to || callData.providerId || currentUserId;
       const callerName = callData.fromName || callData.clientName;
       const targetName =
         callData.toName ||
@@ -216,35 +205,30 @@ class IncomingCallService {
         callerName,
         targetName,
         isForCurrentUser: targetUserIdStr === currentUserIdStr,
-        isFromCurrentUser: callerIdStr === currentUserIdStr,
-        callData,
       });
 
-      // Normalize call data for consistent format
+      // Normalize call data
       const normalizedCallData = {
         ...callData,
         from: callerId,
         to: targetUserId,
         fromName: callerName,
-        toName: targetName, // Add provider name
-        callType: callData.callType || callData.type || 'audio',
+        toName: targetName,
+        callType: callData.callType || callData.type || 'video',
         rate: callData.rate || callData.amount || 0,
         amount: callData.amount || callData.rate || 0,
         clientPhoto: callData.clientPhoto || callData.fromPhoto,
         timestamp: Date.now(),
       };
 
-      // Show incoming call if:
-      // 1. It's specifically for current user, OR
-      // 2. No target specified (assume it's for current user), OR
-      // 3. Missing user ID information (show anyway with warning)
+      // Check if call is for current user
       const shouldShowCall =
-        targetUserIdStr === currentUserIdStr || // Explicitly for current user
-        !targetUserId || // No target specified
-        (!callerId && !targetUserId); // Missing user ID info
+        targetUserIdStr === currentUserIdStr ||
+        !targetUserId ||
+        (!callerId && !targetUserId);
 
       if (shouldShowCall) {
-        console.log('📞 ✅ Showing incoming call notification');
+        console.log('📞 ✅ Showing incoming call modal');
 
         // Store current call data
         this.currentCall = normalizedCallData;
@@ -252,25 +236,85 @@ class IncomingCallService {
         // Emit event to show incoming call modal
         this.emit('incoming_call', this.currentCall);
 
-        // Show system notification as backup
+        // Show system notification with ringtone
         this.showSystemNotification(normalizedCallData);
       } else if (callerIdStr === currentUserIdStr) {
         console.log('📞 ❌ Ignoring call - self-call detected');
       } else {
-        console.log('📞 ⚠️ Missing user ID information, showing call anyway');
-
-        // Store current call data
-        this.currentCall = normalizedCallData;
-
-        // Emit event to show incoming call modal
-        this.emit('incoming_call', this.currentCall);
-
-        // Show system notification as backup
-        this.showSystemNotification(normalizedCallData);
+        console.log('📞 ⚠️ Call not for current user, ignoring');
       }
     } catch (error) {
       console.error('❌ Error handling incoming call:', error);
     }
+  }
+
+  // Accept current call
+  acceptCall() {
+    if (!this.currentCall) {
+      console.warn('No current call to accept');
+      return;
+    }
+
+    // Prevent duplicate acceptance
+    if (this.currentCall.isAccepting) {
+      console.warn('Call is already being accepted, ignoring duplicate');
+      return;
+    }
+
+    // Mark as accepting to prevent duplicates
+    this.currentCall.isAccepting = true;
+
+    console.log('Accepting call:', this.currentCall.consultationId);
+
+    // Stop vibration
+    try {
+      Vibration.cancel();
+    } catch (error) {
+      console.log('Could not cancel vibration:', error);
+    }
+
+    // CRITICAL: Reset WebRTC service before accepting new call
+    const webrtcService = require('./webrtcService').default;
+    if (webrtcService) {
+      console.log('🔄 Resetting WebRTC service before accepting call...');
+      webrtcService.reset();
+    }
+
+    const socket = chatSocketService.getSocket();
+    if (socket && socket.connected) {
+      // Send acceptance in multiple formats for maximum compatibility
+      const acceptanceData = {
+        consultationId: this.currentCall.consultationId,
+        from: this.currentCall.to, // Provider (mobile user)
+        to: this.currentCall.from, // Client (web user)
+        providerId: this.currentCall.to,
+        clientId: this.currentCall.from,
+        accepted: true,
+        acceptedBy: 'provider',
+        acceptedByName: this.currentCall.providerName || 'Provider',
+        timestamp: new Date().toISOString(),
+        source: 'mobile-app',
+        callType: this.currentCall.type || 'video',
+      };
+
+      // Send acceptance events
+      socket.emit('consultation:call-accept', acceptanceData);
+      socket.emit('consultation:call-accepted', acceptanceData);
+      socket.emit('webrtc:call-accepted', acceptanceData);
+
+      console.log('Call acceptance events sent to caller');
+    } else {
+      console.warn('Socket not connected, cannot send acceptance');
+    }
+
+    // Store call data for navigation before clearing
+    const callDataForNavigation = { ...this.currentCall };
+
+    // Emit event for UI to handle
+    this.emit('call_accepted', callDataForNavigation);
+
+    // Clear current call immediately to prevent duplicate processing
+    this.currentCall = null;
   }
 
   // Handle call cancellation
@@ -333,14 +377,23 @@ class IncomingCallService {
     }
   }
 
-    // Accept current call
+  // Accept current call
   acceptCall() {
     if (!this.currentCall) {
-      console.warn('⚠️ No current call to accept');
+      console.warn('No current call to accept');
       return;
     }
 
-    console.log('📞 Accepting call:', this.currentCall.consultationId);
+    // Prevent duplicate acceptance
+    if (this.currentCall.isAccepting) {
+      console.warn('Call is already being accepted, ignoring duplicate');
+      return;
+    }
+
+    // Mark as accepting to prevent duplicates
+    this.currentCall.isAccepting = true;
+
+    console.log('Accepting call:', this.currentCall.consultationId);
 
     // Stop vibration
     try {
@@ -349,10 +402,15 @@ class IncomingCallService {
       console.log('Could not cancel vibration:', error);
     }
 
+    // CRITICAL: Reset WebRTC service before accepting new call
+    const webrtcService = require('./webrtcService').default;
+    if (webrtcService) {
+      console.log('🔄 Resetting WebRTC service before accepting call...');
+      webrtcService.reset();
+    }
+
     const socket = chatSocketService.getSocket();
     if (socket && socket.connected) {
-      console.log('📞 Socket connected, sending acceptance events...');
-      
       // Send acceptance in multiple formats for maximum compatibility
       const acceptanceData = {
         consultationId: this.currentCall.consultationId,
@@ -368,19 +426,12 @@ class IncomingCallService {
         callType: this.currentCall.type || 'video',
       };
 
-      // Send primary acceptance event
+      // Send acceptance events
       socket.emit('consultation:call-accept', acceptanceData);
-      console.log('📞 Sent consultation:call-accept event');
-
-      // Send alternative format for compatibility
       socket.emit('consultation:call-accepted', acceptanceData);
-      console.log('📞 Sent consultation:call-accepted event');
-
-      // Send WebRTC-specific acceptance event
       socket.emit('webrtc:call-accepted', acceptanceData);
-      console.log('📞 Sent webrtc:call-accepted event');
 
-      // CRITICAL: Also emit a direct trigger for offer creation
+      // Also emit a direct trigger for offer creation
       socket.emit('webrtc:create-offer-request', {
         consultationId: this.currentCall.consultationId,
         from: this.currentCall.to, // Provider requesting offer from client
@@ -388,11 +439,10 @@ class IncomingCallService {
         requestedBy: 'mobile-provider',
         timestamp: new Date().toISOString(),
       });
-      console.log('📞 Sent webrtc:create-offer-request event');
 
-      console.log('📞 All call acceptance events sent to caller');
+      console.log('Call acceptance events sent to caller');
     } else {
-      console.warn('⚠️ Socket not connected, cannot send acceptance');
+      console.warn('Socket not connected, cannot send acceptance');
     }
 
     // Store call data for navigation before clearing
@@ -401,11 +451,8 @@ class IncomingCallService {
     // Emit event for UI to handle
     this.emit('call_accepted', callDataForNavigation);
 
-    // Clear current call after a delay to prevent duplicate processing
-    setTimeout(() => {
-      this.currentCall = null;
-      console.log('📞 Current call data cleared after acceptance');
-    }, 2000);
+    // Clear current call immediately to prevent duplicate processing
+    this.currentCall = null;
   }
 
   // Reject current call

@@ -7,8 +7,8 @@
 
 const axios = require('axios');
 
-const API_BASE_URL = 'http://192.168.1.60:5001/api';
-const BACKEND_URL = 'http://192.168.1.60:5001';
+const API_BASE_URL = 'https://skillhub-a00h.onrender.com/api';
+const BACKEND_URL = 'https://skillhub-a00h.onrender.com';
 
 console.log('🌐 Testing network connection to backend...\n');
 

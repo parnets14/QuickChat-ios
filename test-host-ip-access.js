@@ -8,8 +8,8 @@ async function testHostIPAccess() {
   console.log('🌐 Testing host machine IP accessibility...\n');
 
   const testUrls = [
-    'http://192.168.1.60:5001/api/users/search?limit=1',
-    'http://192.168.1.60:5001/uploads/file-1767165898822-988947572.jpg',
+    'https://skillhub-a00h.onrender.com/api/users/search?limit=1',
+    'https://skillhub-a00h.onrender.com/uploads/file-1767165898822-988947572.jpg',
     'http://10.0.2.2:5001/api/users/search?limit=1',
     'http://10.0.2.2:5001/uploads/file-1767165898822-988947572.jpg',
   ];

@@ -1,7 +1,7 @@
 async function checkLoginResponse() {
   console.log('🔍 Checking Login Response Format...\n');
 
-  const BACKEND_URL = 'http://192.168.1.60:5001';
+  const BACKEND_URL = 'https://skillhub-a00h.onrender.com';
 
   try {
     const loginResponse = await fetch(`${BACKEND_URL}/api/auth/login`, {

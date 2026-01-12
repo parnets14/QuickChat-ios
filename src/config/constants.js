@@ -26,8 +26,8 @@ const getNetworkConfig = () => {
       };
     } else {
       return {
-        baseUrl: 'http://192.168.1.60:5001/api',
-        socketUrl: 'http://192.168.1.60:5001',
+        baseUrl: 'https://skillhub-a00h.onrender.com/api',
+        socketUrl: 'https://skillhub-a00h.onrender.com',
       };
     }
   } else {

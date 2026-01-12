@@ -326,7 +326,7 @@ export const fixImageUrl = url => {
   // If URL is relative, prepend the base URL with host machine IP
   if (url.startsWith('/uploads/')) {
     const baseUrl = __DEV__
-      ? 'http://192.168.1.60:5001'
+      ? 'https://skillhub-a00h.onrender.com'
       : 'https://skillhub-a00h.onrender.com';
     fixedUrl = `${baseUrl}${url}`;
     console.log('🖼️ Added base URL to relative path:', fixedUrl);
