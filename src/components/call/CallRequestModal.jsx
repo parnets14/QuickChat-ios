@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
-import { useSelector } from 'react-redux';
 import VectorIcon from '../common/VectorIcon';
 import {
   COLORS,
@@ -18,9 +17,18 @@ import {
   FONT_SIZES,
   BORDER_RADIUS,
 } from '../../config/constants';
-import { selectUser } from '../../store/slices/authSlice';
 import api from '../../services/api';
 import chatSocketService from '../../services/chatSocket';
+
+// Ensure all required colors are defined with fallbacks
+const safeColors = {
+  textSecondary: COLORS?.textSecondary || '#6b7280',
+  surface: COLORS?.surface || '#FFFFFF',
+  primary: COLORS?.primary || '#0966FF',
+  warning: COLORS?.warning || '#f59e0b',
+  textPrimary: COLORS?.textPrimary || '#1f2937',
+  ...COLORS,
+};
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -31,27 +39,63 @@ const CallRequestModal = ({
   onClose,
   onCallStarted,
 }) => {
-  const user = useSelector(selectUser);
   const [loading, setLoading] = useState(false);
   const [isFirstTime, setIsFirstTime] = useState(false);
   const [checkingFirstTime, setCheckingFirstTime] = useState(true);
 
-  // Get call rate
-  const callRate =
+  // Ensure callType is always a valid string
+  const safeCallType = String(callType || 'audio').toLowerCase();
+
+  // Get call rate - ensure it's always a valid finite number
+  const rawCallRate =
     provider?.rates?.perMinute?.audioVideo ||
-    provider?.rates?.perMinute?.[callType] ||
-    provider?.rates?.[callType] ||
+    provider?.rates?.perMinute?.[safeCallType] ||
+    provider?.rates?.[safeCallType] ||
     0;
 
-  const isFreeCall = callRate === 0;
+  const callRate = Number(rawCallRate);
+  const safeCallRate =
+    !isNaN(callRate) && isFinite(callRate) && callRate >= 0 ? callRate : 0;
+
+  // Ensure provider data is safe for text rendering
+  const safeProviderName = (() => {
+    const rawName = provider?.fullName || provider?.name;
+    if (rawName === null || rawName === undefined) return 'Provider';
+    const stringName = String(rawName);
+    if (
+      stringName === '[object Object]' ||
+      stringName === 'false' ||
+      stringName === 'true'
+    ) {
+      return 'Provider';
+    }
+    return stringName || 'Provider';
+  })();
+
+  const safeProviderProfession = (() => {
+    const rawProfession = provider?.profession;
+    if (rawProfession === null || rawProfession === undefined)
+      return 'Healthcare Professional';
+    const stringProfession = String(rawProfession);
+    if (
+      stringProfession === '[object Object]' ||
+      stringProfession === 'false' ||
+      stringProfession === 'true'
+    ) {
+      return 'Healthcare Professional';
+    }
+    return stringProfession || 'Healthcare Professional';
+  })();
+
+  const isFreeCall = safeCallRate === 0;
 
   useEffect(() => {
-    if (visible && provider && callRate > 0) {
+    if (visible && provider && safeCallRate > 0) {
       checkFirstTimeStatus();
     } else {
       setCheckingFirstTime(false);
     }
-  }, [visible, provider, callRate]);
+  }, [visible, provider, safeCallRate]);
 
   const checkFirstTimeStatus = async () => {
     try {
@@ -72,7 +116,48 @@ const CallRequestModal = ({
     try {
       setLoading(true);
 
-      // Step 1: Check if user is already in a call (like web app)
+      // Step 1: Check wallet balance for paid calls (like web app)
+      if (!isFreeCall && !isFirstTime) {
+        console.log('💰 Checking wallet balance for paid call...');
+        try {
+          const walletResponse = await api.get('/wallet/balance');
+          const userWallet = walletResponse.data?.data?.walletBalance || 0;
+
+          console.log('💰 Wallet balance check:', {
+            userWallet,
+            callRate: safeCallRate,
+            canAfford: userWallet >= safeCallRate,
+          });
+
+          if (userWallet < safeCallRate) {
+            Alert.alert(
+              'Insufficient Balance',
+              `You need at least ₹${safeCallRate} in your wallet to start this consultation. Please add money to your wallet first.`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Add Money',
+                  onPress: () => {
+                    onClose();
+                    // Navigate to wallet screen
+                  },
+                },
+              ],
+            );
+            return;
+          }
+        } catch (error) {
+          console.error('Error checking wallet balance:', error);
+          Alert.alert(
+            'Error',
+            'Failed to check wallet balance. Please try again.',
+            [{ text: 'OK' }],
+          );
+          return;
+        }
+      }
+
+      // Step 2: Check if user is already in a call (like web app)
       try {
         const ongoingConsultations = await api.get('/billing/ongoing');
         if (
@@ -99,17 +184,18 @@ const CallRequestModal = ({
         console.log('⚠️ Billing check failed, continuing...');
       }
 
-      // Step 2: Start consultation with billing system (like web app)
+      // Step 3: Start consultation with billing system (like web app)
       console.log('🚀 Starting consultation with billing system...', {
         providerId: provider._id,
-        consultationType: callType,
-        rate: callRate,
+        consultationType: safeCallType,
+        rate: safeCallRate,
         isFree: isFreeCall,
+        isFirstTime,
       });
 
       const consultationData = {
         providerId: provider._id,
-        consultationType: callType,
+        consultationType: safeCallType,
       };
 
       console.log('📞 Creating consultation via billing:', consultationData);
@@ -122,29 +208,35 @@ const CallRequestModal = ({
           consultation.consultationId,
         );
 
-        // Step 3: Send ring notification to provider via socket (like web app)
+        // Step 4: Send ring notification to provider via socket (like web app)
         await sendRingNotification(consultation);
 
-        // Step 4: Navigate to consultation room (mobile app doesn't have billing room)
+        // Step 5: Navigate to consultation room with proper billing params
         const consultationParams = {
           consultationId: consultation.consultationId,
           providerId: provider._id,
-          providerName: provider.fullName || provider.name,
-          mode: callType,
-          consultationType: callType,
-          rate: callRate,
+          providerName: safeProviderName,
+          mode: safeCallType,
+          consultationType: safeCallType,
+          rate: safeCallRate,
           free: isFreeCall,
+          isFirstTime,
           isIncomingCall: false,
+          // Add billing-specific params to match web app
+          billingActive: !isFreeCall,
+          perMinuteRate: safeCallRate,
         };
 
         console.log(
-          '🚀 Starting call with billing params:',
+          '🚀 Starting call with enhanced billing params:',
           consultationParams,
         );
         onCallStarted(consultationParams);
         onClose();
       } else {
-        throw new Error('Failed to create consultation via billing');
+        throw new Error(
+          response.data.message || 'Failed to create consultation via billing',
+        );
       }
     } catch (error) {
       console.error('❌ Error starting call:', error);
@@ -196,34 +288,42 @@ const CallRequestModal = ({
           {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <VectorIcon name="close" size={24} color={COLORS.textSecondary} />
+              <VectorIcon
+                name="close"
+                size={24}
+                color={safeColors.textSecondary}
+              />
             </TouchableOpacity>
           </View>
 
           {/* Provider Info */}
           <View style={styles.providerInfo}>
             <View style={styles.avatarContainer}>
-              {provider.profilePhoto ? (
+              {provider?.profilePhoto ? (
                 <Image
                   source={{ uri: provider.profilePhoto }}
                   style={styles.avatar}
                 />
               ) : (
                 <View style={styles.avatarPlaceholder}>
-                  <VectorIcon name="person" size={40} color={COLORS.surface} />
+                  <VectorIcon
+                    name="person"
+                    size={40}
+                    color={safeColors.surface}
+                  />
                 </View>
               )}
             </View>
 
-            <Text style={styles.providerName}>
-              {provider.fullName || provider.name}
+            <Text style={styles.providerName}>{safeProviderName}</Text>
+
+            <Text style={styles.providerProfession}>
+              {safeProviderProfession}
             </Text>
 
-            <Text style={styles.providerProfession}>{provider.profession}</Text>
-
-            {provider.rating?.average && (
+            {provider?.rating?.average && provider?.rating?.count && (
               <View style={styles.ratingContainer}>
-                <VectorIcon name="star" size={16} color={COLORS.warning} />
+                <VectorIcon name="star" size={16} color={safeColors.warning} />
                 <Text style={styles.ratingText}>
                   {provider.rating.average.toFixed(1)} ({provider.rating.count}{' '}
                   reviews)
@@ -236,13 +336,13 @@ const CallRequestModal = ({
           <View style={styles.callTypeContainer}>
             <View style={styles.callTypeIcon}>
               <VectorIcon
-                name={callType === 'video' ? 'videocam' : 'call'}
+                name={safeCallType === 'video' ? 'videocam' : 'call'}
                 size={24}
-                color={COLORS.primary}
+                color={safeColors.primary}
               />
             </View>
             <Text style={styles.callTypeText}>
-              {callType === 'video' ? 'Video Call' : 'Audio Call'}
+              {String(safeCallType === 'video' ? 'Video Call' : 'Audio Call')}
             </Text>
           </View>
 
@@ -251,14 +351,16 @@ const CallRequestModal = ({
             {checkingFirstTime ? (
               <ActivityIndicator size="small" color={COLORS.primary} />
             ) : (
-              <>
+              <View style={styles.pricingContent}>
                 {isFreeCall ? (
                   <View style={styles.freeCallBadge}>
                     <Text style={styles.freeCallText}>FREE CALL</Text>
                   </View>
                 ) : (
-                  <>
-                    <Text style={styles.priceText}>₹{callRate}/min</Text>
+                  <View style={styles.paidCallContent}>
+                    <Text style={styles.priceText}>
+                      ₹{safeCallRate.toFixed(0)}/min
+                    </Text>
                     {isFirstTime && (
                       <View style={styles.firstTimeBadge}>
                         <Text style={styles.firstTimeText}>
@@ -266,24 +368,26 @@ const CallRequestModal = ({
                         </Text>
                       </View>
                     )}
-                  </>
+                  </View>
                 )}
-              </>
+              </View>
             )}
           </View>
 
           {/* Description */}
           <View style={styles.descriptionContainer}>
             <Text style={styles.descriptionText}>
-              {isFreeCall
-                ? `Start a free ${callType} consultation with ${
-                    provider.fullName || provider.name
-                  }. No charges will be applied.`
-                : isFirstTime
-                ? `Your first minute with ${
-                    provider.fullName || provider.name
-                  } is free! After that, you'll be charged ₹${callRate} per minute.`
-                : `You'll be charged ₹${callRate} per minute for this ${callType} consultation.`}
+              {String(
+                isFreeCall
+                  ? `Start a free ${safeCallType} consultation with ${safeProviderName}. No charges will be applied.`
+                  : isFirstTime
+                  ? `Your first minute with ${safeProviderName} is free! After that, you'll be charged ₹${safeCallRate.toFixed(
+                      0,
+                    )} per minute.`
+                  : `You'll be charged ₹${safeCallRate.toFixed(
+                      0,
+                    )} per minute for this ${safeCallType} consultation.`,
+              )}
             </Text>
           </View>
 
@@ -308,16 +412,16 @@ const CallRequestModal = ({
               {loading ? (
                 <ActivityIndicator size="small" color={COLORS.surface} />
               ) : (
-                <>
+                <View style={styles.startButtonContent}>
                   <VectorIcon
-                    name={callType === 'video' ? 'videocam' : 'call'}
+                    name={safeCallType === 'video' ? 'videocam' : 'call'}
                     size={20}
-                    color={COLORS.surface}
+                    color={safeColors.surface}
                   />
                   <Text style={styles.startButtonText}>
-                    {isFreeCall ? 'Start Call' : 'Pay & Start Call'}
+                    {String(isFreeCall ? 'Start Call' : 'Pay & Start Call')}
                   </Text>
-                </>
+                </View>
               )}
             </TouchableOpacity>
           </View>
@@ -337,7 +441,7 @@ const styles = StyleSheet.create({
   },
 
   modalContainer: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: safeColors.surface,
     borderRadius: BORDER_RADIUS.xl,
     width: screenWidth - SPACING.lg * 2,
     maxWidth: 400,
@@ -372,14 +476,14 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: COLORS.primary,
+    backgroundColor: safeColors.primary,
   },
 
   avatarPlaceholder: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: COLORS.primary,
+    backgroundColor: safeColors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -387,14 +491,14 @@ const styles = StyleSheet.create({
   providerName: {
     fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
+    color: safeColors.textPrimary,
     marginBottom: SPACING.xs,
     textAlign: 'center',
   },
 
   providerProfession: {
     fontSize: FONT_SIZES.md,
-    color: COLORS.textSecondary,
+    color: safeColors.textSecondary,
     marginBottom: SPACING.sm,
     textAlign: 'center',
   },
@@ -521,6 +625,20 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     color: COLORS.surface,
     fontWeight: 'bold',
+  },
+
+  startButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+
+  pricingContent: {
+    alignItems: 'center',
+  },
+
+  paidCallContent: {
+    alignItems: 'center',
   },
 });
 

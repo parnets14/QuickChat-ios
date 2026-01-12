@@ -29,6 +29,7 @@ import GuestDashboardScreen from '../screens/guest/GuestDashboardScreen';
 import GuestWalletScreen from '../screens/guest/GuestWalletScreen';
 import GuestChatsScreen from '../screens/guest/GuestChatsScreen';
 import GuestChatScreen from '../screens/guest/GuestChatScreen';
+import GuestProfileEditScreen from '../screens/guest/GuestProfileEditScreen';
 
 import { selectIsGuest } from '../store/slices/authSlice';
 import { selectConversations } from '../store/slices/chatSlice';
@@ -458,6 +459,14 @@ const MainNavigator = ({ route }) => {
       <Stack.Screen
         name="GuestChat"
         component={GuestChatScreen}
+        options={{
+          cardStyle: { backgroundColor: '#F5F5F5' },
+        }}
+      />
+
+      <Stack.Screen
+        name="GuestProfileEdit"
+        component={GuestProfileEditScreen}
         options={{
           cardStyle: { backgroundColor: '#F5F5F5' },
         }}

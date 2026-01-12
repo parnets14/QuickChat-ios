@@ -449,3 +449,30 @@ export const refreshUserData = createAsyncThunk(
     }
   },
 );
+
+// Update user data (for guest users, this updates local state only)
+export const updateUser = createAsyncThunk(
+  'auth/updateUser',
+  async (userData, { dispatch, getState, rejectWithValue }) => {
+    try {
+      const state = getState();
+      const isGuest = state.auth.isGuest;
+
+      if (isGuest) {
+        // For guest users, update local storage and Redux state
+        await storeGuestData(userData);
+        dispatch(setGuest(userData));
+        return { guest: userData };
+      } else {
+        // For regular users, you might want to call an API to update server data
+        // For now, just update local state
+        await storeUserData(userData);
+        dispatch(setUser(userData));
+        return { user: userData };
+      }
+    } catch (error) {
+      const errorMessage = handleApiError(error);
+      return rejectWithValue(errorMessage);
+    }
+  },
+);

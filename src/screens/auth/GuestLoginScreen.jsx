@@ -75,13 +75,18 @@ const GuestLoginScreen = ({ navigation }) => {
     }
   }, [otpTimer]);
 
+  const handleAlertClose = () => {
+    console.log('🔍 DEBUG: Alert close handler called');
+    setShowAlert(false);
+    setAlertConfig({});
+  };
+
   const handleInputChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     if (validationErrors[field]) {
       setValidationErrors(prev => ({ ...prev, [field]: null }));
     }
   };
-
   const handleSendOTP = async () => {
     console.log('🔍 DEBUG: handleSendOTP function called - START');
 
@@ -149,7 +154,7 @@ const GuestLoginScreen = ({ navigation }) => {
         ) {
           console.log('👤 DEBUG: User not found - showing step 3');
           setStep(3);
-          return; // Don't show validation error, just go to step 3
+          return; // Don't show alert, just go to step 3
         } else if (
           error.includes('already registered') ||
           error.includes('already exists')
@@ -556,7 +561,7 @@ const GuestLoginScreen = ({ navigation }) => {
         type={alertConfig.type}
         title={alertConfig.title}
         message={alertConfig.message}
-        onClose={() => setShowAlert(false)}
+        onClose={handleAlertClose}
       />
     </SafeAreaView>
   );

@@ -23,6 +23,7 @@ import {
 } from '../../config/constants';
 import {
   selectUser,
+  selectGuest,
   selectTokens,
   selectIsGuest,
 } from '../../store/slices/authSlice';
@@ -39,8 +40,22 @@ const ProfileScreen = () => {
   const navigation = useNavigation();
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
   const tokens = useSelector(selectTokens);
   const isGuest = useSelector(selectIsGuest);
+
+  // Use guest data for guest users, user data for regular users
+  const currentUser = isGuest ? guest : user;
+
+  // DEBUG: Log user data to see what's actually in the Redux state
+  console.log('🔍 PROFILE SCREEN DEBUG - User Data:', {
+    user,
+    guest,
+    isGuest,
+    currentUser,
+    currentUserName: currentUser?.name,
+    currentUserFullName: currentUser?.fullName,
+  });
 
   const [refreshing, setRefreshing] = useState(false);
   const [dashboardData, setDashboardData] = useState(null);
@@ -85,17 +100,18 @@ const ProfileScreen = () => {
       loadVerificationStatus();
     } else {
       // For guest users, use Redux data
-      if (user) {
+      if (currentUser) {
         setProfileData(prev => ({
           ...prev,
-          fullName: user.fullName || user.name || '',
-          profession: user.profession || '',
-          bio: user.bio || '',
-          skills: user.skills || [],
-          languagesKnown: user.languagesKnown || [],
-          profilePhoto: user.profilePhoto || null,
-          isProfileVisible: user.isProfileVisible !== false,
-          consultationModes: user.consultationModes || prev.consultationModes,
+          fullName: currentUser.fullName || currentUser.name || '',
+          profession: currentUser.profession || '',
+          bio: currentUser.bio || '',
+          skills: currentUser.skills || [],
+          languagesKnown: currentUser.languagesKnown || [],
+          profilePhoto: currentUser.profilePhoto || null,
+          isProfileVisible: currentUser.isProfileVisible !== false,
+          consultationModes:
+            currentUser.consultationModes || prev.consultationModes,
         }));
       }
       setLoading(false);
@@ -1221,7 +1237,8 @@ const ProfileScreen = () => {
               Guest Account
             </Text>
             <Text style={[styles.headerSubtitle, { color: '#FF8F00' }]}>
-              Welcome, {user?.name || 'Guest User'}
+              Welcome,{' '}
+              {currentUser?.name || currentUser?.fullName || 'Guest User'}
             </Text>
           </View>
           <TouchableOpacity
@@ -1259,21 +1276,35 @@ const ProfileScreen = () => {
             <View
               style={[styles.profileAvatar, { backgroundColor: '#FF8F00' }]}
             >
-              <Text style={styles.profileAvatarText}>
-                {user?.name?.charAt(0) || 'G'}
-              </Text>
+              {/* <Text style={styles.profileAvatarText}>
+                {currentUser?.name?.charAt(0) || 'G'}
+              </Text> */}
             </View>
             <View style={styles.profileInfo}>
               <Text style={styles.profileName}>
-                {user?.name || 'Guest User'}
+                {currentUser?.name || currentUser?.fullName || 'Guest User'}
               </Text>
               <Text style={styles.profileRole}>Guest Account</Text>
+              {currentUser?.bio && (
+                <Text style={styles.profileBio} numberOfLines={2}>
+                  {currentUser.bio}
+                </Text>
+              )}
               <View style={styles.guestBadge}>
                 <VectorIcon name="person" size={12} color={COLORS.warning} />
                 <Text style={styles.guestBadgeText}>Limited Access</Text>
               </View>
             </View>
           </View>
+
+          {/* Edit Profile Button for Guests */}
+          <TouchableOpacity
+            style={styles.guestEditButton}
+            onPress={() => navigation.navigate('GuestProfileEdit')}
+          >
+            <VectorIcon name="create" size={16} color={COLORS.primary} />
+            <Text style={styles.guestEditButtonText}>Edit Profile</Text>
+          </TouchableOpacity>
 
           <View style={styles.guestLimitations}>
             <Text style={styles.limitationsTitle}>Guest Account Features:</Text>
@@ -1439,6 +1470,40 @@ const styles = StyleSheet.create({
     color: COLORS.warning,
   },
 
+  profileRole: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.xs,
+  },
+
+  profileBio: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    lineHeight: 18,
+    marginBottom: SPACING.xs,
+    fontStyle: 'italic',
+  },
+
+  guestEditButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary + '10',
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.lg,
+    marginBottom: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.primary + '30',
+  },
+
+  guestEditButtonText: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: COLORS.primary,
+    marginLeft: SPACING.xs,
+  },
+
   guestLimitations: {
     marginTop: SPACING.md,
     padding: SPACING.md,
@@ -1486,11 +1551,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: COLORS.border,
-    elevation: 1, // Reduced from 2
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 0.5 }, // Reduced from { width: 0, height: 1 }
-    shadowOpacity: 0.05, // Reduced from 0.1
-    shadowRadius: 1, // Reduced from 2
+    elevation: 0, // Removed shadow
+    shadowColor: 'transparent', // Removed shadow
+    shadowOffset: { width: 0, height: 0 }, // Removed shadow
+    shadowOpacity: 0, // Removed shadow
+    shadowRadius: 0, // Removed shadow
   },
 
   quickActionIcon: {
@@ -1596,11 +1661,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 2, // Reduced from 4
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
-    shadowOpacity: 0.1, // Reduced from 0.2
-    shadowRadius: 2, // Reduced from 4
+    elevation: 0, // Removed shadow
+    shadowColor: 'transparent', // Removed shadow
+    shadowOffset: { width: 0, height: 0 }, // Removed shadow
+    shadowOpacity: 0, // Removed shadow
+    shadowRadius: 0, // Removed shadow
   },
   quickActionIconContainer: {
     marginBottom: 8,

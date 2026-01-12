@@ -10,6 +10,63 @@ class BillingService {
     this.onBillingTerminated = null;
   }
 
+  // PRECISE MONEY CALCULATION - Matches backend implementation
+  preciseMoneyCalculation(amount1, amount2, operation) {
+    // Convert to cents to avoid floating point issues
+    const cents1 = Math.round(amount1 * 100);
+    const cents2 = Math.round(amount2 * 100);
+
+    let resultCents;
+    switch (operation) {
+      case 'add':
+        resultCents = cents1 + cents2;
+        break;
+      case 'subtract':
+        resultCents = cents1 - cents2;
+        break;
+      case 'multiply':
+        resultCents = Math.round((cents1 * cents2) / 100);
+        break;
+      case 'divide':
+        resultCents = Math.round((cents1 / cents2) * 100);
+        break;
+      default:
+        throw new Error('Invalid operation');
+    }
+
+    // Convert back to rupees with exactly 2 decimal places
+    return Math.round(resultCents) / 100;
+  }
+
+  // PRECISE PER-MINUTE BILLING CALCULATION - Matches backend
+  calculatePerMinuteBilling(durationInSeconds, ratePerMinute) {
+    const durationInMinutes = durationInSeconds / 60;
+    const billableMinutes = Math.ceil(durationInMinutes); // Always round UP
+
+    // PRECISE CALCULATION - Use integer arithmetic to avoid floating point issues
+    const rateInCents = Math.round(ratePerMinute * 100);
+    const totalAmountInCents = billableMinutes * rateInCents;
+    const totalAmount = Math.round(totalAmountInCents) / 100;
+
+    console.log('💰 MOBILE PRECISE PER-MINUTE BILLING:', {
+      durationInSeconds,
+      durationInMinutes: durationInMinutes.toFixed(2),
+      billableMinutes,
+      ratePerMinute,
+      rateInCents,
+      totalAmountInCents,
+      totalAmount,
+      note: 'Using precise calculation matching backend',
+    });
+
+    return {
+      durationInSeconds,
+      durationInMinutes,
+      billableMinutes,
+      totalAmount,
+    };
+  }
+
   // Check if user can afford consultation
   async checkAffordability(
     providerId,
@@ -129,40 +186,50 @@ class BillingService {
     }
   }
 
-  // Start billing timer (for clients)
+  // Start billing timer (for clients) - UPDATED WITH PRECISE CALCULATIONS
   startBillingTimer(ratePerMinute, onUpdate) {
     if (this.billingTimer) {
       clearInterval(this.billingTimer);
     }
 
     this.billingActive = true;
-    let minutesBilled = 0;
-    let totalBilled = 0;
+    let secondsElapsed = 0;
 
-    console.log('⏰ Starting billing timer:', ratePerMinute, '/min');
+    console.log('⏰ Starting precise billing timer:', ratePerMinute, '/min');
 
     this.billingTimer = setInterval(() => {
-      minutesBilled++;
-      totalBilled = minutesBilled * ratePerMinute;
+      secondsElapsed += 60; // Increment by 60 seconds (1 minute)
 
-      console.log('💰 Billing update:', {
-        minutesBilled,
-        totalBilled,
+      // Use precise calculation matching backend
+      const billingData = this.calculatePerMinuteBilling(
+        secondsElapsed,
         ratePerMinute,
+      );
+
+      console.log('💰 Precise billing update:', {
+        secondsElapsed,
+        minutesBilled: billingData.billableMinutes,
+        totalBilled: billingData.totalAmount,
+        ratePerMinute,
+        precision: 'Using precise calculation',
       });
 
       if (onUpdate) {
         onUpdate({
-          minutesBilled,
-          totalBilled,
+          minutesBilled: billingData.billableMinutes,
+          totalBilled: billingData.totalAmount,
           ratePerMinute,
+          secondsElapsed,
+          durationInMinutes: billingData.durationInMinutes,
         });
       }
 
       this.onBillingUpdate?.({
-        minutesBilled,
-        totalBilled,
+        minutesBilled: billingData.billableMinutes,
+        totalBilled: billingData.totalAmount,
         ratePerMinute,
+        secondsElapsed,
+        durationInMinutes: billingData.durationInMinutes,
       });
     }, 60000); // Every minute
   }
@@ -216,7 +283,7 @@ class BillingService {
     console.log('👁️ Wallet balance monitoring stopped');
   }
 
-  // Handle billing socket events
+  // Handle billing socket events - UPDATED FOR STANDARDIZED ROOM FORMAT
   setupSocketListeners(socket) {
     if (!socket) return;
 
@@ -243,6 +310,12 @@ class BillingService {
       this.stopBillingTimer();
       this.stopWalletBalanceMonitoring();
       this.onBillingTerminated?.(data);
+    });
+
+    // ADDED: Handle billing errors
+    socket.on('billing:error', data => {
+      console.log('❌ Billing error received:', data);
+      // Could show user notification about billing issues
     });
   }
 

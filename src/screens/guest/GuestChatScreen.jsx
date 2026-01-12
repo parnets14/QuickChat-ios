@@ -170,34 +170,51 @@ const GuestChatScreen = ({ navigation, route }) => {
     });
   };
 
+  const getAvatarColor = name => {
+    const colors = [
+      '#075e54', // WhatsApp green
+      '#ff6b35', // Orange
+      '#7b68ee', // Purple
+      '#ff1744', // Red
+      '#00bcd4', // Cyan
+      '#ff9800', // Amber
+      '#e91e63', // Pink
+      '#9c27b0', // Deep purple
+    ];
+    const index = name.charCodeAt(0) % colors.length;
+    return colors[index];
+  };
+
   const getMessageStatusIcon = status => {
     switch (status) {
       case 'sending':
-        return <LoadingSpinner size="small" color={COLORS.white} />;
+        return (
+          <VectorIcon name="clock" size={12} color="rgba(255, 255, 255, 0.7)" />
+        );
       case 'sent':
         return (
-          <VectorIcon name="checkmark" size={14} color={COLORS.white + 'CC'} />
+          <VectorIcon name="check" size={12} color="rgba(255, 255, 255, 0.7)" />
         );
       case 'delivered':
         return (
           <VectorIcon
-            name="checkmark-done"
-            size={14}
-            color={COLORS.white + 'CC'}
+            name="check-check"
+            size={12}
+            color="rgba(255, 255, 255, 0.7)"
           />
         );
       case 'read':
-        return (
-          <VectorIcon name="checkmark-done" size={14} color={COLORS.primary} />
-        );
+        return <VectorIcon name="check-check" size={12} color="#4FC3F7" />;
       case 'failed':
         return (
           <TouchableOpacity onPress={sendMessage}>
-            <VectorIcon name="warning" size={14} color={COLORS.error} />
+            <VectorIcon name="warning" size={12} color={COLORS.error} />
           </TouchableOpacity>
         );
       default:
-        return null;
+        return (
+          <VectorIcon name="check" size={12} color="rgba(255, 255, 255, 0.7)" />
+        );
     }
   };
 
@@ -218,7 +235,12 @@ const GuestChatScreen = ({ navigation, route }) => {
         ]}
       >
         {!isOwn && (
-          <View style={styles.otherAvatar}>
+          <View
+            style={[
+              styles.otherAvatar,
+              { backgroundColor: getAvatarColor(provider.name) },
+            ]}
+          >
             <Text style={styles.otherAvatarText}>{provider.avatar}</Text>
           </View>
         )}
@@ -304,7 +326,12 @@ const GuestChatScreen = ({ navigation, route }) => {
         </TouchableOpacity>
 
         <View style={styles.headerInfo}>
-          <View style={styles.providerAvatar}>
+          <View
+            style={[
+              styles.providerAvatar,
+              { backgroundColor: getAvatarColor(provider.name) },
+            ]}
+          >
             <Text style={styles.providerAvatarText}>{provider.avatar}</Text>
             <View
               style={[
@@ -366,13 +393,51 @@ const GuestChatScreen = ({ navigation, route }) => {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.headerAction}>
-          <VectorIcon
-            name="ellipsis-vertical"
-            size={20}
-            color={COLORS.textSecondary}
-          />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={() => {
+              // Navigate to provider details with audio call preference
+              navigation.navigate('ProviderProfile', {
+                providerId: providerId,
+                provider: {
+                  _id: providerId,
+                  fullName: provider.name,
+                  name: provider.name,
+                  consultationStatus: provider.isOnline
+                    ? 'available'
+                    : 'offline',
+                },
+                showCallOptions: true,
+                preferredCallType: 'audio',
+              });
+            }}
+          >
+            <VectorIcon name="call" size={22} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={() => {
+              // Navigate to provider details with video call preference
+              navigation.navigate('ProviderProfile', {
+                providerId: providerId,
+                provider: {
+                  _id: providerId,
+                  fullName: provider.name,
+                  name: provider.name,
+                  consultationStatus: provider.isOnline
+                    ? 'available'
+                    : 'offline',
+                },
+                showCallOptions: true,
+                preferredCallType: 'video',
+              });
+            }}
+          >
+            <VectorIcon name="videocam" size={22} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Messages */}
@@ -408,7 +473,23 @@ const GuestChatScreen = ({ navigation, route }) => {
         <View style={styles.inputContainer}>
           <TouchableOpacity
             style={styles.attachButton}
-            onPress={handleFileUpload}
+            onPress={() => {
+              Alert.alert('Attachment Options', 'Choose an option', [
+                {
+                  text: 'Camera',
+                  onPress: () => console.log('Camera selected'),
+                },
+                {
+                  text: 'Gallery',
+                  onPress: () => console.log('Gallery selected'),
+                },
+                {
+                  text: 'Document',
+                  onPress: () => console.log('Document selected'),
+                },
+                { text: 'Cancel', style: 'cancel' },
+              ]);
+            }}
           >
             <VectorIcon name="attach" size={20} color={COLORS.textSecondary} />
           </TouchableOpacity>
@@ -423,7 +504,16 @@ const GuestChatScreen = ({ navigation, route }) => {
               multiline
               maxLength={1000}
             />
-            <TouchableOpacity style={styles.emojiButton}>
+            <TouchableOpacity
+              style={styles.emojiButton}
+              onPress={() => {
+                // Simple emoji insertion - add common emojis
+                const emojis = ['😊', '👍', '❤️', '😂', '🙏', '👌', '🔥', '💯'];
+                const randomEmoji =
+                  emojis[Math.floor(Math.random() * emojis.length)];
+                setNewMessage(prev => prev + randomEmoji);
+              }}
+            >
               <VectorIcon name="happy" size={20} color={COLORS.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -483,18 +573,17 @@ const styles = StyleSheet.create({
 
   providerAvatar: {
     position: 'relative',
-  },
-
-  providerAvatarText: {
     width: 40,
     height: 40,
     borderRadius: BORDER_RADIUS.lg,
-    backgroundColor: COLORS.success,
-    color: COLORS.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  providerAvatarText: {
     fontSize: FONT_SIZES.lg,
     fontWeight: '700',
-    textAlign: 'center',
-    lineHeight: 40,
+    color: COLORS.white,
   },
 
   onlineIndicator: {
@@ -556,11 +645,17 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.xs,
   },
 
-  headerAction: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+
+  headerButton: {
     width: 40,
     height: 40,
     borderRadius: BORDER_RADIUS.md,
-    backgroundColor: '#F0F0F0', // Light gray instead of dark
+    backgroundColor: '#F0F0F0',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -644,7 +739,6 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: BORDER_RADIUS.md,
-    backgroundColor: COLORS.success,
     justifyContent: 'center',
     alignItems: 'center',
     alignSelf: 'flex-end',

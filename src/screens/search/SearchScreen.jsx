@@ -35,7 +35,9 @@ import {
 } from '../../store/slices/providerSlice';
 import {
   selectUser,
+  selectGuest,
   selectIsAuthenticated,
+  selectIsGuest,
 } from '../../store/slices/authSlice';
 
 // Import components
@@ -45,6 +47,7 @@ import VectorIcon from '../../components/common/VectorIcon';
 import StatusToggle from '../../components/common/StatusToggle';
 import CallRequestModal from '../../components/call/CallRequestModal';
 import { fixImageUrl } from '../../services/api';
+import api from '../../services/api';
 
 const SearchScreen = ({ route, navigation }) => {
   const dispatch = useDispatch();
@@ -55,7 +58,13 @@ const SearchScreen = ({ route, navigation }) => {
   const loading = useSelector(selectProviderLoading);
   const pagination = useSelector(selectPagination);
   const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
   const isAuthenticated = useSelector(selectIsAuthenticated);
+  const isGuest = useSelector(selectIsGuest);
+
+  // Use guest data for guest users, user data for regular users
+  const currentUser = isGuest ? guest : user;
+  const isUserLoggedIn = isAuthenticated || isGuest; // Both regular users and guests can access features
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -248,12 +257,12 @@ const SearchScreen = ({ route, navigation }) => {
   }, [fetchProviders]);
 
   const handleConsultationPress = useCallback(
-    (provider, mode) => {
-      // Check authentication like web version
-      if (!isAuthenticated) {
+    async (provider, mode) => {
+      // Check if user is logged in (either regular user or guest)
+      if (!isUserLoggedIn) {
         Alert.alert(
-          'Authentication Required',
-          'Please log in or continue as guest to send consultation requests.',
+          'Login Required',
+          'Please log in or continue as guest to access consultation features.',
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Login', onPress: () => navigation.navigate('Auth') },
@@ -269,9 +278,9 @@ const SearchScreen = ({ route, navigation }) => {
         console.log('🔍 DEBUG - Starting direct chat with provider:', {
           providerId: provider._id,
           providerName: provider.fullName || provider.name,
-          userIsProvider: user?.isServiceProvider || false,
-          userIsGuest: user?.isGuest || false,
-          userName: user?.fullName || 'User',
+          userIsProvider: currentUser?.isServiceProvider || false,
+          userIsGuest: isGuest,
+          userName: currentUser?.fullName || currentUser?.name || 'User',
         });
 
         navigation.navigate('ChatRoom', {
@@ -289,9 +298,84 @@ const SearchScreen = ({ route, navigation }) => {
             'Provider Unavailable',
             `${provider.fullName || provider.name} is currently ${
               provider.consultationStatus
-            }. Please try again later or choose another provider.`,
+            }. Audio and video calls are unavailable, but you can still send messages.`,
           );
           return;
+        }
+
+        // Get provider rate for the selected mode (like web app)
+        const providerRate =
+          provider.rates?.perMinute?.audioVideo ??
+          provider.rates?.perMinute?.[mode] ??
+          provider.rates?.[mode] ??
+          0;
+
+        console.log('💰 Provider rate for', mode, ':', providerRate);
+
+        // Check wallet balance for paid calls (like web app)
+        if (providerRate > 0) {
+          try {
+            console.log('💰 Checking wallet balance for paid call...');
+
+            let userWallet = 0;
+            if (isGuest) {
+              const guestWalletResponse = await api.get(
+                '/guest-wallet/balance',
+              );
+              userWallet = guestWalletResponse.data?.data?.balance || 0;
+            } else {
+              const walletResponse = await api.get('/wallet/balance');
+              userWallet = walletResponse.data?.data?.walletBalance || 0;
+            }
+
+            // Check first-time status for potential free trial
+            let isFirstTime = false;
+            try {
+              const freeTrialResponse = await api.get(
+                `/free-trial/check-eligibility`,
+              );
+              isFirstTime =
+                freeTrialResponse.data?.data?.isEligibleForFreeTrial || false;
+            } catch (error) {
+              console.log('Could not check free trial eligibility');
+            }
+
+            console.log('💰 Wallet and trial check:', {
+              userWallet,
+              providerRate,
+              isFirstTime,
+              canAfford: userWallet >= providerRate || isFirstTime,
+            });
+
+            // If not first time and insufficient funds, show error
+            if (!isFirstTime && userWallet < providerRate) {
+              Alert.alert(
+                'Insufficient Balance',
+                `You need at least ₹${providerRate} in your wallet to start this consultation. Please add money to your wallet first.`,
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Add Money',
+                    onPress: () => {
+                      if (isGuest) {
+                        navigation.navigate('GuestWallet');
+                      } else {
+                        navigation.navigate('Wallet');
+                      }
+                    },
+                  },
+                ],
+              );
+              return;
+            }
+          } catch (error) {
+            console.error('Error checking wallet balance:', error);
+            Alert.alert(
+              'Error',
+              'Failed to check wallet balance. Please try again.',
+            );
+            return;
+          }
         }
 
         // Show call modal like web app
@@ -300,7 +384,7 @@ const SearchScreen = ({ route, navigation }) => {
         setShowCallModal(true);
       }
     },
-    [isAuthenticated, navigation, user],
+    [isUserLoggedIn, navigation, currentUser, isGuest],
   );
 
   // Sort providers like web version - memoized to prevent re-renders
@@ -689,7 +773,7 @@ const SearchScreen = ({ route, navigation }) => {
       <Text style={styles.headerTitle}>Find Advisors</Text>
 
       {/* Status Toggle for Service Providers - Only show for authenticated service providers */}
-      {user?.isServiceProvider && isAuthenticated && (
+      {currentUser?.isServiceProvider && isUserLoggedIn && (
         <StatusToggle
           size="small"
           showLabel={false}

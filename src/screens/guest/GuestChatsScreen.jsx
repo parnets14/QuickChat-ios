@@ -86,6 +86,21 @@ const GuestChatsScreen = ({ navigation }) => {
     );
   };
 
+  const getAvatarColor = name => {
+    const colors = [
+      '#075e54', // WhatsApp green
+      '#ff6b35', // Orange
+      '#7b68ee', // Purple
+      '#ff1744', // Red
+      '#00bcd4', // Cyan
+      '#ff9800', // Amber
+      '#e91e63', // Pink
+      '#9c27b0', // Deep purple
+    ];
+    const index = name.charCodeAt(0) % colors.length;
+    return colors[index];
+  };
+
   const filteredChats = chats.filter(chat =>
     chat.otherUser.name.toLowerCase().includes(searchTerm.toLowerCase()),
   );
@@ -118,7 +133,12 @@ const GuestChatsScreen = ({ navigation }) => {
       <View style={styles.chatContent}>
         {/* Avatar */}
         <View style={styles.avatarContainer}>
-          <View style={styles.avatar}>
+          <View
+            style={[
+              styles.avatar,
+              { backgroundColor: getAvatarColor(chat.otherUser.name) },
+            ]}
+          >
             <Text style={styles.avatarText}>
               {chat.otherUser.name?.charAt(0) || 'P'}
             </Text>
@@ -147,12 +167,46 @@ const GuestChatsScreen = ({ navigation }) => {
           </View>
         </View>
 
-        {/* Arrow */}
-        <VectorIcon
-          name="chevron-forward"
-          size={20}
-          color={COLORS.textSecondary}
-        />
+        {/* Call Actions */}
+        <View style={styles.callActions}>
+          <TouchableOpacity
+            style={styles.callButton}
+            onPress={() => {
+              navigation.navigate('ProviderProfile', {
+                providerId: chat.otherUser.id,
+                provider: {
+                  _id: chat.otherUser.id,
+                  fullName: chat.otherUser.name,
+                  name: chat.otherUser.name,
+                  consultationStatus: 'available',
+                },
+                showCallOptions: true,
+                preferredCallType: 'audio',
+              });
+            }}
+          >
+            <VectorIcon name="call" size={18} color={COLORS.primary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.callButton}
+            onPress={() => {
+              navigation.navigate('ProviderProfile', {
+                providerId: chat.otherUser.id,
+                provider: {
+                  _id: chat.otherUser.id,
+                  fullName: chat.otherUser.name,
+                  name: chat.otherUser.name,
+                  consultationStatus: 'available',
+                },
+                showCallOptions: true,
+                preferredCallType: 'video',
+              });
+            }}
+          >
+            <VectorIcon name="videocam" size={18} color={COLORS.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -377,7 +431,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: BORDER_RADIUS.lg,
-    backgroundColor: COLORS.success,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -448,6 +501,21 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.xs,
     fontWeight: '600',
     color: COLORS.primary,
+  },
+
+  callActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+
+  callButton: {
+    width: 36,
+    height: 36,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.primary + '20',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
   emptyState: {

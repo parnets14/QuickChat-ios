@@ -11,8 +11,8 @@ const NETWORK_CONFIG = {
     },
     // Real device on same network - use actual IP
     device: {
-      baseUrl: 'http://192.168.1.60:5001/api',
-      socketUrl: 'http://192.168.1.60:5001',
+      baseUrl: 'http://172.20.10.2:5001/api',
+      socketUrl: 'http://172.20.10.2:5001',
     },
     // Localhost for testing
     localhost: {

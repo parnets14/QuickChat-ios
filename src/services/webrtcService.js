@@ -417,9 +417,18 @@ class WebRTCService {
     const socket = chatSocketService.getSocket();
     if (!socket) return;
 
+    console.log('🔌 Setting up WebRTC socket listeners...');
+
     // WebRTC signaling events
     socket.on('webrtc:offer', async data => {
       console.log('📥 WebRTC offer received:', data);
+
+      // For cross-platform calls, automatically process the offer if we're already in a call
+      if (this.consultationId === data.consultationId && this.peerConnection) {
+        console.log('📞 Auto-processing offer for active consultation');
+        await this.handleOffer(data.offer);
+        return;
+      }
 
       // Store pending offer for manual acceptance like web app
       global.pendingOffer = {
@@ -437,7 +446,7 @@ class WebRTCService {
     });
 
     socket.on('webrtc:answer', async data => {
-      console.log('� WedbRTC answer received:', data);
+      console.log('📥 WebRTC answer received:', data);
       await this.handleAnswer(data.answer);
     });
 
@@ -446,16 +455,82 @@ class WebRTCService {
       await this.handleIceCandidate(data.candidate);
     });
 
-    socket.on('webrtc:video-upgrade-offer', async data => {
-      console.log('� Voideo upgrade offer received:', data);
-      await this.handleVideoUpgradeOffer(data.offer);
+    // WEB FORMAT LISTENERS (no prefix) - for cross-platform compatibility
+    socket.on('offer', async data => {
+      console.log('📥 WebRTC offer received (web format):', data);
+
+      // For cross-platform calls, automatically process the offer if we're already in a call
+      if (this.consultationId === data.consultationId && this.peerConnection) {
+        console.log(
+          '📞 Auto-processing web format offer for active consultation',
+        );
+        await this.handleOffer(data.offer);
+        return;
+      }
+
+      // Store pending offer for manual acceptance like web app
+      global.pendingOffer = {
+        offer: data.offer,
+        from: data.from,
+        consultationId: data.consultationId,
+      };
+
+      // Notify UI about incoming call
+      this.onIncomingCall?.(data);
+      this.onNotification?.(
+        `Incoming ${this.mode || 'audio'} call! Tap "Accept Call" to join.`,
+        'info',
+      );
     });
 
-    socket.on('webrtc:video-upgrade-answer', async data => {
-      console.log('📹 Video upgrade answer received:', data);
-      await this.handleVideoUpgradeAnswer(data.answer);
+    socket.on('answer', async data => {
+      console.log('📥 WebRTC answer received (web format):', data);
+      await this.handleAnswer(data.answer);
     });
 
+    socket.on('ice-candidate', async data => {
+      console.log('🧊 ICE candidate received (web format):', data);
+      await this.handleIceCandidate(data.candidate);
+    });
+
+    // Enhanced offer creation request handler
+    socket.on('webrtc:create-offer-request', async data => {
+      console.log('🚀 Received offer creation request:', data);
+
+      if (this.consultationId === data.consultationId && this.peerConnection) {
+        console.log('📞 Creating offer as requested...');
+        await this.createOffer();
+      }
+    });
+
+    // Handle call acceptance from mobile provider
+    socket.on('consultation:call-accepted', async data => {
+      console.log('✅ Call accepted notification received:', data);
+
+      // If we're the initiator (client calling provider), create offer when provider accepts
+      if (
+        this.isInitiator &&
+        this.consultationId === data.consultationId &&
+        this.peerConnection
+      ) {
+        console.log('📞 Provider accepted call - creating WebRTC offer...');
+
+        // Small delay to ensure provider is ready
+        setTimeout(async () => {
+          try {
+            await this.createOffer();
+            console.log('✅ WebRTC offer created after provider acceptance');
+          } catch (error) {
+            console.error(
+              '❌ Failed to create offer after provider acceptance:',
+              error,
+            );
+          }
+        }, 1000);
+      }
+    });
+
+    // Consultation lifecycle events
     socket.on('consultation:ended', () => {
       console.log('📞 Consultation ended by other party');
       this.cleanup();
@@ -479,38 +554,9 @@ class WebRTCService {
       this.cleanup();
     });
 
-    // Web app compatibility - listen for web format events
-    socket.on('offer', async data => {
-      console.log('📥 WebRTC offer received (web format):', data);
-
-      // Store pending offer for manual acceptance like web app
-      global.pendingOffer = {
-        offer: data.offer,
-        from: data.from,
-        consultationId: data.consultationId,
-      };
-
-      // Notify UI about incoming call
-      this.onIncomingCall?.(data);
-      this.onNotification?.(
-        `Incoming ${this.mode || 'audio'} call! Tap "Accept Call" to join.`,
-        'info',
-      );
-    });
-
-    socket.on('answer', async data => {
-      console.log('📞 WebRTC answer received (web format):', data);
-      await this.handleAnswer(data.answer);
-    });
-
-    socket.on('ice-candidate', async data => {
-      console.log('🧊 ICE candidate received (web format):', data);
-      await this.handleIceCandidate(data.candidate);
-    });
-
     // Web app compatibility - listen for user-joined events
     socket.on('user-joined', data => {
-      console.log('👤 User joined consultation (web format):', data);
+      console.log('� User joined consultation (web format):', data);
       // If we're the initiator and have local stream, create offer
       if (this.isInitiator && this.localStream) {
         setTimeout(() => {
@@ -518,6 +564,8 @@ class WebRTCService {
         }, 1000); // Small delay to ensure both sides are ready
       }
     });
+
+    console.log('✅ WebRTC socket listeners set up successfully');
   }
 
   // Create WebRTC peer connection (matching web app)
@@ -537,7 +585,13 @@ class WebRTCService {
 
         const socket = chatSocketService.getSocket();
         if (socket && socket.connected) {
+          // Send in both formats for cross-platform compatibility
           socket.emit('webrtc:ice-candidate', {
+            consultationId: this.consultationId,
+            candidate: event.candidate,
+          });
+
+          socket.emit('ice-candidate', {
             consultationId: this.consultationId,
             candidate: event.candidate,
           });
@@ -553,7 +607,13 @@ class WebRTCService {
           const socket = chatSocketService.getSocket();
           if (socket && socket.connected) {
             this.queuedIceCandidates.forEach(candidate => {
+              // Send in both formats for cross-platform compatibility
               socket.emit('webrtc:ice-candidate', {
+                consultationId: this.consultationId,
+                candidate: candidate,
+              });
+
+              socket.emit('ice-candidate', {
                 consultationId: this.consultationId,
                 candidate: candidate,
               });
@@ -744,7 +804,7 @@ class WebRTCService {
 
       const offer = await this.peerConnection.createOffer({
         offerToReceiveAudio: true,
-        offerToReceiveVideo: true,
+        offerToReceiveVideo: this.mode === 'video',
       });
 
       await this.peerConnection.setLocalDescription(offer);
@@ -756,17 +816,20 @@ class WebRTCService {
         console.log('📤 Sending offer to consultation:', this.consultationId);
 
         // Send in both formats for cross-platform compatibility
-        socket.emit('offer', {
+        const offerData = {
           consultationId: this.consultationId,
           offer: offer,
-        });
+          from: 'mobile-client',
+          type: this.mode,
+        };
 
-        socket.emit('webrtc:offer', {
-          consultationId: this.consultationId,
-          offer: offer,
-        });
+        // Primary format for web app compatibility
+        socket.emit('webrtc:offer', offerData);
 
-        console.log('📤 Offer sent in both formats');
+        // Alternative format for mobile-to-mobile compatibility
+        socket.emit('offer', offerData);
+
+        console.log('📤 Offer sent in both formats:', offerData);
         this.onNotification?.(
           'Call offer sent. Waiting for response...',
           'info',
@@ -819,14 +882,21 @@ class WebRTCService {
       await this.peerConnection.setLocalDescription(answer);
       console.log('✅ Local description set (answer)');
 
-      // Send answer via socket
+      // Send answer via socket - CROSS-PLATFORM COMPATIBILITY
       const socket = chatSocketService.getSocket();
       if (socket && socket.connected) {
+        // Send in both formats for cross-platform compatibility
         socket.emit('webrtc:answer', {
           consultationId: this.consultationId,
           answer: answer,
         });
-        console.log('📤 Answer sent');
+
+        socket.emit('answer', {
+          consultationId: this.consultationId,
+          answer: answer,
+        });
+
+        console.log('📤 Answer sent in both mobile and web formats');
         this.onNotification?.('Answering call...', 'info');
       } else {
         throw new Error('Socket not connected');
@@ -847,7 +917,8 @@ class WebRTCService {
       console.log('📞 Handling WebRTC answer...');
 
       if (!this.peerConnection) {
-        throw new Error('Peer connection not initialized');
+        console.log('⚠️ No peer connection available, ignoring answer');
+        return;
       }
 
       // Check if we already have a remote description to prevent duplicate processing
@@ -861,11 +932,12 @@ class WebRTCService {
       // Check signaling state to prevent setting answer in wrong state
       if (this.peerConnection.signalingState !== 'have-local-offer') {
         console.log(
-          `⚠️ Cannot set answer in signaling state: ${this.peerConnection.signalingState}`,
+          `⚠️ Cannot set answer in signaling state: ${this.peerConnection.signalingState}, ignoring`,
         );
         return;
       }
 
+      console.log('✅ Setting remote description (answer)...');
       await this.peerConnection.setRemoteDescription(
         new RTCSessionDescription(answer),
       );
@@ -880,8 +952,12 @@ class WebRTCService {
       await this.processQueuedIceCandidates();
     } catch (error) {
       console.error('❌ Error handling answer:', error);
+      // Don't throw error for duplicate answer attempts
+      if (error.message.includes('wrong state: stable')) {
+        console.log('ℹ️ Answer already processed, connection is stable');
+        return;
+      }
       this.onError?.(error);
-      throw error;
     }
   }
 
@@ -1063,11 +1139,16 @@ class WebRTCService {
         throw new Error('WebRTC not properly initialized');
       }
 
+      // Only create offer if we're the initiator (client calling provider)
       if (this.isInitiator) {
+        console.log('📞 Creating offer as initiator...');
         await this.createOffer();
         this.onNotification?.('Call started! Waiting for response...', 'info');
       } else {
-        throw new Error('Only initiator can start the call');
+        console.log(
+          '📞 Provider ready - waiting for client to create offer...',
+        );
+        this.onNotification?.('Ready to receive call...', 'info');
       }
     } catch (error) {
       console.error('❌ Error starting call:', error);
@@ -1328,6 +1409,81 @@ class WebRTCService {
   // Check if WebRTC is available
   isWebRTCAvailable() {
     return webrtcAvailable;
+  }
+
+  // Switch camera (front/back) for mobile
+  async switchCamera() {
+    try {
+      if (!this.localStream) {
+        throw new Error('No local stream available');
+      }
+
+      const videoTrack = this.localStream.getVideoTracks()[0];
+      if (!videoTrack) {
+        throw new Error('No video track available');
+      }
+
+      // Check if device supports camera switching
+      if (!videoTrack._switchCamera) {
+        console.log('📱 Using React Native WebRTC camera switching...');
+
+        // For React Native WebRTC, we need to stop current stream and create new one
+        const currentFacingMode = this.currentFacingMode || 'user';
+        const newFacingMode =
+          currentFacingMode === 'user' ? 'environment' : 'user';
+
+        console.log(
+          `📱 Switching from ${currentFacingMode} to ${newFacingMode} camera`,
+        );
+
+        // Stop current video track
+        videoTrack.stop();
+
+        // Get new stream with switched camera
+        const newStream = await mediaDevices.getUserMedia({
+          video: {
+            facingMode: newFacingMode,
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: true,
+        });
+
+        // Replace video track in peer connection
+        if (this.peerConnection) {
+          const sender = this.peerConnection
+            .getSenders()
+            .find(s => s.track && s.track.kind === 'video');
+
+          if (sender) {
+            const newVideoTrack = newStream.getVideoTracks()[0];
+            await sender.replaceTrack(newVideoTrack);
+            console.log('✅ Video track replaced in peer connection');
+          }
+        }
+
+        // Update local stream
+        const audioTrack = this.localStream.getAudioTracks()[0];
+        const newVideoTrack = newStream.getVideoTracks()[0];
+
+        this.localStream = new MediaStream([audioTrack, newVideoTrack]);
+        this.currentFacingMode = newFacingMode;
+
+        // Notify UI about stream change
+        this.onLocalStream?.(this.localStream);
+
+        console.log('✅ Camera switched successfully');
+        return true;
+      } else {
+        // Use native camera switching if available
+        await videoTrack._switchCamera();
+        console.log('✅ Camera switched using native method');
+        return true;
+      }
+    } catch (error) {
+      console.error('❌ Failed to switch camera:', error);
+      throw error;
+    }
   }
 
   // Get WebRTC availability status

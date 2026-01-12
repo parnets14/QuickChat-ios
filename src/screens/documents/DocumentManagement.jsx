@@ -41,6 +41,37 @@ const DocumentManagement = ({ navigation }) => {
     return tokens?.accessToken || null;
   };
 
+  // Load fresh user data from server
+  const loadFreshUserData = async () => {
+    try {
+      const accessToken = getAccessToken();
+      if (!accessToken) {
+        console.log('❌ No access token available for fresh user data');
+        return null;
+      }
+
+      console.log('🔄 Loading fresh user data from server...');
+      const response = await fetch(`${API_BASE_URL}/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const result = await response.json();
+      if (result.success && result.data) {
+        console.log('✅ Fresh user data loaded:', result.data);
+        return result.data;
+      } else {
+        console.log('❌ Failed to load fresh user data:', result.message);
+        return null;
+      }
+    } catch (error) {
+      console.error('❌ Error loading fresh user data:', error);
+      return null;
+    }
+  };
+
   // Documents state - fetched from API
   const [documents, setDocuments] = useState([]);
   const [documentSummary, setDocumentSummary] = useState({
@@ -100,6 +131,9 @@ const DocumentManagement = ({ navigation }) => {
         return;
       }
 
+      // Load fresh user data to get updated profile photo URLs
+      await loadFreshUserData();
+
       await fetchDocuments();
     } catch (error) {
       console.error('Error loading documents:', error);
@@ -125,15 +159,28 @@ const DocumentManagement = ({ navigation }) => {
 
       const result = await response.json();
       if (result.success) {
-        // Fix URLs: replace localhost with the actual IP from API_BASE_URL
+        // Fix URLs: replace localhost with the actual IP from API_BASE_URL and handle file:// URLs
         const documentsWithFixedUrls = (result.data.documents || []).map(
-          doc => ({
-            ...doc,
-            url: doc.url?.replace(
-              'http://localhost:5001',
-              API_BASE_URL.replace('/api', ''),
-            ),
-          }),
+          doc => {
+            let fixedUrl = doc.url;
+
+            // Skip file:// URLs (local cache) - they should be replaced with server URLs
+            if (fixedUrl && fixedUrl.startsWith('file://')) {
+              console.log('⚠️ Skipping file:// URL:', fixedUrl);
+              fixedUrl = null; // This will show placeholder instead
+            } else if (fixedUrl) {
+              // Fix localhost URLs
+              fixedUrl = fixedUrl.replace(
+                'http://localhost:5001',
+                API_BASE_URL.replace('/api', ''),
+              );
+            }
+
+            return {
+              ...doc,
+              url: fixedUrl,
+            };
+          },
         );
 
         setDocuments(documentsWithFixedUrls);
@@ -483,6 +530,8 @@ const DocumentManagement = ({ navigation }) => {
 
   const onRefresh = async () => {
     setRefreshing(true);
+    // Load fresh user data along with documents
+    await loadFreshUserData();
     await loadDocuments();
     setRefreshing(false);
   };

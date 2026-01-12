@@ -11,8 +11,16 @@ const VectorIcon = ({
   style,
   filled = false,
 }) => {
+  // Ensure all props are properly typed and safe
+  const safeName = String(name || 'default');
+  const safeSize = Number(size) || 24;
+  const safeColor = String(color || '#000000');
+  const safeFilled = Boolean(filled);
   // Professional SVG icon paths - matching modern mobile app icons
   const getIconPath = (iconName, isFilled) => {
+    // Ensure iconName is a string and handle edge cases
+    const safeName = String(iconName || 'default').toLowerCase();
+
     const icons = {
       // Navigation Icons
       grid: isFilled
@@ -175,6 +183,9 @@ const VectorIcon = ({
       'arrow-back':
         'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z',
 
+      'arrow-down':
+        'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
+
       share:
         'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z',
 
@@ -215,6 +226,21 @@ const VectorIcon = ({
         ? 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm3.5 6c.83 0 1.5.67 1.5 1.5S16.33 11 15.5 11 14 10.33 14 9.5 14.67 8 15.5 8zm-7 0c.83 0 1.5.67 1.5 1.5S9.33 11 8.5 11 7 10.33 7 9.5 7.67 8 8.5 8zm3.5 9.5c-2.33 0-4.31-1.46-5.11-3.5h10.22c-.8 2.04-2.78 3.5-5.11 3.5z'
         : 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z',
 
+      'ellipsis-vertical':
+        'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+
+      'arrow-back':
+        'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z',
+
+      'check-check':
+        'M0.41,13.41L6,19L7.41,17.58L1.83,12M22.24,5.58L11.66,16.17L7.5,12L6.07,13.41L11.66,19L23.66,7M18,7L16.59,5.58L10.24,11.93L11.66,13.34L18,7Z',
+
+      attach:
+        'M21.44 11.05l-9.19 9.19c-1.28 1.28-3.36 1.28-4.64 0s-1.28-3.36 0-4.64l8.54-8.54c.78-.78 2.05-.78 2.83 0s.78 2.05 0 2.83L10.93 18c-.39.39-1.02.39-1.41 0s-.39-1.02 0-1.41l7.05-7.05',
+
+      'chevron-forward':
+        'M10,6L8.59,7.41L13.17,12L8.59,16.59L10,18L16,12L10,6Z',
+
       menu: isFilled
         ? 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z'
         : 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
@@ -222,6 +248,9 @@ const VectorIcon = ({
       time: isFilled
         ? 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm3.5 6L12 10.5 8.5 8 12 5.5 15.5 8z'
         : 'M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.7L16.2,16.2Z',
+
+      receipt:
+        'M18,17H6V5H18M18,3H6A2,2 0 0,0 4,5V19A2,2 0 0,0 6,21H18A2,2 0 0,0 20,19V5A2,2 0 0,0 18,3Z',
 
       'shield-checkmark': isFilled
         ? 'M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z'
@@ -295,25 +324,31 @@ const VectorIcon = ({
         'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z',
     };
 
-    return icons[iconName] || icons['default'];
+    return icons[safeName] || icons['default'];
   };
 
-  const iconPath = getIconPath(name, filled);
+  const iconPath = getIconPath(safeName, safeFilled);
+
+  // Ensure we have a valid path
+  if (!iconPath || typeof iconPath !== 'string') {
+    console.warn(`VectorIcon: Invalid icon path for "${safeName}"`);
+    return null;
+  }
 
   return (
     <View
       style={[
         {
-          width: size,
-          height: size,
+          width: safeSize,
+          height: safeSize,
           justifyContent: 'center',
           alignItems: 'center',
         },
         style,
       ]}
     >
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        <Path d={iconPath} fill={color} stroke="none" />
+      <Svg width={safeSize} height={safeSize} viewBox="0 0 24 24" fill="none">
+        <Path d={iconPath} fill={safeColor} stroke="none" />
       </Svg>
     </View>
   );

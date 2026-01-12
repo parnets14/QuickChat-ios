@@ -313,10 +313,11 @@ export const fixImageUrl = url => {
   if (
     url.includes('localhost:5001') ||
     url.includes('10.0.2.2:5001') ||
-    url.includes('192.168.0.127:5001')
+    url.includes('192.168.0.127:5001') ||
+    url.includes('172.20.10.2:5001')
   ) {
     fixedUrl = url.replace(
-      /localhost:5001|10\.0\.2\.2:5001|192\.168\.0\.127:5001/g,
+      /localhost:5001|10\.0\.2\.2:5001|192\.168\.0\.127:5001|172\.20\.10\.2:5001/g,
       '192.168.1.60:5001',
     );
     console.log('🖼️ Replaced localhost/IP with host machine IP:', fixedUrl);

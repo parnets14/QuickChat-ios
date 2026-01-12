@@ -9,9 +9,10 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
+import LinearGradient from 'react-native-linear-gradient';
 import {
   SPACING,
   FONT_SIZES,
@@ -25,10 +26,9 @@ import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 
 const GuestWalletScreen = ({ navigation, route }) => {
-  const { user } = useSelector(state => state.auth);
   const [walletBalance, setWalletBalance] = useState(0);
   const [activeTab, setActiveTab] = useState(route.params?.tab || 'overview');
-  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [withdrawalHistory, setWithdrawalHistory] = useState([]);
 
@@ -54,8 +54,6 @@ const GuestWalletScreen = ({ navigation, route }) => {
 
   const fetchWalletData = async () => {
     try {
-      setLoading(true);
-
       // Fetch wallet balance
       const balanceResponse = await api.get('/guest-wallet/balance');
       if (balanceResponse.data.success) {
@@ -75,9 +73,13 @@ const GuestWalletScreen = ({ navigation, route }) => {
       }
     } catch (error) {
       console.error('Error fetching wallet data:', error);
-    } finally {
-      setLoading(false);
     }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchWalletData();
+    setRefreshing(false);
   };
 
   const handleAddMoney = async () => {
@@ -261,495 +263,522 @@ const GuestWalletScreen = ({ navigation, route }) => {
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <VectorIcon name="arrow-back" size={24} color={COLORS.white} />
+          <VectorIcon name="arrow-back" size={24} color="#6B7280" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Guest Wallet</Text>
         <View style={styles.headerSpacer} />
       </View>
 
       {/* Wallet Balance Card */}
-      <View style={styles.balanceCard}>
+      <LinearGradient
+        colors={['#2563EB', '#7C3AED']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.balanceCard}
+      >
         <View style={styles.balanceContent}>
           <Text style={styles.balanceLabel}>Current Balance</Text>
           <View style={styles.balanceRow}>
-            <VectorIcon name="wallet" size={32} color={COLORS.white} />
+            <VectorIcon name="wallet" size={32} color="#FFFFFF" />
             <Text style={styles.balanceAmount}>
               ₹{walletBalance.toFixed(2)}
             </Text>
           </View>
-          <Text style={styles.balanceSubtext}>Available for withdrawal</Text>
+          <Text style={styles.balanceSubtext}>
+            Available for withdrawal: ₹{walletBalance.toFixed(2)}
+          </Text>
         </View>
-      </View>
+        <View style={styles.balanceIconContainer}>
+          <VectorIcon name="wallet" size={64} color="rgba(255,255,255,0.3)" />
+        </View>
+      </LinearGradient>
 
-      {/* Tab Navigation */}
+      {/* Combined Tab Navigation and Content in Single ScrollView */}
       <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.tabContainer}
+        style={styles.scrollView}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
       >
-        {tabs.map(tab => (
-          <TouchableOpacity
-            key={tab.id}
-            style={[styles.tab, activeTab === tab.id && styles.activeTab]}
-            onPress={() => setActiveTab(tab.id)}
-          >
-            <VectorIcon
-              name={tab.icon}
-              size={18}
-              color={activeTab === tab.id ? COLORS.white : COLORS.primary}
-            />
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === tab.id && styles.activeTabText,
-              ]}
+        {/* Tab Navigation Inside ScrollView */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabContainer}
+        >
+          {tabs.map(tab => (
+            <TouchableOpacity
+              key={tab.id}
+              style={[styles.tab, activeTab === tab.id && styles.activeTab]}
+              onPress={() => setActiveTab(tab.id)}
             >
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Tab Content */}
-      <KeyboardAvoidingView
-        style={styles.content}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView style={styles.scrollView}>
-          {/* Overview Tab */}
-          {activeTab === 'overview' && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>Recent Transactions</Text>
-              {transactions.length > 0 ? (
-                <View style={styles.transactionsList}>
-                  {transactions.slice(0, 10).map((transaction, index) => (
-                    <View key={index} style={styles.transactionItem}>
-                      <View style={styles.transactionLeft}>
-                        <View
-                          style={[
-                            styles.transactionIcon,
-                            {
-                              backgroundColor: [
-                                'wallet_credit',
-                                'credit',
-                                'refund',
-                              ].includes(transaction.type)
-                                ? COLORS.success + '20'
-                                : COLORS.error + '20',
-                            },
-                          ]}
-                        >
-                          <VectorIcon
-                            name={
-                              ['wallet_credit', 'credit', 'refund'].includes(
-                                transaction.type,
-                              )
-                                ? 'arrow-down'
-                                : 'arrow-up'
-                            }
-                            size={16}
-                            color={
-                              ['wallet_credit', 'credit', 'refund'].includes(
-                                transaction.type,
-                              )
-                                ? COLORS.success
-                                : COLORS.error
-                            }
-                          />
-                        </View>
-                        <View>
-                          <Text style={styles.transactionTitle}>
-                            {transaction.type === 'wallet_credit'
-                              ? 'Money Added'
-                              : transaction.type === 'consultation_payment'
-                              ? 'Consultation Payment'
-                              : transaction.type === 'withdrawal'
-                              ? 'Withdrawal'
-                              : transaction.type === 'refund'
-                              ? 'Withdrawal Refund'
-                              : transaction.description || transaction.type}
-                          </Text>
-                          <Text style={styles.transactionDate}>
-                            {new Date(
-                              transaction.createdAt,
-                            ).toLocaleDateString()}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text
+              <VectorIcon
+                name={tab.icon}
+                size={12}
+                color={activeTab === tab.id ? '#FFFFFF' : '#6B7280'}
+              />
+              <Text
+                style={[
+                  styles.tabText,
+                  activeTab === tab.id && styles.activeTabText,
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        {/* Overview Tab */}
+        {activeTab === 'overview' && (
+          <View style={styles.tabContent}>
+            <Text style={styles.sectionTitle}>Recent Transactions</Text>
+            {transactions.length > 0 ? (
+              <View style={styles.transactionsList}>
+                {transactions.slice(0, 10).map((transaction, index) => (
+                  <View key={index} style={styles.transactionItem}>
+                    <View style={styles.transactionLeft}>
+                      <View
                         style={[
-                          styles.transactionAmount,
+                          styles.transactionIcon,
                           {
-                            color: [
+                            backgroundColor: [
                               'wallet_credit',
                               'credit',
                               'refund',
                             ].includes(transaction.type)
-                              ? COLORS.success
-                              : COLORS.error,
+                              ? COLORS.success + '20'
+                              : COLORS.error + '20',
                           },
                         ]}
                       >
-                        {['wallet_credit', 'credit', 'refund'].includes(
-                          transaction.type,
-                        )
-                          ? '+'
-                          : '-'}
-                        ₹{transaction.amount}
-                      </Text>
+                        <VectorIcon
+                          name={
+                            ['wallet_credit', 'credit', 'refund'].includes(
+                              transaction.type,
+                            )
+                              ? 'arrow-down'
+                              : 'arrow-up'
+                          }
+                          size={16}
+                          color={
+                            ['wallet_credit', 'credit', 'refund'].includes(
+                              transaction.type,
+                            )
+                              ? COLORS.success
+                              : COLORS.error
+                          }
+                        />
+                      </View>
+                      <View>
+                        <Text style={styles.transactionTitle}>
+                          {transaction.type === 'wallet_credit'
+                            ? 'Money Added'
+                            : transaction.type === 'consultation_payment'
+                            ? 'Consultation Payment'
+                            : transaction.type === 'withdrawal'
+                            ? 'Withdrawal'
+                            : transaction.type === 'refund'
+                            ? 'Withdrawal Refund'
+                            : transaction.description || transaction.type}
+                        </Text>
+                        <Text style={styles.transactionDate}>
+                          {new Date(transaction.createdAt).toLocaleDateString()}{' '}
+                          {new Date(transaction.createdAt).toLocaleTimeString(
+                            [],
+                            {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            },
+                          )}
+                        </Text>
+                      </View>
                     </View>
-                  ))}
-                </View>
-              ) : (
-                <View style={styles.emptyState}>
-                  <VectorIcon name="receipt" size={48} color={COLORS.gray} />
-                  <Text style={styles.emptyStateText}>No transactions yet</Text>
-                </View>
-              )}
-            </View>
-          )}
-
-          {/* Add Money Tab */}
-          {activeTab === 'add-money' && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>Add Money to Wallet</Text>
-
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Amount (₹)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={addAmount}
-                  onChangeText={setAddAmount}
-                  placeholder="Enter amount"
-                  keyboardType="numeric"
-                />
-              </View>
-
-              {/* Quick Amount Buttons */}
-              <View style={styles.quickAmounts}>
-                {[100, 500, 1000, 2000].map(amount => (
-                  <TouchableOpacity
-                    key={amount}
-                    style={styles.quickAmountButton}
-                    onPress={() => setAddAmount(amount.toString())}
-                  >
-                    <Text style={styles.quickAmountText}>₹{amount}</Text>
-                  </TouchableOpacity>
+                    <Text
+                      style={[
+                        styles.transactionAmount,
+                        {
+                          color: ['wallet_credit', 'credit', 'refund'].includes(
+                            transaction.type,
+                          )
+                            ? COLORS.success
+                            : COLORS.error,
+                        },
+                      ]}
+                    >
+                      {['wallet_credit', 'credit', 'refund'].includes(
+                        transaction.type,
+                      )
+                        ? '+'
+                        : '-'}
+                      ₹{transaction.amount}
+                    </Text>
+                  </View>
                 ))}
               </View>
+            ) : (
+              <View style={styles.emptyState}>
+                <VectorIcon name="receipt" size={48} color="#9CA3AF" />
+                <Text style={styles.emptyStateText}>No transactions yet</Text>
+              </View>
+            )}
+          </View>
+        )}
 
-              <TouchableOpacity
-                style={[
-                  styles.primaryButton,
-                  (!addAmount || addMoneyLoading) && styles.disabledButton,
-                ]}
-                onPress={handleAddMoney}
-                disabled={!addAmount || addMoneyLoading}
-              >
-                {addMoneyLoading ? (
-                  <LoadingSpinner size="small" color={COLORS.white} />
-                ) : (
-                  <>
-                    <VectorIcon name="add" size={20} color={COLORS.white} />
-                    <Text style={styles.primaryButtonText}>Add Money</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+        {/* Add Money Tab */}
+        {activeTab === 'add-money' && (
+          <View style={styles.tabContent}>
+            <Text style={styles.sectionTitle}>Add Money to Wallet</Text>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Amount (₹)</Text>
+              <TextInput
+                style={styles.textInput}
+                value={addAmount}
+                onChangeText={setAddAmount}
+                placeholder="Enter amount"
+                keyboardType="numeric"
+              />
             </View>
-          )}
 
-          {/* Withdraw Tab */}
-          {activeTab === 'withdraw' && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>Withdraw Money</Text>
+            {/* Quick Amount Buttons */}
+            <View style={styles.quickAmounts}>
+              {[100, 500, 1000, 2000].map(amount => (
+                <TouchableOpacity
+                  key={amount}
+                  style={styles.quickAmountButton}
+                  onPress={() => setAddAmount(amount.toString())}
+                >
+                  <Text style={styles.quickAmountText}>₹{amount}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Withdrawal Amount (₹)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={withdrawalAmount}
-                  onChangeText={setWithdrawalAmount}
-                  placeholder="Minimum ₹100"
-                  keyboardType="numeric"
-                />
-                <Text style={styles.inputHelper}>
-                  Available: ₹{walletBalance.toFixed(2)} | Minimum: ₹100
-                </Text>
-              </View>
-
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Payment Method</Text>
-                <View style={styles.paymentMethods}>
-                  <TouchableOpacity
-                    style={[
-                      styles.paymentMethod,
-                      paymentMethod === 'bank_transfer' &&
-                        styles.activePaymentMethod,
-                    ]}
-                    onPress={() => setPaymentMethod('bank_transfer')}
-                  >
-                    <Text
-                      style={[
-                        styles.paymentMethodText,
-                        paymentMethod === 'bank_transfer' &&
-                          styles.activePaymentMethodText,
-                      ]}
-                    >
-                      Bank Transfer
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.paymentMethod,
-                      paymentMethod === 'upi' && styles.activePaymentMethod,
-                    ]}
-                    onPress={() => setPaymentMethod('upi')}
-                  >
-                    <Text
-                      style={[
-                        styles.paymentMethodText,
-                        paymentMethod === 'upi' &&
-                          styles.activePaymentMethodText,
-                      ]}
-                    >
-                      UPI
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Bank Details */}
-              <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Account Holder Name *</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={bankDetails.accountHolderName}
-                  onChangeText={value =>
-                    setBankDetails({ ...bankDetails, accountHolderName: value })
-                  }
-                  placeholder="Full name as per bank"
-                />
-              </View>
-
-              {paymentMethod === 'bank_transfer' ? (
-                <>
-                  <View style={styles.inputContainer}>
-                    <Text style={styles.inputLabel}>Account Number *</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      value={bankDetails.accountNumber}
-                      onChangeText={value =>
-                        setBankDetails({ ...bankDetails, accountNumber: value })
-                      }
-                      placeholder="Bank account number"
-                      keyboardType="numeric"
-                    />
-                  </View>
-
-                  <View style={styles.inputContainer}>
-                    <Text style={styles.inputLabel}>IFSC Code *</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      value={bankDetails.ifscCode}
-                      onChangeText={value =>
-                        setBankDetails({
-                          ...bankDetails,
-                          ifscCode: value.toUpperCase(),
-                        })
-                      }
-                      placeholder="IFSC Code"
-                      autoCapitalize="characters"
-                    />
-                  </View>
-
-                  <View style={styles.inputContainer}>
-                    <Text style={styles.inputLabel}>Bank Name</Text>
-                    <TextInput
-                      style={styles.textInput}
-                      value={bankDetails.bankName}
-                      onChangeText={value =>
-                        setBankDetails({ ...bankDetails, bankName: value })
-                      }
-                      placeholder="Bank name"
-                    />
-                  </View>
-                </>
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                (!addAmount || addMoneyLoading) && styles.disabledButton,
+              ]}
+              onPress={handleAddMoney}
+              disabled={!addAmount || addMoneyLoading}
+            >
+              {addMoneyLoading ? (
+                <LoadingSpinner size="small" color={COLORS.white} />
               ) : (
+                <>
+                  <VectorIcon name="add" size={20} color={COLORS.white} />
+                  <Text style={styles.primaryButtonText}>Add Money</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Withdraw Tab */}
+        {activeTab === 'withdraw' && (
+          <View style={styles.tabContent}>
+            <Text style={styles.sectionTitle}>Withdraw Money</Text>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Withdrawal Amount (₹)</Text>
+              <TextInput
+                style={styles.textInput}
+                value={withdrawalAmount}
+                onChangeText={setWithdrawalAmount}
+                placeholder="Minimum ₹100"
+                keyboardType="numeric"
+              />
+              <Text style={styles.inputHelper}>
+                Available: ₹{walletBalance.toFixed(2)} | Minimum: ₹100
+              </Text>
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Payment Method</Text>
+              <View style={styles.paymentMethods}>
+                <TouchableOpacity
+                  style={[
+                    styles.paymentMethod,
+                    paymentMethod === 'bank_transfer' &&
+                      styles.activePaymentMethod,
+                  ]}
+                  onPress={() => setPaymentMethod('bank_transfer')}
+                >
+                  <Text
+                    style={[
+                      styles.paymentMethodText,
+                      paymentMethod === 'bank_transfer' &&
+                        styles.activePaymentMethodText,
+                    ]}
+                  >
+                    Bank Transfer
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.paymentMethod,
+                    paymentMethod === 'upi' && styles.activePaymentMethod,
+                  ]}
+                  onPress={() => setPaymentMethod('upi')}
+                >
+                  <Text
+                    style={[
+                      styles.paymentMethodText,
+                      paymentMethod === 'upi' && styles.activePaymentMethodText,
+                    ]}
+                  >
+                    UPI
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Bank Details */}
+            <View style={styles.inputContainer}>
+              <Text style={styles.inputLabel}>Account Holder Name *</Text>
+              <TextInput
+                style={styles.textInput}
+                value={bankDetails.accountHolderName}
+                onChangeText={value =>
+                  setBankDetails({ ...bankDetails, accountHolderName: value })
+                }
+                placeholder="Full name as per bank"
+              />
+            </View>
+
+            {paymentMethod === 'bank_transfer' ? (
+              <>
                 <View style={styles.inputContainer}>
-                  <Text style={styles.inputLabel}>UPI ID *</Text>
+                  <Text style={styles.inputLabel}>Account Number *</Text>
                   <TextInput
                     style={styles.textInput}
-                    value={bankDetails.upiId}
+                    value={bankDetails.accountNumber}
                     onChangeText={value =>
-                      setBankDetails({ ...bankDetails, upiId: value })
+                      setBankDetails({ ...bankDetails, accountNumber: value })
                     }
-                    placeholder="your-upi@bank"
+                    placeholder="Bank account number"
+                    keyboardType="numeric"
                   />
                 </View>
-              )}
 
-              {/* Important Notice */}
-              <View style={styles.noticeCard}>
-                <VectorIcon
-                  name="information-circle"
-                  size={20}
-                  color={COLORS.warning}
-                />
-                <View style={styles.noticeContent}>
-                  <Text style={styles.noticeTitle}>Important:</Text>
-                  <Text style={styles.noticeText}>
-                    • Money will be deducted immediately{'\n'}• Admin approval
-                    required{'\n'}• Processing takes 1-3 business days
-                  </Text>
+                <View style={styles.inputContainer}>
+                  <Text style={styles.inputLabel}>IFSC Code *</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={bankDetails.ifscCode}
+                    onChangeText={value =>
+                      setBankDetails({
+                        ...bankDetails,
+                        ifscCode: value.toUpperCase(),
+                      })
+                    }
+                    placeholder="IFSC Code"
+                    autoCapitalize="characters"
+                  />
                 </View>
+
+                <View style={styles.inputContainer}>
+                  <Text style={styles.inputLabel}>Bank Name</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={bankDetails.bankName}
+                    onChangeText={value =>
+                      setBankDetails({ ...bankDetails, bankName: value })
+                    }
+                    placeholder="Bank name"
+                  />
+                </View>
+              </>
+            ) : (
+              <View style={styles.inputContainer}>
+                <Text style={styles.inputLabel}>UPI ID *</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={bankDetails.upiId}
+                  onChangeText={value =>
+                    setBankDetails({ ...bankDetails, upiId: value })
+                  }
+                  placeholder="your-upi@bank"
+                />
               </View>
+            )}
 
-              <TouchableOpacity
-                style={[
-                  styles.primaryButton,
-                  styles.withdrawButton,
-                  (!withdrawalAmount || withdrawalLoading) &&
-                    styles.disabledButton,
-                ]}
-                onPress={handleWithdrawal}
-                disabled={!withdrawalAmount || withdrawalLoading}
-              >
-                {withdrawalLoading ? (
-                  <LoadingSpinner size="small" color={COLORS.white} />
-                ) : (
-                  <>
-                    <VectorIcon
-                      name="arrow-down"
-                      size={20}
-                      color={COLORS.white}
-                    />
-                    <Text style={styles.primaryButtonText}>
-                      Request Withdrawal
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
+            {/* Important Notice */}
+            <View style={styles.noticeCard}>
+              <VectorIcon
+                name="information-circle"
+                size={20}
+                color={COLORS.warning}
+              />
+              <View style={styles.noticeContent}>
+                <Text style={styles.noticeTitle}>Important:</Text>
+                <Text style={styles.noticeText}>
+                  • Money will be deducted immediately{'\n'}• Admin approval
+                  required{'\n'}• Processing takes 1-3 business days
+                </Text>
+              </View>
             </View>
-          )}
 
-          {/* History Tab */}
-          {activeTab === 'history' && (
-            <View style={styles.tabContent}>
-              <Text style={styles.sectionTitle}>Withdrawal History</Text>
+            <TouchableOpacity
+              style={[
+                styles.primaryButton,
+                styles.withdrawButton,
+                (!withdrawalAmount || withdrawalLoading) &&
+                  styles.disabledButton,
+              ]}
+              onPress={handleWithdrawal}
+              disabled={!withdrawalAmount || withdrawalLoading}
+            >
+              {withdrawalLoading ? (
+                <LoadingSpinner size="small" color={COLORS.white} />
+              ) : (
+                <>
+                  <VectorIcon
+                    name="arrow-down"
+                    size={20}
+                    color={COLORS.white}
+                  />
+                  <Text style={styles.primaryButtonText}>
+                    Request Withdrawal
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
 
-              {withdrawalHistory.length > 0 ? (
-                <View style={styles.withdrawalsList}>
-                  {withdrawalHistory.map(withdrawal => (
-                    <View key={withdrawal.id} style={styles.withdrawalItem}>
-                      <View style={styles.withdrawalHeader}>
-                        <View style={styles.withdrawalLeft}>
-                          <View
-                            style={[
-                              styles.statusIcon,
-                              {
-                                backgroundColor:
-                                  getStatusColor(withdrawal.status) + '20',
-                              },
-                            ]}
-                          >
-                            <VectorIcon
-                              name={getStatusIcon(withdrawal.status)}
-                              size={16}
-                              color={getStatusColor(withdrawal.status)}
-                            />
-                          </View>
-                          <View>
-                            <Text style={styles.withdrawalAmount}>
-                              ₹{withdrawal.amount}
-                            </Text>
-                            <Text style={styles.withdrawalDate}>
-                              {new Date(
-                                withdrawal.requestedAt,
-                              ).toLocaleDateString()}
-                            </Text>
-                          </View>
+        {/* History Tab */}
+        {activeTab === 'history' && (
+          <View style={styles.tabContent}>
+            <Text style={styles.sectionTitle}>Withdrawal History</Text>
+
+            {withdrawalHistory.length > 0 ? (
+              <View style={styles.withdrawalsList}>
+                {withdrawalHistory.map(withdrawal => (
+                  <View key={withdrawal.id} style={styles.withdrawalItem}>
+                    <View style={styles.withdrawalHeader}>
+                      <View style={styles.withdrawalLeft}>
+                        <View
+                          style={[
+                            styles.statusIcon,
+                            {
+                              backgroundColor:
+                                getStatusColor(withdrawal.status) + '20',
+                            },
+                          ]}
+                        >
+                          <VectorIcon
+                            name={getStatusIcon(withdrawal.status)}
+                            size={16}
+                            color={getStatusColor(withdrawal.status)}
+                          />
                         </View>
-                        <View style={styles.withdrawalRight}>
-                          <View
-                            style={[
-                              styles.statusBadge,
-                              {
-                                backgroundColor:
-                                  getStatusColor(withdrawal.status) + '20',
-                              },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.statusText,
-                                { color: getStatusColor(withdrawal.status) },
-                              ]}
-                            >
-                              {withdrawal.status.charAt(0).toUpperCase() +
-                                withdrawal.status.slice(1)}
-                            </Text>
-                          </View>
-                          {withdrawal.status === 'pending' && (
-                            <TouchableOpacity
-                              style={styles.cancelButton}
-                              onPress={() =>
-                                handleCancelWithdrawal(withdrawal.id)
-                              }
-                            >
-                              <Text style={styles.cancelButtonText}>
-                                Cancel
-                              </Text>
-                            </TouchableOpacity>
-                          )}
+                        <View>
+                          <Text style={styles.withdrawalAmount}>
+                            ₹{withdrawal.amount}
+                          </Text>
+                          <Text style={styles.withdrawalDate}>
+                            {new Date(
+                              withdrawal.requestedAt,
+                            ).toLocaleDateString()}
+                          </Text>
                         </View>
                       </View>
-
-                      <View style={styles.withdrawalDetails}>
-                        <Text style={styles.detailText}>
-                          <Text style={styles.detailLabel}>Account:</Text>{' '}
-                          {withdrawal.bankDetails.accountHolderName}
-                        </Text>
-                        <Text style={styles.detailText}>
-                          <Text style={styles.detailLabel}>Method:</Text>{' '}
-                          {withdrawal.paymentMethod === 'upi'
-                            ? 'UPI'
-                            : 'Bank Transfer'}
-                        </Text>
-                        {withdrawal.paymentMethod === 'upi' ? (
-                          <Text style={styles.detailText}>
-                            <Text style={styles.detailLabel}>UPI ID:</Text>{' '}
-                            {withdrawal.bankDetails.upiId}
-                          </Text>
-                        ) : (
-                          <Text style={styles.detailText}>
-                            <Text style={styles.detailLabel}>Account:</Text>{' '}
-                            {withdrawal.bankDetails.accountNumber}
-                          </Text>
-                        )}
-                        {withdrawal.rejectionReason && (
+                      <View style={styles.withdrawalRight}>
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            {
+                              backgroundColor:
+                                getStatusColor(withdrawal.status) + '20',
+                            },
+                          ]}
+                        >
                           <Text
-                            style={[styles.detailText, { color: COLORS.error }]}
+                            style={[
+                              styles.statusText,
+                              { color: getStatusColor(withdrawal.status) },
+                            ]}
                           >
-                            <Text style={styles.detailLabel}>Reason:</Text>{' '}
-                            {withdrawal.rejectionReason}
+                            {withdrawal.status.charAt(0).toUpperCase() +
+                              withdrawal.status.slice(1)}
                           </Text>
+                        </View>
+                        {withdrawal.status === 'pending' && (
+                          <TouchableOpacity
+                            style={styles.cancelButton}
+                            onPress={() =>
+                              handleCancelWithdrawal(withdrawal.id)
+                            }
+                          >
+                            <Text style={styles.cancelButtonText}>Cancel</Text>
+                          </TouchableOpacity>
                         )}
                       </View>
                     </View>
-                  ))}
-                </View>
-              ) : (
-                <View style={styles.emptyState}>
-                  <VectorIcon name="time" size={48} color={COLORS.gray} />
-                  <Text style={styles.emptyStateText}>
-                    No withdrawal requests yet
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+
+                    <View style={styles.withdrawalDetails}>
+                      <Text style={styles.detailText}>
+                        <Text style={styles.detailLabel}>Account:</Text>{' '}
+                        {withdrawal.bankDetails.accountHolderName}
+                      </Text>
+                      <Text style={styles.detailText}>
+                        <Text style={styles.detailLabel}>Payment Method:</Text>{' '}
+                        {withdrawal.paymentMethod === 'upi'
+                          ? 'UPI'
+                          : 'Bank Transfer'}
+                      </Text>
+                      {withdrawal.paymentMethod === 'upi' ? (
+                        <Text style={styles.detailText}>
+                          <Text style={styles.detailLabel}>UPI ID:</Text>{' '}
+                          {withdrawal.bankDetails.upiId}
+                        </Text>
+                      ) : (
+                        <>
+                          <Text style={styles.detailText}>
+                            <Text style={styles.detailLabel}>Bank:</Text>{' '}
+                            {withdrawal.bankDetails.bankName || 'Not specified'}
+                          </Text>
+                          <Text style={styles.detailText}>
+                            <Text style={styles.detailLabel}>
+                              Account Number:
+                            </Text>{' '}
+                            {withdrawal.bankDetails.accountNumber}
+                          </Text>
+                          <Text style={styles.detailText}>
+                            <Text style={styles.detailLabel}>IFSC Code:</Text>{' '}
+                            {withdrawal.bankDetails.ifscCode}
+                          </Text>
+                        </>
+                      )}
+                      {withdrawal.adminNotes && (
+                        <Text style={styles.detailText}>
+                          <Text style={styles.detailLabel}>Admin Notes:</Text>{' '}
+                          {withdrawal.adminNotes}
+                        </Text>
+                      )}
+                      {withdrawal.rejectionReason && (
+                        <Text style={[styles.detailText, { color: '#DC2626' }]}>
+                          <Text style={styles.detailLabel}>
+                            Rejection Reason:
+                          </Text>{' '}
+                          {withdrawal.rejectionReason}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={styles.emptyState}>
+                <VectorIcon name="time" size={48} color="#9CA3AF" />
+                <Text style={styles.emptyStateText}>
+                  No withdrawal requests yet
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 };
@@ -757,117 +786,134 @@ const GuestWalletScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5', // Light background instead of COLORS.background
+    backgroundColor: '#F0F4FF', // Light blue gradient background
   },
 
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.lg,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
 
   backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    width: 44,
+    height: 44,
+    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: '#F3F4F6',
     justifyContent: 'center',
     alignItems: 'center',
   },
 
   headerTitle: {
     flex: 1,
-    fontSize: FONT_SIZES.lg,
-    fontWeight: '700',
-    color: COLORS.white,
+    fontSize: FONT_SIZES.xl,
+    fontWeight: '800',
+    color: '#1F2937',
     textAlign: 'center',
   },
 
   headerSpacer: {
-    width: 40,
+    width: 44,
   },
 
   balanceCard: {
-    backgroundColor: '#FFFFFF',
-    margin: SPACING.lg,
+    marginHorizontal: SPACING.md,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.sm, // Small bottom margin for minimal separation
     borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.xl,
-    elevation: 4,
+    padding: SPACING.lg,
+    elevation: 8,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
 
   balanceContent: {
-    alignItems: 'center',
+    flex: 1,
   },
 
   balanceLabel: {
-    fontSize: FONT_SIZES.md,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.sm,
+    fontSize: FONT_SIZES.sm,
+    color: 'rgba(255,255,255,0.8)',
+    marginBottom: SPACING.xs,
     fontWeight: '500',
   },
 
   balanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.md,
+    gap: SPACING.sm,
     marginBottom: SPACING.sm,
   },
 
   balanceAmount: {
-    fontSize: 36,
-    fontWeight: '800',
-    color: COLORS.primary,
-    marginBottom: SPACING.xs,
+    fontSize: 40,
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
 
   balanceSubtext: {
     fontSize: FONT_SIZES.sm,
-    color: COLORS.white + 'CC',
+    color: 'rgba(255,255,255,0.8)',
+    fontWeight: '500',
+  },
+
+  balanceIconContainer: {
+    opacity: 0.3,
   },
 
   tabContainer: {
-    paddingHorizontal: SPACING.lg,
-    marginBottom: SPACING.md,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 0, // No vertical padding
+    marginBottom: 0, // No margin
   },
 
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.sm, // Reduced from SPACING.md
-    paddingVertical: SPACING.xs, // Reduced from SPACING.sm
-    marginRight: SPACING.sm,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: COLORS.white,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 6, // Fixed small padding instead of SPACING.xs
+    marginRight: SPACING.xs,
+    borderRadius: BORDER_RADIUS.sm, // Smaller border radius
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: SPACING.xs,
+    borderColor: '#E5E7EB',
+    gap: 4, // Fixed small gap
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    minWidth: 70, // Reduced minimum width
+    height: 32, // Fixed height to prevent stretching
   },
 
   activeTab: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: '#2563EB',
+    borderColor: '#2563EB',
+    elevation: 2,
+    shadowOpacity: 0.1,
   },
 
   tabText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 11, // Fixed smaller font size
     fontWeight: '600',
-    color: COLORS.primary,
+    color: '#6B7280',
   },
 
   activeTabText: {
-    color: COLORS.white,
-  },
-
-  content: {
-    flex: 1,
+    color: '#FFFFFF',
   },
 
   scrollView: {
@@ -875,64 +921,79 @@ const styles = StyleSheet.create({
   },
 
   tabContent: {
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.md,
+    paddingTop: 0, // No top padding - content immediately after tabs
+    paddingBottom: SPACING.md,
   },
 
   sectionTitle: {
     fontSize: FONT_SIZES.lg,
     fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
+    color: '#1F2937',
+    marginBottom: SPACING.xs, // Minimal margin - title close to content
+    marginTop: 0, // No top margin
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
   inputContainer: {
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.md, // Reduced from lg
   },
 
   inputLabel: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.md,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    color: '#374151',
+    marginBottom: SPACING.sm,
   },
 
   textInput: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: BORDER_RADIUS.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#E5E7EB',
+    borderRadius: BORDER_RADIUS.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
     fontSize: FONT_SIZES.md,
-    color: COLORS.textPrimary,
+    color: '#1F2937',
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
   },
 
   inputHelper: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    marginTop: SPACING.xs,
+    fontSize: FONT_SIZES.sm,
+    color: '#6B7280',
+    marginTop: SPACING.sm,
   },
 
   quickAmounts: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: SPACING.sm,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md, // Reduced from xl
   },
 
   quickAmountButton: {
-    backgroundColor: '#F0F0F0', // Light gray instead of dark background
+    backgroundColor: '#F3F4F6',
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: BORDER_RADIUS.md,
-    paddingHorizontal: SPACING.md,
+    borderColor: '#D1D5DB',
+    borderRadius: BORDER_RADIUS.lg,
+    paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
   },
 
   quickAmountText: {
     fontSize: FONT_SIZES.sm,
     fontWeight: '600',
-    color: COLORS.textPrimary,
+    color: '#374151',
   },
 
   paymentMethods: {
@@ -942,37 +1003,44 @@ const styles = StyleSheet.create({
 
   paymentMethod: {
     flex: 1,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: BORDER_RADIUS.md,
-    paddingVertical: SPACING.sm,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#E5E7EB',
+    borderRadius: BORDER_RADIUS.lg,
+    paddingVertical: SPACING.md,
     alignItems: 'center',
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
   },
 
   activePaymentMethod: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: '#2563EB',
+    borderColor: '#2563EB',
+    elevation: 4,
+    shadowOpacity: 0.15,
   },
 
   paymentMethodText: {
     fontSize: FONT_SIZES.sm,
     fontWeight: '600',
-    color: COLORS.textPrimary,
+    color: '#374151',
   },
 
   activePaymentMethodText: {
-    color: COLORS.white,
+    color: '#FFFFFF',
   },
 
   noticeCard: {
     flexDirection: 'row',
-    backgroundColor: COLORS.warning + '20',
+    backgroundColor: '#FEF3C7',
     borderWidth: 1,
-    borderColor: COLORS.warning,
-    borderRadius: BORDER_RADIUS.md,
-    padding: SPACING.md,
-    marginBottom: SPACING.lg,
+    borderColor: '#F59E0B',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md, // Reduced from lg
+    marginBottom: SPACING.md, // Reduced from xl
     gap: SPACING.sm,
   },
 
@@ -983,67 +1051,78 @@ const styles = StyleSheet.create({
   noticeTitle: {
     fontSize: FONT_SIZES.sm,
     fontWeight: '700',
-    color: COLORS.warning,
+    color: '#92400E',
     marginBottom: SPACING.xs,
   },
 
   noticeText: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.warning,
-    lineHeight: 16,
+    fontSize: FONT_SIZES.sm,
+    color: '#92400E',
+    lineHeight: 20,
   },
 
   primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.success,
-    borderRadius: BORDER_RADIUS.md,
-    paddingVertical: SPACING.md,
+    backgroundColor: '#10B981',
+    borderRadius: BORDER_RADIUS.lg,
+    paddingVertical: SPACING.lg,
     gap: SPACING.sm,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
   },
 
   withdrawButton: {
-    backgroundColor: COLORS.error,
+    backgroundColor: '#EF4444',
   },
 
   disabledButton: {
     opacity: 0.5,
+    elevation: 1,
+    shadowOpacity: 0.05,
   },
 
   primaryButtonText: {
     fontSize: FONT_SIZES.md,
     fontWeight: '700',
-    color: COLORS.white,
+    color: '#FFFFFF',
   },
 
   transactionsList: {
-    backgroundColor: COLORS.white,
-    borderRadius: BORDER_RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.xl,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    overflow: 'hidden',
   },
 
   transactionItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: SPACING.md,
+    padding: SPACING.lg,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#F3F4F6',
   },
 
   transactionLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: SPACING.sm,
+    gap: SPACING.md,
   },
 
   transactionIcon: {
     width: 32,
     height: 32,
-    borderRadius: BORDER_RADIUS.sm,
+    borderRadius: BORDER_RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1051,62 +1130,68 @@ const styles = StyleSheet.create({
   transactionTitle: {
     fontSize: FONT_SIZES.md,
     fontWeight: '600',
-    color: COLORS.textPrimary,
+    color: '#1F2937',
+    marginBottom: SPACING.xs,
   },
 
   transactionDate: {
     fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    color: '#6B7280',
   },
 
   transactionAmount: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '700',
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '800',
   },
 
   withdrawalsList: {
-    backgroundColor: COLORS.white,
-    borderRadius: BORDER_RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.xl,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    overflow: 'hidden',
   },
 
   withdrawalItem: {
-    padding: SPACING.md,
+    padding: SPACING.lg,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#F3F4F6',
   },
 
   withdrawalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.md,
   },
 
   withdrawalLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.md,
   },
 
   statusIcon: {
     width: 32,
     height: 32,
-    borderRadius: BORDER_RADIUS.sm,
+    borderRadius: BORDER_RADIUS.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
 
   withdrawalAmount: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '800',
+    color: '#1F2937',
+    marginBottom: SPACING.xs,
   },
 
   withdrawalDate: {
     fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    color: '#6B7280',
   },
 
   withdrawalRight: {
@@ -1114,61 +1199,65 @@ const styles = StyleSheet.create({
   },
 
   statusBadge: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.sm,
-    marginBottom: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.lg,
+    marginBottom: SPACING.sm,
   },
 
   statusText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '700',
   },
 
   cancelButton: {
-    backgroundColor: COLORS.error + '20',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.sm,
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.lg,
   },
 
   cancelButtonText: {
-    fontSize: FONT_SIZES.xs,
+    fontSize: FONT_SIZES.sm,
     fontWeight: '600',
-    color: COLORS.error,
+    color: '#DC2626',
   },
 
   withdrawalDetails: {
-    backgroundColor: '#F0F0F0', // Light gray instead of dark background
-    borderRadius: BORDER_RADIUS.sm,
-    padding: SPACING.sm,
+    backgroundColor: '#F9FAFB',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
   },
 
   detailText: {
     fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
+    color: '#6B7280',
+    marginBottom: SPACING.sm,
+    lineHeight: 20,
   },
 
   detailLabel: {
     fontWeight: '600',
-    color: COLORS.textPrimary,
+    color: '#374151',
   },
 
   emptyState: {
-    backgroundColor: COLORS.white,
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.xl,
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.xl * 2,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
   },
 
   emptyStateText: {
-    fontSize: FONT_SIZES.md,
+    fontSize: FONT_SIZES.lg,
     fontWeight: '600',
-    color: COLORS.textSecondary,
-    marginTop: SPACING.md,
+    color: '#6B7280',
+    marginTop: SPACING.lg,
   },
 });
 

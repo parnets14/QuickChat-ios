@@ -23,10 +23,10 @@ const MessageBubble = ({
   };
 
   // Get message status icon and color based on WhatsApp-like system
-  const getMessageStatusIcon = () => {
+  const getMessageStatusIcon = status => {
     if (!isUser) return null; // Only show status for sent messages
 
-    switch (message.status) {
+    switch (status) {
       case 'sending':
         return <VectorIcon name="clock" size={12} color="rgba(0, 0, 0, 0.4)" />;
       case 'sent':
@@ -146,7 +146,7 @@ const MessageBubble = ({
                 {/* WhatsApp-like message status */}
                 {isUser && (
                   <View style={styles.messageStatus}>
-                    {getMessageStatusIcon()}
+                    {getMessageStatusIcon(message.status)}
                   </View>
                 )}
               </View>

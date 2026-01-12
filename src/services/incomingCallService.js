@@ -333,7 +333,7 @@ class IncomingCallService {
     }
   }
 
-  // Accept current call
+    // Accept current call
   acceptCall() {
     if (!this.currentCall) {
       console.warn('⚠️ No current call to accept');
@@ -351,8 +351,10 @@ class IncomingCallService {
 
     const socket = chatSocketService.getSocket();
     if (socket && socket.connected) {
-      // Send acceptance to the caller (web user)
-      socket.emit('consultation:call-accept', {
+      console.log('📞 Socket connected, sending acceptance events...');
+      
+      // Send acceptance in multiple formats for maximum compatibility
+      const acceptanceData = {
         consultationId: this.currentCall.consultationId,
         from: this.currentCall.to, // Provider (mobile user)
         to: this.currentCall.from, // Client (web user)
@@ -360,19 +362,50 @@ class IncomingCallService {
         clientId: this.currentCall.from,
         accepted: true,
         acceptedBy: 'provider',
+        acceptedByName: this.currentCall.providerName || 'Provider',
+        timestamp: new Date().toISOString(),
+        source: 'mobile-app',
+        callType: this.currentCall.type || 'video',
+      };
+
+      // Send primary acceptance event
+      socket.emit('consultation:call-accept', acceptanceData);
+      console.log('📞 Sent consultation:call-accept event');
+
+      // Send alternative format for compatibility
+      socket.emit('consultation:call-accepted', acceptanceData);
+      console.log('📞 Sent consultation:call-accepted event');
+
+      // Send WebRTC-specific acceptance event
+      socket.emit('webrtc:call-accepted', acceptanceData);
+      console.log('📞 Sent webrtc:call-accepted event');
+
+      // CRITICAL: Also emit a direct trigger for offer creation
+      socket.emit('webrtc:create-offer-request', {
+        consultationId: this.currentCall.consultationId,
+        from: this.currentCall.to, // Provider requesting offer from client
+        to: this.currentCall.from, // Client should create offer
+        requestedBy: 'mobile-provider',
         timestamp: new Date().toISOString(),
       });
+      console.log('📞 Sent webrtc:create-offer-request event');
 
-      console.log('📞 Call acceptance sent to caller');
+      console.log('📞 All call acceptance events sent to caller');
     } else {
       console.warn('⚠️ Socket not connected, cannot send acceptance');
     }
 
-    // Emit event for UI to handle
-    this.emit('call_accepted', this.currentCall);
+    // Store call data for navigation before clearing
+    const callDataForNavigation = { ...this.currentCall };
 
-    // Clear current call
-    this.currentCall = null;
+    // Emit event for UI to handle
+    this.emit('call_accepted', callDataForNavigation);
+
+    // Clear current call after a delay to prevent duplicate processing
+    setTimeout(() => {
+      this.currentCall = null;
+      console.log('📞 Current call data cleared after acceptance');
+    }, 2000);
   }
 
   // Reject current call

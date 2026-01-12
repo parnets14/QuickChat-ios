@@ -38,7 +38,11 @@ import {
   addMessage,
   updateMessage,
 } from '../../store/slices/chatSlice';
-import { selectUser } from '../../store/slices/authSlice';
+import {
+  selectUser,
+  selectGuest,
+  selectIsGuest,
+} from '../../store/slices/authSlice';
 import chatSocketService from '../../services/chatSocket';
 
 const ChatRoomScreen = () => {
@@ -54,6 +58,11 @@ const ChatRoomScreen = () => {
   const messages = useSelector(selectChatMessages);
   const loading = useSelector(selectChatLoading);
   const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
+  const isGuest = useSelector(selectIsGuest);
+
+  // Use guest data for guest users, user data for regular users
+  const currentUser = isGuest ? guest : user;
 
   // Local state for typing indicators and online status
   const [isTyping, setIsTyping] = useState(false);
@@ -129,7 +138,7 @@ const ChatRoomScreen = () => {
         chatSocketService.joinConsultation(
           chatId,
           providerId,
-          user?.id || user?._id,
+          currentUser?.id || currentUser?._id,
         );
 
         // Listen for consultation messages
@@ -149,7 +158,7 @@ const ChatRoomScreen = () => {
         chatSocketService.on(
           'chat:typing',
           ({ isTyping: typing, userId: typingUserId }) => {
-            if (typingUserId !== (user.id || user._id)) {
+            if (typingUserId !== (currentUser?.id || currentUser?._id)) {
               // Only show typing from the other user
               setOtherUserTyping(typing);
 
@@ -182,7 +191,7 @@ const ChatRoomScreen = () => {
                 messages.forEach(msg => {
                   if (
                     msg.status === 'sent' &&
-                    msg.sender._id === (user?.id || user?._id)
+                    msg.sender._id === (currentUser?.id || currentUser?._id)
                   ) {
                     dispatch(
                       updateMessage({
@@ -202,6 +211,21 @@ const ChatRoomScreen = () => {
           if (onlineUserId === providerId) {
             console.log('📱 Provider came online:', onlineUserId);
             setIsOnline(true);
+
+            // Update sent messages to delivered when user comes online
+            messages.forEach(msg => {
+              if (
+                msg.status === 'sent' &&
+                msg.sender._id === (currentUser?.id || currentUser?._id)
+              ) {
+                dispatch(
+                  updateMessage({
+                    messageId: msg._id,
+                    updates: { status: 'delivered' },
+                  }),
+                );
+              }
+            });
           }
         });
 
@@ -211,6 +235,18 @@ const ChatRoomScreen = () => {
             setIsOnline(false);
           }
         });
+
+        // Listen for provider status updates from search screen
+        chatSocketService.on(
+          'providerStatusChanged',
+          ({ providerId: statusProviderId, status }) => {
+            if (statusProviderId === providerId) {
+              console.log('📱 Provider consultation status changed:', status);
+              const isProviderOnline = status === 'available';
+              setIsOnline(isProviderOnline);
+            }
+          },
+        );
       }
     } catch (error) {
       console.error('❌ Failed to initialize socket:', error);
@@ -220,7 +256,7 @@ const ChatRoomScreen = () => {
 
   const handleIncomingMessage = messageData => {
     const senderId = messageData.sender?._id || messageData.sender;
-    const currentUserId = user?.id || user?._id;
+    const currentUserId = currentUser?.id || currentUser?._id;
 
     // Only add message if it's not from the current user
     if (senderId !== currentUserId) {
@@ -277,11 +313,11 @@ const ChatRoomScreen = () => {
       _id: tempId,
       message: messageTextTrimmed,
       sender: {
-        _id: user?.id || user?._id,
-        name: user?.fullName || user?.name || 'You',
+        _id: currentUser?.id || currentUser?._id,
+        name: currentUser?.fullName || currentUser?.name || 'You',
       },
-      senderName: user?.fullName || user?.name || 'You',
-      senderAvatar: user?.profilePhoto || null,
+      senderName: currentUser?.fullName || currentUser?.name || 'You',
+      senderAvatar: currentUser?.profilePhoto || null,
       timestamp: new Date().toISOString(),
       status: 'sending',
     };
@@ -291,13 +327,27 @@ const ChatRoomScreen = () => {
     console.log('✅ Message dispatched to Redux');
 
     try {
-      // Use the new chat API instead of consultation system
-      const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      // Get authentication token (works for both regular and guest users)
       let token = null;
 
-      if (tokens) {
-        const { accessToken } = JSON.parse(tokens);
-        token = accessToken;
+      if (isGuest) {
+        // For guest users, check guest data first
+        const guestData = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
+        if (guestData) {
+          const guestInfo = JSON.parse(guestData);
+          if (guestInfo.token) {
+            token = guestInfo.token;
+            console.log('🔑 Using guest user token for chat message');
+          }
+        }
+      } else {
+        // For regular users, check auth tokens
+        const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+        if (tokens) {
+          const { accessToken } = JSON.parse(tokens);
+          token = accessToken;
+          console.log('🔑 Using regular user token for chat message');
+        }
       }
 
       if (!token) {
@@ -367,7 +417,7 @@ const ChatRoomScreen = () => {
         chatSocketService.socket.emit('chat:typing', {
           chatId,
           isTyping: true,
-          userId: user?.id || user?._id,
+          userId: currentUser?.id || currentUser?._id,
         });
 
         setTimeout(() => {
@@ -375,7 +425,7 @@ const ChatRoomScreen = () => {
           chatSocketService.socket.emit('chat:typing', {
             chatId,
             isTyping: false,
-            userId: user?.id || user?._id,
+            userId: currentUser?.id || currentUser?._id,
           });
         }, 3000);
       } else if (!value.trim() && isTyping) {
@@ -383,7 +433,7 @@ const ChatRoomScreen = () => {
         chatSocketService.socket.emit('chat:typing', {
           chatId,
           isTyping: false,
-          userId: user?.id || user?._id,
+          userId: currentUser?.id || currentUser?._id,
         });
       }
     }
@@ -391,7 +441,7 @@ const ChatRoomScreen = () => {
 
   const renderMessage = ({ item, index }) => {
     const senderId = item.sender?._id || item.sender?.id || item.sender;
-    const currentUserId = user?.id || user?._id;
+    const currentUserId = currentUser?.id || currentUser?._id;
 
     // Convert to strings and compare properly
     const isUser =
@@ -422,14 +472,33 @@ const ChatRoomScreen = () => {
   };
 
   const handleCallPress = type => {
-    // Navigate to consultation room for audio/video calls like web app
-    navigation.navigate('ConsultationRoom', {
-      consultationId: consultationId || conversationId,
+    // Navigate to provider details with call preference instead of directly to consultation room
+    navigation.navigate('ProviderProfile', {
       providerId: providerId,
-      providerName: name,
-      mode: type,
-      consultationType: type,
-      rates: null, // Will be fetched if needed
+      provider: {
+        _id: providerId,
+        id: providerId, // Add both _id and id for compatibility
+        fullName: name,
+        name: name,
+        consultationStatus: isOnline ? 'available' : 'offline',
+        isOnline: isOnline,
+        // Add consultation modes to ensure call buttons show up
+        consultationModes: {
+          chat: true,
+          audio: true,
+          video: true,
+        },
+        // Add default rates to prevent errors
+        rates: {
+          perMinute: {
+            audioVideo: 3, // Default rate
+            audio: 3,
+            video: 3,
+          },
+        },
+      },
+      showCallOptions: true,
+      preferredCallType: type,
     });
   };
 
@@ -448,10 +517,41 @@ const ChatRoomScreen = () => {
             style={styles.backButton}
             onPress={() => navigation.goBack()}
           >
-            <VectorIcon name="arrow-left" size={24} color="#FFFFFF" />
+            <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
 
-          <View style={styles.headerInfo}>
+          <TouchableOpacity
+            style={styles.headerInfo}
+            onPress={() => {
+              // Navigate to provider profile with call options
+              navigation.navigate('ProviderProfile', {
+                providerId: providerId,
+                provider: {
+                  _id: providerId,
+                  id: providerId, // Add both _id and id for compatibility
+                  fullName: name,
+                  name: name,
+                  consultationStatus: isOnline ? 'available' : 'offline',
+                  isOnline: isOnline,
+                  // Add consultation modes to ensure call buttons show up
+                  consultationModes: {
+                    chat: true,
+                    audio: true,
+                    video: true,
+                  },
+                  // Add default rates to prevent errors
+                  rates: {
+                    perMinute: {
+                      audioVideo: 3, // Default rate
+                      audio: 3,
+                      video: 3,
+                    },
+                  },
+                },
+                showCallOptions: true,
+              });
+            }}
+          >
             <View
               style={[
                 styles.headerAvatar,
@@ -459,28 +559,63 @@ const ChatRoomScreen = () => {
               ]}
             >
               <Text style={styles.headerAvatarText}>{name.charAt(0)}</Text>
+              {/* Online indicator */}
+              <View
+                style={[
+                  styles.onlineIndicator,
+                  { backgroundColor: isOnline ? '#4CAF50' : '#9E9E9E' },
+                ]}
+              />
             </View>
 
             <View style={styles.headerText}>
-              <Text style={styles.headerName}>{name}</Text>
-              <Text style={styles.headerStatus}>
-                {isOnline ? 'Online' : 'Offline'}
+              <Text style={styles.headerName} numberOfLines={1}>
+                {name}
+              </Text>
+              <Text
+                style={[
+                  styles.headerStatus,
+                  { color: isOnline ? '#4CAF50' : 'rgba(255, 255, 255, 0.6)' },
+                ]}
+              >
+                {isOnline ? 'Online' : 'Last seen recently'}
               </Text>
             </View>
-          </View>
+          </TouchableOpacity>
 
           <View style={styles.headerActions}>
             <TouchableOpacity
               style={styles.headerButton}
               onPress={() => handleCallPress('audio')}
             >
-              <VectorIcon name="phone" size={20} color="#FFFFFF" />
+              <VectorIcon name="call" size={22} color="#FFFFFF" />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.headerButton}
               onPress={() => handleCallPress('video')}
             >
-              <VectorIcon name="video" size={20} color="#FFFFFF" />
+              <VectorIcon name="videocam" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={() => {
+                // Show more options menu
+                Alert.alert('More Options', 'Choose an action', [
+                  {
+                    text: 'View Profile',
+                    onPress: () =>
+                      navigation.navigate('ProviderProfile', { providerId }),
+                  },
+                  {
+                    text: 'Block User',
+                    onPress: () => console.log('Block user'),
+                  },
+                  { text: 'Report', onPress: () => console.log('Report user') },
+                  { text: 'Cancel', style: 'cancel' },
+                ]);
+              }}
+            >
+              <VectorIcon name="ellipsis-vertical" size={20} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
         </View>
@@ -567,6 +702,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: SPACING.xs,
   },
   headerAvatar: {
     width: 40,
@@ -575,19 +711,32 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.sm,
+    position: 'relative',
   },
   headerAvatarText: {
     fontSize: FONT_SIZES.md,
     fontWeight: FONT_WEIGHTS.bold,
     color: '#FFFFFF',
   },
+  onlineIndicator: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#075e54',
+  },
   headerText: {
     flex: 1,
+    justifyContent: 'center',
   },
   headerName: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: FONT_WEIGHTS.semibold,
+    fontSize: FONT_SIZES.lg,
+    fontWeight: FONT_WEIGHTS.bold,
     color: '#FFFFFF',
+    marginBottom: 2,
   },
   headerStatus: {
     fontSize: FONT_SIZES.xs,

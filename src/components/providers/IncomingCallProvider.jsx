@@ -110,6 +110,15 @@ const IncomingCallProvider = ({ children }) => {
 
   const handleAcceptCall = () => {
     console.log('📞 IncomingCallProvider: User accepted call');
+
+    // Prevent duplicate acceptance calls
+    if (!callData) {
+      console.log(
+        '⚠️ No call data available, call may have already been processed',
+      );
+      return;
+    }
+
     incomingCallService.acceptCall();
   };
 

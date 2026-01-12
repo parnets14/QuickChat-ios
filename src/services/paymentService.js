@@ -1,12 +1,12 @@
 import { Alert, Linking } from 'react-native';
-import api, { apiService } from './api';
+import api from './api';
 
 class PaymentService {
   constructor() {
     this.isProcessing = false;
   }
 
-  // Add money to wallet using PhonePe
+  // Add money to wallet using earnings service (matching web app)
   async addMoneyToWallet(amount, userId) {
     if (this.isProcessing) {
       throw new Error('Payment already in progress');
@@ -24,57 +24,23 @@ class PaymentService {
         throw new Error('Maximum recharge amount is ₹50,000');
       }
 
-      // Create payment order
-      const orderResponse = await apiService.post(
-        '/wallet/create-payment-order',
-        {
-          amount: parseFloat(amount),
-          currency: 'INR',
-          purpose: 'wallet_recharge',
-        },
-      );
+      // Use earnings service endpoint (same as web app)
+      const response = await api.post('/earnings/add-money', {
+        amount: parseFloat(amount),
+        description: 'Mobile Wallet Recharge',
+      });
 
-      if (!orderResponse.data.success) {
-        throw new Error(
-          orderResponse.data.message || 'Failed to create payment order',
-        );
-      }
-
-      const { orderId, paymentUrl, transactionId } = orderResponse.data.data;
-      console.log('📝 Payment order created:', { orderId, transactionId });
-
-      // For now, simulate PhonePe payment (in production, integrate actual PhonePe SDK)
-      const paymentResult = await this.simulatePhonePePayment(
-        amount,
-        orderId,
-        paymentUrl,
-      );
-
-      if (paymentResult.success) {
-        // Verify payment on backend
-        const verificationResponse = await apiService.post(
-          '/wallet/verify-payment',
-          {
-            orderId,
-            transactionId,
-            paymentId: paymentResult.paymentId,
-            signature: paymentResult.signature,
-          },
-        );
-
-        if (verificationResponse.data.success) {
-          console.log('✅ Payment verified and wallet updated');
-          return {
-            success: true,
-            message: `₹${amount} added to wallet successfully!`,
-            transactionId,
-            newBalance: verificationResponse.data.data.newBalance,
-          };
-        } else {
-          throw new Error('Payment verification failed');
-        }
+      if (response.data.success) {
+        console.log('✅ Money added to wallet successfully');
+        return {
+          success: true,
+          message: `₹${amount} added to wallet successfully!`,
+          newBalance: response.data.data.newBalance,
+        };
       } else {
-        throw new Error(paymentResult.error || 'Payment failed');
+        throw new Error(
+          response.data.message || 'Failed to add money to wallet',
+        );
       }
     } catch (error) {
       console.error('❌ Payment error:', error);
@@ -84,39 +50,41 @@ class PaymentService {
     }
   }
 
-  // Simulate PhonePe payment (replace with actual PhonePe SDK in production)
-  async simulatePhonePePayment(amount, orderId, paymentUrl) {
-    return new Promise(resolve => {
-      Alert.alert(
-        'PhonePe Payment',
-        `Pay ₹${amount} using PhonePe?\n\nOrder ID: ${orderId}`,
-        [
-          {
-            text: 'Cancel',
-            style: 'cancel',
-            onPress: () =>
-              resolve({ success: false, error: 'Payment cancelled by user' }),
-          },
-          {
-            text: 'Pay Now',
-            onPress: () => {
-              // Simulate successful payment
-              setTimeout(() => {
-                resolve({
-                  success: true,
-                  paymentId: `pay_${Date.now()}`,
-                  signature: `sig_${Date.now()}`,
-                  orderId,
-                });
-              }, 2000);
-            },
-          },
-        ],
-      );
-    });
+  // Get supported payment methods
+  getSupportedPaymentMethods() {
+    return [
+      {
+        id: 'manual',
+        name: 'Manual Recharge',
+        icon: 'card',
+        description: 'Add money manually (admin approval)',
+        enabled: true,
+      },
+      {
+        id: 'phonepe',
+        name: 'PhonePe',
+        icon: 'card',
+        description: 'Pay using PhonePe UPI (Coming Soon)',
+        enabled: false,
+      },
+      {
+        id: 'upi',
+        name: 'UPI',
+        icon: 'qr-code',
+        description: 'Pay using any UPI app (Coming Soon)',
+        enabled: false,
+      },
+      {
+        id: 'card',
+        name: 'Credit/Debit Card',
+        icon: 'card',
+        description: 'Pay using your card (Coming Soon)',
+        enabled: false,
+      },
+    ];
   }
 
-  // Request withdrawal
+  // Request withdrawal using earnings service (matching web app)
   async requestWithdrawal(amount, bankDetails, userId) {
     try {
       console.log('💸 Requesting withdrawal:', { amount, userId });
@@ -139,10 +107,10 @@ class PaymentService {
         throw new Error('Please provide complete bank details');
       }
 
-      const response = await apiService.post('/wallet/request-withdrawal', {
+      // Use earnings service endpoint (same as web app)
+      const response = await api.post('/earnings/withdraw', {
         amount: parseFloat(amount),
-        bankDetails,
-        purpose: 'earnings_withdrawal',
+        bankAccountId: bankDetails.id || 'default', // Web app uses bankAccountId
       });
 
       if (response.data.success) {
@@ -164,10 +132,12 @@ class PaymentService {
     }
   }
 
-  // Get withdrawal history
+  // Get withdrawal history using earnings service (matching web app)
   async getWithdrawalHistory(page = 1, limit = 20) {
     try {
-      const response = await apiService.getWithdrawalHistory({ page, limit });
+      const response = await api.get('/earnings/withdrawals', {
+        params: { page, limit },
+      });
 
       if (response.data.success) {
         return response.data.data;
@@ -182,51 +152,15 @@ class PaymentService {
     }
   }
 
-  // Check payment status
-  async checkPaymentStatus(orderId) {
+  // Get earnings overview (matching web app)
+  async getEarningsOverview() {
     try {
-      const response = await apiService.get(
-        `/wallet/payment-status/${orderId}`,
-      );
+      const response = await api.get('/earnings/overview');
       return response.data;
     } catch (error) {
-      console.error('❌ Error checking payment status:', error);
+      console.error('❌ Error fetching earnings overview:', error);
       throw error;
     }
-  }
-
-  // Get supported payment methods
-  getSupportedPaymentMethods() {
-    return [
-      {
-        id: 'phonepe',
-        name: 'PhonePe',
-        icon: 'card',
-        description: 'Pay using PhonePe UPI',
-        enabled: true,
-      },
-      {
-        id: 'upi',
-        name: 'UPI',
-        icon: 'qr-code',
-        description: 'Pay using any UPI app',
-        enabled: true,
-      },
-      {
-        id: 'card',
-        name: 'Credit/Debit Card',
-        icon: 'card',
-        description: 'Pay using your card',
-        enabled: false, // Disabled for now
-      },
-      {
-        id: 'netbanking',
-        name: 'Net Banking',
-        icon: 'globe',
-        description: 'Pay using net banking',
-        enabled: false, // Disabled for now
-      },
-    ];
   }
 
   // Format currency

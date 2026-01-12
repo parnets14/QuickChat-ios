@@ -26,9 +26,7 @@ let RTCView = null;
 try {
   const webrtc = require('react-native-webrtc');
   RTCView = webrtc.RTCView;
-} catch (error) {
-  console.warn('WebRTC not available, video calls will be disabled');
-}
+} catch (error) {}
 
 import {
   COLORS,
@@ -98,18 +96,9 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   const [clientAccepted, setClientAccepted] = useState(false);
   const [providerAccepted, setProviderAccepted] = useState(false);
 
-  // Track call acceptance state changes for debugging
+  // Track call acceptance state changes
   useEffect(() => {
-    console.log('📊 Call acceptance state changed:', {
-      clientAccepted,
-      providerAccepted,
-      bothAccepted: clientAccepted && providerAccepted,
-      callStartTime: callStartTime
-        ? new Date(callStartTime).toLocaleTimeString()
-        : 'Not set',
-      connectionState,
-      timeElapsed,
-    });
+    // Call acceptance state tracking for internal logic
   }, [
     clientAccepted,
     providerAccepted,
@@ -152,6 +141,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   const typingTimeoutRef = useRef(null);
   const billingIntervalRef = useRef(null);
   const callTimerRef = useRef(null);
+  const connectionTimeoutRef = useRef(null); // NEW: Connection timeout ref
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
 
@@ -163,11 +153,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         (callMode === 'video' || callMode === 'audio') &&
         !webrtcService.peerConnection // Prevent duplicate initialization
       ) {
-        console.log(
-          '🎥 Consultation ID now available, initializing WebRTC:',
-          activeConsultationId,
-        );
-
         // Update WebRTC service with new consultation ID
         webrtcService.updateConsultationId(activeConsultationId);
 
@@ -195,11 +180,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Load existing chat history like web app
   const loadExistingChatHistory = async () => {
     try {
-      console.log(
-        '🔍 Loading existing chat history with provider:',
-        providerId,
-      );
-
       // Get all consultations for the user
       const result = await dispatch(getConsultations({ page: 1, limit: 50 }));
 
@@ -217,10 +197,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         if (providerConsultations.length > 0) {
           // Use the most recent consultation
           const recentConsultation = providerConsultations[0];
-          console.log(
-            '✅ Found existing consultation with messages:',
-            recentConsultation._id,
-          );
 
           // Set the active consultation ID
           setActiveConsultationId(recentConsultation._id);
@@ -232,14 +208,11 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         }
       }
 
-      console.log('ℹ️ No existing chat history found with this provider');
       return null;
     } catch (error) {
-      console.error('❌ Error loading chat history:', error);
       return null;
     }
   };
-
   // Setup billing timer like web app
   useEffect(() => {
     if (
@@ -279,8 +252,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Setup network change listener
   const setupNetworkListener = useCallback(() => {
     const unsubscribe = networkService.addListener((event, data) => {
-      console.log('📱 ConsultationRoom received network event:', event, data);
-
       switch (event) {
         case 'disconnected':
           showNotification(
@@ -292,7 +263,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         case 'connected':
         case 'reconnect':
           showNotification('Network connection restored!', 'success');
-          // Force reconnection of services
           handleNetworkReconnection();
           break;
 
@@ -313,11 +283,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Handle network reconnection
   const handleNetworkReconnection = async () => {
     try {
-      console.log('📱 Handling network reconnection in consultation room...');
-
       // Reconnect socket if needed
       if (!chatSocketService.isSocketConnected()) {
-        console.log('📱 Reconnecting chat socket...');
         await chatSocketService.connect();
         setupSocketListeners();
       }
@@ -326,12 +293,10 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       if (callMode !== 'chat' && webrtcService.isWebRTCAvailable()) {
         const stats = webrtcService.getConnectionStats();
         if (stats.connectionState !== 'connected' && activeConsultationId) {
-          console.log('📱 WebRTC connection lost, attempting to reconnect...');
           showNotification('Reconnecting call...', 'info');
         }
       }
     } catch (error) {
-      console.error('📱 Error handling network reconnection:', error);
       showNotification('Failed to reconnect. Please refresh the app.', 'error');
     }
   };
@@ -339,43 +304,21 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Initialize consultation like web app
   const initializeConsultation = async () => {
     try {
-      console.log('🚀 Initializing consultation...', {
-        consultationId: activeConsultationId,
-        providerId,
-        mode,
-        isDirectChat,
-        requiresPayment,
-      });
-
       let consultationIdToUse = activeConsultationId;
 
       // For direct chat, first try to load existing chat history
       if (isDirectChat && !activeConsultationId) {
-        console.log(
-          '🔍 Direct chat mode - checking for existing chat history...',
-        );
         const existingConsultationId = await loadExistingChatHistory();
 
         if (existingConsultationId) {
           consultationIdToUse = existingConsultationId;
-          console.log(
-            '✅ Using existing consultation:',
-            existingConsultationId,
-          );
-        } else {
-          // No existing chat found, will create new one when first message is sent
-          console.log(
-            'ℹ️ No existing chat found - will create new consultation when first message is sent',
-          );
         }
       }
 
       // For video/audio calls, check wallet first if payment required
       if ((mode === 'video' || mode === 'audio') && requiresPayment) {
-        console.log('💰 Checking wallet balance for paid call...');
         const canAfford = await checkWalletBalance();
         if (!canAfford) {
-          console.log('❌ Insufficient funds for call');
           return;
         }
       }
@@ -388,55 +331,30 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         return new Promise((resolve, reject) => {
           const checkConnection = () => {
             if (chatSocketService.isSocketConnected()) {
-              console.log('✅ Socket connection confirmed');
               resolve();
             } else {
-              console.log('⏳ Waiting for socket connection...');
               setTimeout(checkConnection, 100);
             }
           };
-
-          // Start checking immediately
           checkConnection();
-
-          // Timeout after 10 seconds
-          setTimeout(() => {
-            if (!chatSocketService.isSocketConnected()) {
-              reject(new Error('Socket connection timeout'));
-            }
-          }, 10000);
         });
       };
 
-      try {
-        await waitForSocketConnection();
-        setupSocketListeners();
-      } catch (error) {
-        console.error('❌ Socket connection failed:', error);
-        Alert.alert(
-          'Connection Error',
-          'Failed to connect to server. Please check your internet connection and try again.',
-        );
-        navigation.goBack();
-        return;
-      }
+      await waitForSocketConnection();
+
+      // Setup socket listeners after connection is established
+      setupSocketListeners();
 
       // For video/audio calls, create consultation and send call notification
-      // BUT DON'T initialize WebRTC yet - wait for provider to accept
       if ((mode === 'video' || mode === 'audio') && !consultationIdToUse) {
-        console.log('📞 Creating consultation for video/audio call...');
         try {
           const newConsultationId = await createConsultation();
           consultationIdToUse = newConsultationId;
           setActiveConsultationId(newConsultationId);
-          console.log('✅ Created consultation for call:', newConsultationId);
 
           // Send call notification to provider immediately
           try {
             await sendCallNotificationToProvider(newConsultationId);
-            console.log(
-              '📞 Call notification sent, waiting for provider response...',
-            );
 
             // Show waiting state - don't initialize WebRTC yet
             showNotification(
@@ -446,13 +364,11 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
               'info',
             );
           } catch (error) {
-            console.error('❌ Failed to send call notification:', error);
             showNotification('Failed to notify provider', 'error');
             navigation.goBack();
             return;
           }
         } catch (error) {
-          console.error('❌ Failed to create consultation for call:', error);
           Alert.alert(
             'Error',
             'Failed to start consultation. Please try again.',
@@ -466,16 +382,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       if (consultationIdToUse) {
         await dispatch(getConsultation(consultationIdToUse));
       }
-
-      // For chat mode only, we can initialize WebRTC if needed
-      // For video/audio calls, WebRTC will be initialized after provider accepts
-      if (mode === 'chat' && consultationIdToUse) {
-        console.log('💬 Chat mode - no WebRTC initialization needed');
-      }
-
-      console.log('✅ Consultation initialized successfully');
     } catch (error) {
-      console.error('❌ Consultation initialization error:', error);
       Alert.alert('Error', 'Failed to initialize consultation');
       navigation.goBack();
     }
@@ -484,8 +391,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Send call notification to provider (like web app)
   const sendCallNotificationToProvider = async consultationId => {
     try {
-      console.log('📞 Sending call notification to provider...');
-
       const socket = chatSocketService.getSocket();
       if (socket && socket.connected) {
         // Send call notification (like web app)
@@ -500,13 +405,11 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           }`,
         });
 
-        console.log('✅ Call notification sent to provider');
         showNotification(`${mode} call request sent to provider...`, 'info');
       } else {
         throw new Error('Socket not connected');
       }
     } catch (error) {
-      console.error('❌ Error sending call notification:', error);
       throw error;
     }
   };
@@ -549,16 +452,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         throw new Error(data.message || 'Failed to create consultation');
       }
     } catch (error) {
-      console.error('❌ Create consultation error:', error);
       throw error;
     }
   };
-
   // Setup socket listeners like web app
   const setupSocketListeners = () => {
     const socket = chatSocketService.getSocket();
     if (!socket) return;
-
     // Join consultation room using web-compatible format
     if (activeConsultationId) {
       // Send both formats for compatibility
@@ -570,17 +470,11 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         consultationId: activeConsultationId,
         userId: user?._id || user?.id,
       });
-
-      console.log(
-        '🏠 Joined consultation room in both formats:',
-        activeConsultationId,
-      );
     }
 
     // Message events
     socket.on('consultation:message', handleIncomingMessage);
     socket.on('consultation:messageStatus', handleMessageStatus);
-
     // Consultation events
     socket.on('consultation:started', data => {
       dispatch(setCurrentConsultation(data.consultation));
@@ -600,22 +494,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       const callWasEstablished =
         (clientAccepted || providerAccepted) && callDuration > 10000;
 
-      console.log('📊 Call stats for rating decision (mobile):', {
-        clientAccepted,
-        providerAccepted,
-        callDuration: Math.round(callDuration / 1000) + 's',
-        callWasEstablished,
-        shouldShowRating: callWasEstablished,
-        callStartTime: callStartTime
-          ? new Date(callStartTime).toLocaleTimeString()
-          : 'Not set',
-      });
-
       if (callWasEstablished) {
         // Show rating screen only for established calls (like web app)
-        console.log(
-          '✅ Showing rating screen - call was established and lasted >10s',
-        );
         setTimeout(() => {
           navigation.navigate('RatingScreen', {
             consultationId: activeConsultationId,
@@ -625,7 +505,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         }, 1000);
       } else {
         // For short calls, just go back without rating (like web app)
-        console.log('📊 Call too short for rating, navigating back');
         setTimeout(() => {
           navigation.goBack();
         }, 1000);
@@ -634,25 +513,16 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
     // Call request events (like web app)
     socket.on('consultation:call-accepted', data => {
-      console.log('📞 Call accepted by provider:', data);
-
       // Track that provider accepted the call
       setProviderAccepted(true);
 
       // Set call start time when provider accepts
       if (!callStartTime) {
         setCallStartTime(Date.now());
-        console.log(
-          '⏰ Call start time set on provider acceptance:',
-          new Date().toLocaleTimeString(),
-        );
       }
 
       // Prevent multiple processing of the same acceptance
       if (webrtcService.peerConnection && connectionState !== 'new') {
-        console.log(
-          '⚠️ Call already being processed, ignoring duplicate acceptance',
-        );
         return;
       }
 
@@ -661,38 +531,41 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       // NOW initialize WebRTC since provider accepted the call
       setTimeout(async () => {
         try {
-          console.log('🎥 Initializing WebRTC after provider acceptance...');
-          console.log('🔍 Current activeConsultationId:', activeConsultationId);
-          console.log('🔍 Data consultationId:', data.consultationId);
-
           // Use the consultation ID from the acceptance data if activeConsultationId is not available
           const consultationIdToUse =
             activeConsultationId || data.consultationId;
 
           if (!consultationIdToUse) {
-            console.error(
-              '❌ No consultation ID available for WebRTC initialization',
-            );
             showNotification(
               'Failed to start call - no consultation ID',
               'error',
             );
             return;
           }
-
           // Update the consultation ID if needed
           if (!activeConsultationId && data.consultationId) {
-            console.log('🔄 Updating activeConsultationId from event data');
             setActiveConsultationId(data.consultationId);
           }
 
           // Check if WebRTC is already initialized
           if (webrtcService.peerConnection) {
-            console.log(
-              '⚠️ WebRTC already initialized, starting call directly',
-            );
+            // If we're the client (not provider), create offer when provider accepts
             if (!(isProvider || user?.isServiceProvider)) {
-              await handleStartCall();
+              console.log(
+                '📞 MOBILE CLIENT: Provider accepted - creating WebRTC offer...',
+              );
+              try {
+                await webrtcService.createOffer();
+                console.log(
+                  '✅ MOBILE CLIENT: WebRTC offer created successfully',
+                );
+              } catch (error) {
+                console.error(
+                  '❌ MOBILE CLIENT: Failed to create offer:',
+                  error,
+                );
+                showNotification('Failed to create call offer', 'error');
+              }
             }
             return;
           }
@@ -700,23 +573,34 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           // Initialize WebRTC with the correct consultation ID
           await initializeWebRTC(consultationIdToUse);
 
-          // If we're the caller (not provider), start the call
+          // If we're the caller (not provider), start the call by creating offer
           if (!(isProvider || user?.isServiceProvider)) {
-            console.log('📞 Starting WebRTC call as caller...');
-            await handleStartCall();
+            console.log(
+              '📞 MOBILE CLIENT: Initializing WebRTC and creating offer...',
+            );
+            // Wait a moment for WebRTC to be fully initialized
+            setTimeout(async () => {
+              try {
+                await webrtcService.createOffer();
+                console.log(
+                  '✅ MOBILE CLIENT: WebRTC offer created after initialization',
+                );
+              } catch (error) {
+                console.error(
+                  '❌ MOBILE CLIENT: Failed to create offer after init:',
+                  error,
+                );
+                showNotification('Failed to start call', 'error');
+              }
+            }, 1000);
           }
         } catch (error) {
-          console.error(
-            '❌ Error initializing WebRTC after acceptance:',
-            error,
-          );
           showNotification('Failed to start call', 'error');
         }
       }, 1000);
     });
 
     socket.on('consultation:call-rejected', data => {
-      console.log('📞 Call rejected by provider:', data);
       showNotification('Call was declined by provider', 'error');
 
       // Navigate back or show options
@@ -726,35 +610,15 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     });
 
     socket.on('consultation:call-timeout', data => {
-      console.log('📞 Call timed out:', data);
       showNotification('Provider did not answer the call', 'warning');
-
       // Navigate back or show options
       setTimeout(() => {
         navigation.goBack();
       }, 2000);
     });
 
-    // Incoming call notification - HANDLED BY IncomingCallProvider
-    // Removed duplicate handling to prevent conflicts with global IncomingCallProvider
-    // socket.on('consultation:incoming-call', data => {
-    //   console.log('📞 Incoming call notification received:', data);
-    //   const callerId = data.from;
-    //   const currentUserId = user?._id || user?.id;
-    //   if (callerId !== currentUserId) {
-    //     setShowIncomingCall(true);
-    //     setIncomingCallData(data);
-    //     showNotification(
-    //       `Incoming ${data.callType} call from ${data.fromName}`,
-    //       'info',
-    //     );
-    //     // Auto-join logic would go here
-    //   }
-    // });
-
     // Web app compatibility - listen for user-joined events
     socket.on('user-joined', data => {
-      console.log('👤 User joined consultation (web format):', data);
       // Notify that someone joined - this can trigger call initiation on web side
       showNotification('User joined the consultation', 'info');
     });
@@ -785,16 +649,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       }
     });
   };
-
   // Check wallet balance and affordability like web app
   const checkWalletBalance = async () => {
     try {
       if (!providerId) {
-        console.log('No provider ID available for wallet check');
         return;
       }
 
-      console.log('💰 Checking wallet balance for consultation...');
       const response = await billingService.checkAffordability(
         providerId,
         callMode,
@@ -815,15 +676,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         setCanAffordCall(canAfford);
         setCurrentCost(estimatedCost);
         setPerMinuteRate(ratePerMinute);
-
-        console.log('💰 Wallet check result:', {
-          walletBalance,
-          maxTalkTime,
-          canAfford,
-          estimatedCost,
-          ratePerMinute,
-        });
-
         // Show warning if insufficient funds
         if (!canAfford || maxTalkTime < 5) {
           // Less than 5 minutes
@@ -838,16 +690,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         return true;
       }
     } catch (error) {
-      console.error('Error checking wallet balance:', error);
       showNotification('Failed to check wallet balance', 'error');
       return false;
     }
   };
-
   // Setup billing callbacks like web app
   const setupBillingCallbacks = () => {
     billingService.onBillingUpdate = data => {
-      console.log('💰 Billing update received:', data);
       setTotalBilled(data.totalCharged || data.totalBilled || 0);
       setMinutesBilled(data.minutesBilled || 0);
       if (data.userBalance !== undefined) {
@@ -856,14 +705,12 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
 
     billingService.onInsufficientFunds = balance => {
-      console.log('💰 Insufficient funds detected:', balance);
       setWalletBalance(balance);
       setShowInsufficientFundsModal(true);
       showNotification('Low wallet balance! Call may end soon.', 'warning');
     };
 
     billingService.onBillingTerminated = data => {
-      console.log('🛑 Billing terminated:', data);
       setBillingActive(false);
       showNotification(
         data.message || 'Call ended due to insufficient funds',
@@ -874,17 +721,14 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   };
   const setupWebRTCCallbacks = () => {
     webrtcService.onLocalStream = stream => {
-      console.log('📹 Local stream received');
       setLocalStream(stream);
     };
 
     webrtcService.onRemoteStream = stream => {
-      console.log('📹 Remote stream received');
       setRemoteStream(stream);
     };
 
     webrtcService.onConnectionStateChange = state => {
-      console.log('🔗 Connection state:', state);
       setConnectionState(state);
 
       if (state === 'connecting') {
@@ -895,18 +739,21 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         setShowCallControls(true);
         showNotification('Call connected!', 'success');
 
+        // CLEAR CONNECTION TIMEOUT - Call connected successfully
+        if (connectionTimeoutRef.current) {
+          console.log(
+            '📞 MOBILE: Call connected - clearing connection timeout',
+          );
+          clearTimeout(connectionTimeoutRef.current);
+          connectionTimeoutRef.current = null;
+        }
+
         // Track that both sides are now connected for rating purposes
         setClientAccepted(true);
         setProviderAccepted(true);
-        console.log('✅ WebRTC connected - both sides accepted for rating');
-
         // Set call start time when connection is established (if not already set)
         if (!callStartTime) {
           setCallStartTime(Date.now());
-          console.log(
-            '⏰ Call start time set on WebRTC connection:',
-            new Date().toLocaleTimeString(),
-          );
         }
 
         // Start call timer when connection is established
@@ -919,11 +766,17 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         setShowCallControls(false);
         setIsConnecting(false);
         showNotification('Call failed to connect', 'error');
+
+        // CLEAR CONNECTION TIMEOUT - Call failed
+        if (connectionTimeoutRef.current) {
+          console.log('📞 MOBILE: Call failed - clearing connection timeout');
+          clearTimeout(connectionTimeoutRef.current);
+          connectionTimeoutRef.current = null;
+        }
       }
     };
 
     webrtcService.onIceConnectionStateChange = state => {
-      console.log('🧊 ICE connection state:', state);
       setIceConnectionState(state);
     };
 
@@ -936,55 +789,67 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
 
     webrtcService.onError = error => {
-      console.error('❌ WebRTC error:', error);
       setIsConnecting(false);
       showNotification('Call connection error', 'error');
     };
-
     // New callback for incoming calls like web app - DISABLED
     // We use our own IncomingCallProvider instead
     // webrtcService.onIncomingCall = data => {
-    //   console.log('📞 Incoming call received:', data);
-    //   setShowIncomingCall(true);
+    ////   setShowIncomingCall(true);
     //   setIncomingCallData(data);
     // };
   };
-
   // Initialize WebRTC like web app
   const initializeWebRTC = async (consultationIdOverride = null) => {
     try {
       // Check if WebRTC is available
       if (!webrtcService.isWebRTCAvailable()) {
-        console.warn('⚠️ WebRTC not available, disabling video features');
         showNotification('Video calls not supported on this device', 'warning');
-        setCallMode('chat'); // Fallback to chat mode
+        setCallMode('chat');
+        // Fallback to chat mode
         return;
       }
 
       // Use provided consultation ID or fall back to activeConsultationId
       const consultationIdToUse =
         consultationIdOverride || activeConsultationId;
-
       // Make sure we have a consultation ID before initializing WebRTC
       if (!consultationIdToUse) {
-        console.warn(
-          '⚠️ No consultation ID available for WebRTC initialization',
-        );
         showNotification('Waiting for consultation to be ready...', 'info');
         return;
       }
 
       // Prevent duplicate initialization
       if (webrtcService.peerConnection) {
-        console.log('⚠️ WebRTC already initialized, skipping...');
         return;
       }
 
-      console.log(
-        '🎥 Initializing WebRTC with consultation ID:',
-        consultationIdToUse,
-      );
       setIsConnecting(true);
+
+      // START CONNECTION TIMEOUT - 1 MINUTE
+      console.log('📞 MOBILE: Starting 1-minute connection timeout...');
+      connectionTimeoutRef.current = setTimeout(() => {
+        if (connectionState !== 'connected' && isConnecting) {
+          console.log('⏰ MOBILE: Call connection timeout after 1 minute');
+
+          // Clear connecting state
+          setIsConnecting(false);
+
+          // Show timeout notification
+          showNotification(
+            'Call connection timeout - unable to connect within 1 minute',
+            'error',
+          );
+
+          // End the call
+          handleEndCall();
+
+          // Navigate back after showing message
+          setTimeout(() => {
+            navigation.goBack();
+          }, 2000);
+        }
+      }, 60000); // 1 minute timeout
 
       const isProviderRole = isProvider || user?.isServiceProvider || false;
       await webrtcService.initialize(
@@ -992,22 +857,18 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         callMode,
         isProviderRole,
       );
-
-      console.log('✅ WebRTC initialized successfully');
-
       // Show call controls after successful initialization
       if (callMode !== 'chat') {
         setShowCallControls(true);
-        console.log('✅ Call controls enabled');
       }
 
       setIsConnecting(false);
     } catch (error) {
-      console.error('❌ WebRTC initialization error:', error);
       setIsConnecting(false);
 
       if (error.message.includes('WebRTC not available')) {
-        setCallMode('chat'); // Fallback to chat mode
+        setCallMode('chat');
+        // Fallback to chat mode
         showNotification('Video calls not supported, using chat mode', 'info');
       } else if (
         error.message.includes('Permission denied') ||
@@ -1022,7 +883,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       }
     }
   };
-
   // Handle incoming messages like web app
   const handleIncomingMessage = messageData => {
     const senderId = messageData.sender?._id || messageData.sender;
@@ -1042,7 +902,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         timestamp: messageData.timestamp,
         status: 'delivered',
       };
-
       // Check for duplicate messages
       const existingMessage = messages.find(msg => {
         const isSameMessage = msg.message === message.message;
@@ -1060,28 +919,21 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       }
     }
   };
-
   // Handle message status updates
-  const handleMessageStatus = statusData => {
-    console.log('📨 Message status update:', statusData);
-  };
-
+  const handleMessageStatus = statusData => {};
   // Send message like web app
   const sendMessage = async () => {
     if (!messageText.trim()) return;
 
     const messageTextTrimmed = messageText.trim();
-
     // Check if we need to create a consultation first (like web app)
     let consultationIdToUse = activeConsultationId;
 
     if (!consultationIdToUse && isDirectChat) {
       try {
-        console.log('📝 Creating new consultation for first message...');
         const newConsultationId = await createConsultation();
         consultationIdToUse = newConsultationId;
         setActiveConsultationId(newConsultationId);
-
         // Join the new consultation room
         const socket = chatSocketService.getSocket();
         if (socket && socket.connected) {
@@ -1091,7 +943,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           });
         }
       } catch (error) {
-        console.error('❌ Failed to create consultation:', error);
         Alert.alert('Error', 'Failed to start conversation. Please try again.');
         return;
       }
@@ -1126,7 +977,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         };
 
         socket.emit('consultation:message', messagePayload);
-
         // Update status to sent
         // dispatch(updateMessageStatus({ messageId: tempId, status: 'sent' }));
       }
@@ -1135,12 +985,10 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       // Note: Messages are automatically saved by the backend socket handler
       // when sent via socket, so no need for separate API call
     } catch (error) {
-      console.error('❌ Send message error:', error);
       // Update message status to failed
       // dispatch(updateMessageStatus({ messageId: tempId, status: 'failed' }));
     }
   };
-
   // Typing handlers
   const startTyping = () => {
     if (!isTyping) {
@@ -1179,49 +1027,42 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       clearTimeout(typingTimeoutRef.current);
     }
   };
-
   // Start call like web app
   const handleStartCall = async () => {
     try {
-      console.log('📞 Starting call manually...');
+      const isProviderRole = isProvider || user?.isServiceProvider;
 
-      // Track that provider accepted/started the call
-      if (isProvider || user?.isServiceProvider) {
+      // Track that the current user started/accepted the call
+      if (isProviderRole) {
         setProviderAccepted(true);
-        console.log('✅ Provider starting call - setProviderAccepted(true)');
+        console.log('📞 MOBILE PROVIDER: Accepting call');
       } else {
         setClientAccepted(true);
-        console.log('✅ Client starting call - setClientAccepted(true)');
+        console.log('📞 MOBILE CLIENT: Starting call');
       }
 
       // Set call start time when starting (if not already set)
       if (!callStartTime) {
         setCallStartTime(Date.now());
-        console.log(
-          '⏰ Call start time set on manual start:',
-          new Date().toLocaleTimeString(),
-        );
       }
 
-      // Check wallet balance first for paid calls
-      if (callMode !== 'chat' && perMinuteRate > 0) {
-        console.log('💰 Checking wallet balance before starting call...');
+      // Check wallet balance first for paid calls (clients only)
+      if (callMode !== 'chat' && perMinuteRate > 0 && !isProviderRole) {
         const canAfford = await checkWalletBalance();
         if (!canAfford) {
-          console.log('❌ Cannot start call - insufficient funds');
           return;
         }
       }
 
       setIsConnecting(true);
 
+      // Initialize WebRTC if not already done
       if (!webrtcService.peerConnection) {
         await initializeWebRTC(activeConsultationId);
       }
 
       // Check if we have an active consultation ID
       if (!activeConsultationId) {
-        console.log('❌ No consultation ID available for call');
         showNotification(
           'Failed to start call - no consultation found',
           'error',
@@ -1230,78 +1071,91 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         return;
       }
 
-      // Notify the other party about incoming call first
-      console.log('📞 Sending call notification to other party...');
       const socket = chatSocketService.getSocket();
-      if (socket && socket.connected) {
-        socket.emit('consultation:incoming-call', {
-          consultationId: activeConsultationId,
-          callType: callMode,
-          from: user?._id || user?.id,
-          fromName: user?.fullName || user?.name || 'Provider',
-        });
-
-        showNotification('Calling... Waiting for response', 'info');
-
-        // Wait a moment for the other party to join, then send offer
-        setTimeout(async () => {
-          try {
-            // Start billing consultation if this is a paid call
-            if (callMode !== 'chat' && perMinuteRate > 0 && providerId) {
-              try {
-                console.log('💰 Starting billing consultation...');
-                const billingResponse =
-                  await billingService.startBillingConsultation(
-                    providerId,
-                    callMode,
-                  );
-
-                if (billingResponse.success) {
-                  setBillingConsultationId(billingResponse.data.consultationId);
-                  setPerMinuteRate(billingResponse.data.ratePerMinute);
-                  setBillingActive(true);
-
-                  // Setup billing socket listeners
-                  const socket = chatSocketService.getSocket();
-                  if (socket) {
-                    billingService.setupSocketListeners(socket);
-                  }
-
-                  showNotification(
-                    'Billing consultation started! Waiting for provider...',
-                    'success',
-                  );
-                }
-              } catch (error) {
-                console.error('❌ Error starting billing consultation:', error);
-                if (error.affordabilityData) {
-                  setWalletBalance(error.affordabilityData.userWallet || 0);
-                  setShowInsufficientFundsModal(true);
-                }
-                showNotification('Failed to start paid consultation', 'error');
-                setIsConnecting(false);
-                return;
-              }
-            }
-
-            // Use WebRTC service's startCall method
-            await webrtcService.startCall();
-          } catch (error) {
-            console.error('❌ Error in delayed call start:', error);
-            setIsConnecting(false);
-            showNotification('Failed to start call', 'error');
-          }
-        }, 2000); // Give 2 seconds for the other party to join
-      } else {
+      if (!socket || !socket.connected) {
         throw new Error('Socket not connected');
       }
+
+      if (isProviderRole) {
+        // PROVIDER: Accept the incoming call
+        console.log('📞 MOBILE PROVIDER: Sending call acceptance...');
+
+        socket.emit('consultation:call-accepted', {
+          consultationId: activeConsultationId,
+          acceptedBy: user?._id || user?.id,
+          acceptedByName: user?.fullName || user?.name || 'Provider',
+        });
+
+        // Provider waits for client to create offer
+        showNotification(
+          'Call accepted! Waiting for client to connect...',
+          'success',
+        );
+        setIsConnecting(false); // Provider doesn't need to stay in connecting state
+      } else {
+        // CLIENT: Send call notification and create offer
+        console.log('📞 MOBILE CLIENT: Sending call notification...');
+
+        socket.emit('consultation:call-request', {
+          consultationId: activeConsultationId,
+          type: callMode,
+          from: user?._id || user?.id,
+          fromName: user?.fullName || user?.name || 'User',
+          to: providerId,
+          clientName: user?.fullName || user?.name || 'User',
+          clientPhoto: user?.photo || null,
+          amount: perMinuteRate || 0,
+          isFirstMinuteFree: false,
+          isFree: perMinuteRate === 0,
+          timestamp: new Date().toISOString(),
+          source: 'mobile-client',
+        });
+
+        showNotification('Calling... Waiting for provider to accept', 'info');
+
+        // Start billing consultation if this is a paid call
+        if (callMode !== 'chat' && perMinuteRate > 0 && providerId) {
+          try {
+            const billingResponse =
+              await billingService.startBillingConsultation(
+                providerId,
+                callMode,
+              );
+
+            if (billingResponse.success) {
+              setBillingConsultationId(billingResponse.data.consultationId);
+              setPerMinuteRate(billingResponse.data.ratePerMinute);
+              setBillingActive(true);
+
+              // Setup billing socket listeners
+              if (socket) {
+                billingService.setupSocketListeners(socket);
+              }
+
+              showNotification(
+                'Billing consultation started! Waiting for provider...',
+                'success',
+              );
+            }
+          } catch (error) {
+            if (error.affordabilityData) {
+              setWalletBalance(error.affordabilityData.userWallet || 0);
+              setShowInsufficientFundsModal(true);
+            }
+            showNotification('Failed to start paid consultation', 'error');
+            setIsConnecting(false);
+            return;
+          }
+        }
+
+        // Client will create offer when provider accepts (handled in consultation:call-accepted event)
+      }
     } catch (error) {
-      console.error('❌ Error starting call:', error);
+      console.error('❌ Error in handleStartCall:', error);
       setIsConnecting(false);
       showNotification('Failed to start call', 'error');
     }
   };
-
   // Accept/Decline call functions removed - handled by global IncomingCallProvider
   // These functions are now handled by IncomingCallProvider which shows the global modal
 
@@ -1315,26 +1169,21 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       cleanup();
       navigation.goBack();
     } catch (error) {
-      console.error('❌ Error ending consultation:', error);
       Alert.alert('Error', 'Failed to end consultation');
     }
   };
-
   // Upgrade to video like web app
   const handleUpgradeToVideo = async () => {
     try {
-      console.log('📹 Upgrading to video call...');
       const success = await webrtcService.upgradeToVideo();
       if (success) {
         setCallMode('video');
         showNotification('Upgraded to video call', 'success');
       }
     } catch (error) {
-      console.error('❌ Error upgrading to video:', error);
       showNotification('Failed to upgrade to video', 'error');
     }
   };
-
   // Toggle controls like web app
   const toggleMute = () => {
     const newMuted = !webrtcService.toggleMute();
@@ -1347,27 +1196,22 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     setIsVideoOff(!newVideoOn);
     showNotification(newVideoOn ? 'Camera on' : 'Camera off', 'info');
   };
-
   // Call timer like web app (separate from billing timer)
   const startCallTimer = () => {
     if (callTimerRef.current) {
       clearInterval(callTimerRef.current);
     }
 
-    console.log('⏰ Starting call timer...');
     const startTime = Date.now();
 
     callTimerRef.current = setInterval(() => {
       const elapsed = Math.floor((Date.now() - startTime) / 1000);
       setTimeElapsed(elapsed);
-
       // Log every 10 seconds to avoid spam
       if (elapsed % 10 === 0) {
-        console.log('⏰ Call timer:', elapsed + 's');
       }
     }, 1000);
   };
-
   // Billing timer like web app
   const startBillingTimer = () => {
     if (billingIntervalRef.current) {
@@ -1384,7 +1228,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       const minutes = Math.ceil(elapsed / 60);
       const cost = minutes * billingInfo?.ratePerMinute;
       setCurrentCost(cost);
-
       // Check balance warning
       if (billingInfo?.balance && cost > billingInfo.balance * 0.9) {
         Alert.alert('Low Balance', 'Your wallet balance is running low.', [
@@ -1393,10 +1236,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       }
     }, 1000);
   };
-
   // Notification counter to ensure unique IDs
   const notificationCounterRef = useRef(0);
-
   // Show notification like web app
   const showNotification = (message, type = 'info') => {
     const notification = {
@@ -1407,20 +1248,17 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
 
     setNotifications(prev => [...prev, notification]);
-
     // Auto remove after 3 seconds
     setTimeout(() => {
       setNotifications(prev => prev.filter(n => n.id !== notification.id));
     }, 3000);
   };
-
   // Scroll to bottom
   const scrollToBottom = () => {
     setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 100);
   };
-
   // Format time like web app
   const formatTime = seconds => {
     const mins = Math.floor(seconds / 60);
@@ -1429,11 +1267,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       .toString()
       .padStart(2, '0')}`;
   };
-
   // Cleanup
   const cleanup = () => {
-    console.log('🧹 Cleaning up consultation...');
-
     if (billingIntervalRef.current) {
       clearInterval(billingIntervalRef.current);
     }
@@ -1444,6 +1279,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
     if (typingTimeoutRef.current) {
       clearTimeout(typingTimeoutRef.current);
+    }
+
+    // CLEANUP CONNECTION TIMEOUT
+    if (connectionTimeoutRef.current) {
+      console.log('📞 MOBILE: Cleaning up connection timeout');
+      clearTimeout(connectionTimeoutRef.current);
+      connectionTimeoutRef.current = null;
     }
 
     // Cleanup billing service
@@ -1458,7 +1300,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
     chatSocketService.disconnect();
   };
-
   // Render message like web app
   const renderMessage = ({ item, index }) => {
     const senderId = item.sender?._id || item.sender;
@@ -1483,7 +1324,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       />
     );
   };
-
   // Render header
   const renderHeader = () => {
     const partnerName = providerName || clientName || 'Consultation';
@@ -1545,7 +1385,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     );
   };
-
   // Render video views with mobile-responsive design like web app
   const renderVideoViews = () => {
     if (callMode !== 'video' || !RTCView) {
@@ -1696,7 +1535,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     );
   };
-
   // Handle camera flip functionality
   const handleFlipCamera = async () => {
     try {
@@ -1705,35 +1543,15 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         showNotification('Camera switched', 'success');
       }
     } catch (error) {
-      console.error('❌ Error flipping camera:', error);
       showNotification('Failed to switch camera', 'error');
     }
   };
-
-  // Render call controls like web app
+  // Render call controls - Beautiful, standardized design
   const renderCallControls = () => {
     if (callMode === 'chat') return null;
 
     const webrtcAvailable = webrtcService.isWebRTCAvailable();
-    // Use route parameter instead of user role for provider detection
     const isProviderRole = isProvider || user?.isServiceProvider || false;
-
-    console.log('🎮 Render call controls debug:', {
-      isProviderRole,
-      isProvider,
-      userIsServiceProvider: user?.isServiceProvider,
-      connectionState,
-      isConnecting,
-      activeConsultationId,
-      callAccepted,
-      isIncomingCall,
-      canStartCall:
-        isProviderRole &&
-        connectionState === 'new' &&
-        !isConnecting &&
-        activeConsultationId,
-    });
-
     // Show call controls if WebRTC is available and we're in video/audio mode
     if (!webrtcAvailable) {
       return (
@@ -1748,25 +1566,17 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     // Determine what controls to show
     const isWaitingForProvider =
       (mode === 'video' || mode === 'audio') &&
-      !isProviderRole && // Only clients wait for provider
+      !isProviderRole &&
       connectionState === 'new' &&
       !isConnecting &&
       activeConsultationId;
-    // Removed showIncomingCall check - handled globally
 
-    // Provider can start call when:
-    // 1. They are the provider
-    // 2. Connection state is new (no call started yet)
-    // 3. They have accepted the call (handled by global IncomingCallProvider)
-    // 4. WebRTC is initialized but no local description exists
     const canStartCall =
       isProviderRole &&
       connectionState === 'new' &&
       !isConnecting &&
       activeConsultationId;
-    // Removed showIncomingCall check - handled globally
 
-    const canAcceptCall = false; // Handled by global IncomingCallProvider
     const isCallConnecting = connectionState === 'connecting' || isConnecting;
     const isCallActive = connectionState === 'connected';
 
@@ -1810,82 +1620,101 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           </TouchableOpacity>
         )}
 
-        {/* Accept Call Button - REMOVED, handled by global IncomingCallProvider */}
-        {/* canAcceptCall is now always false since IncomingCallProvider handles this */}
-
         {/* Connection status when initializing */}
-        {isCallConnecting && !canStartCall && !canAcceptCall && (
+        {isCallConnecting && !canStartCall && (
           <View style={styles.connectionStatusContainer}>
             <ActivityIndicator size="small" color={COLORS.primary} />
             <Text style={styles.connectionStatusText}>
               {connectionState === 'connecting'
-                ? 'Waiting for answer...'
+                ? 'Connecting...'
                 : 'Initializing call...'}
             </Text>
           </View>
         )}
 
-        {/* Active call controls - mobile responsive design */}
+        {/* Active call controls - Beautiful design matching web app */}
         {(isCallActive || isCallConnecting) && (
           <View style={styles.activeCallControls}>
-            {/* Audio toggle - mobile optimized */}
-            <TouchableOpacity
-              style={[
-                styles.mobileControlButton,
-                isMuted && styles.mobileControlButtonActive,
-              ]}
-              onPress={toggleMute}
-            >
-              <VectorIcon
-                name={isMuted ? 'mic-off' : 'mic'}
-                size={20}
-                color={COLORS.surface}
-              />
-            </TouchableOpacity>
-
-            {/* Video toggle (video calls only) - mobile optimized */}
+            {/* Video Toggle (video calls only) - matches web app */}
             {callMode === 'video' && (
               <TouchableOpacity
                 style={[
-                  styles.mobileControlButton,
-                  isVideoOff && styles.mobileControlButtonActive,
+                  styles.callControlButton,
+                  styles.videoButton,
+                  isVideoOff && styles.callControlButtonInactive,
                 ]}
                 onPress={toggleVideo}
               >
                 <VectorIcon
                   name={isVideoOff ? 'videocam-off' : 'videocam'}
-                  size={20}
+                  size={24}
                   color={COLORS.surface}
                 />
+                <Text style={styles.controlButtonLabel}>Video</Text>
               </TouchableOpacity>
             )}
 
-            {/* Camera flip (video calls only) - mobile specific */}
+            {/* Audio/Mic Toggle - matches web app */}
+            <TouchableOpacity
+              style={[
+                styles.callControlButton,
+                styles.micButton,
+                isMuted && styles.callControlButtonInactive,
+              ]}
+              onPress={toggleMute}
+            >
+              <VectorIcon
+                name={isMuted ? 'mic-off' : 'mic'}
+                size={24}
+                color={COLORS.surface}
+              />
+              <Text style={styles.controlButtonLabel}>Mic</Text>
+            </TouchableOpacity>
+
+            {/* Chat Toggle (show message count if messages exist) - matches web app */}
+            {messages.length > 0 && (
+              <TouchableOpacity
+                style={[
+                  styles.callControlButton,
+                  styles.chatButton,
+                  showMinimizedChat && styles.callControlButtonActive,
+                ]}
+                onPress={() => setShowMinimizedChat(!showMinimizedChat)}
+              >
+                <VectorIcon
+                  name="chatbubble"
+                  size={22}
+                  color={COLORS.surface}
+                />
+                <Text style={styles.controlButtonLabel}>Chat</Text>
+                {messages.length > 0 && (
+                  <View style={styles.chatBadge}>
+                    <Text style={styles.chatBadgeText}>
+                      {messages.length > 99 ? '99+' : messages.length}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            )}
+
+            {/* Camera Flip (video calls only) - additional mobile feature */}
             {callMode === 'video' && !isVideoOff && (
               <TouchableOpacity
-                style={styles.mobileControlButtonSecondary}
+                style={[styles.callControlButton, styles.flipButton]}
                 onPress={handleFlipCamera}
               >
-                <VectorIcon name="refresh" size={18} color={COLORS.surface} />
+                <VectorIcon name="refresh" size={20} color={COLORS.surface} />
+                <Text style={styles.controlButtonLabel}>Flip</Text>
               </TouchableOpacity>
             )}
 
-            {/* Upgrade to video (audio calls only) - hidden on mobile for clean interface */}
-            {callMode === 'audio' && false && (
-              <TouchableOpacity
-                style={styles.mobileControlButtonUpgrade}
-                onPress={handleUpgradeToVideo}
-              >
-                <VectorIcon name="videocam" size={20} color={COLORS.surface} />
-              </TouchableOpacity>
-            )}
-
-            {/* End call button - mobile optimized */}
+            {/* End Call Button - Prominent red design matching web app */}
             <TouchableOpacity
-              style={[styles.mobileControlButton, styles.mobileEndCallButton]}
+              style={[styles.callControlButton, styles.endCallButton]}
               onPress={handleEndConsultation}
             >
-              <VectorIcon name="call-end" size={20} color={COLORS.surface} />
+              <VectorIcon name="call-end" size={24} color={COLORS.surface} />
+              <Text style={styles.controlButtonLabel}>End</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -1903,14 +1732,12 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     );
   };
-
   // Render message input
   const renderMessageInput = () => {
     const canSendMessage =
       currentConsultation?.status === 'active' ||
       currentConsultation?.status === 'ongoing' ||
       !currentConsultation;
-
     // Don't show input during video calls unless chat is toggled open
     if (callMode === 'video' && !showMinimizedChat) {
       return null;
@@ -1973,7 +1800,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     );
   };
-
   // Render notifications like web app
   const renderNotifications = () => {
     return (
@@ -1997,7 +1823,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     );
   };
-
   // Render end consultation modal like web app
   const renderEndModal = () => (
     <Modal
@@ -2041,16 +1866,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
               const callWasEstablished =
                 (clientAccepted || providerAccepted) && callDuration > 10000;
 
-              console.log('📊 End modal rating decision:', {
-                clientAccepted,
-                providerAccepted,
-                callDuration: Math.round(callDuration / 1000) + 's',
-                callWasEstablished,
-                callStartTime: callStartTime
-                  ? new Date(callStartTime).toLocaleTimeString()
-                  : 'Not set',
-              });
-
               if (callWasEstablished) {
                 return (
                   <Button
@@ -2083,7 +1898,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     </Modal>
   );
-
   // Render insufficient funds modal like web app
   const renderInsufficientFundsModal = () => (
     <Modal
@@ -2141,7 +1955,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       </View>
     </Modal>
   );
-
   // Render incoming call modal - REMOVED, handled by global IncomingCallProvider
   // const renderIncomingCallModal = () => (...)
 
@@ -2646,49 +2459,108 @@ const styles = StyleSheet.create({
     gap: SPACING.lg,
     paddingHorizontal: SPACING.lg,
   },
-  // Mobile-responsive call controls
-  mobileControlButton: {
-    width: 56, // Mobile optimized size like web app
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+  // Beautiful, standardized call control buttons
+  callControlButton: {
+    width: 70,
+    height: 80,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.5)',
-    elevation: 4,
-    shadowOffset: { width: 0, height: 2 },
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowRadius: 8,
     shadowColor: '#000',
+    // Subtle backdrop blur effect
+    backdropFilter: 'blur(10px)',
+    marginHorizontal: SPACING.xs,
   },
-  mobileControlButtonActive: {
-    backgroundColor: COLORS.error,
-    borderColor: COLORS.error,
+  callControlButtonActive: {
+    backgroundColor: 'rgba(34, 197, 94, 0.9)', // Green for active state
+    borderColor: 'rgba(34, 197, 94, 1)',
+    elevation: 12,
+    shadowOpacity: 0.4,
   },
-  mobileControlButtonSecondary: {
-    width: 48, // Smaller for secondary actions
-    height: 48,
-    borderRadius: 24,
+  callControlButtonInactive: {
+    backgroundColor: 'rgba(239, 68, 68, 0.9)', // Red for inactive/off state
+    borderColor: 'rgba(239, 68, 68, 1)',
+    elevation: 12,
+    shadowOpacity: 0.4,
+  },
+  controlButtonLabel: {
+    color: COLORS.surface,
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '600',
+    marginTop: SPACING.xs,
+    textAlign: 'center',
+  },
+  // Specific button styles matching web app
+  videoButton: {
+    // Video button specific styles if needed
+  },
+  micButton: {
+    // Mic button specific styles if needed
+  },
+  chatButton: {
+    // Chat button specific styles if needed
+  },
+  flipButton: {
+    width: 60,
+    height: 70,
+    // Smaller flip button
+  },
+  endCallButton: {
+    width: 80,
+    height: 80,
+    borderRadius: 12,
+    backgroundColor: 'rgba(239, 68, 68, 0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: 'rgba(255, 255, 255, 0.8)',
+    elevation: 16,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    shadowColor: '#000',
+    marginHorizontal: SPACING.xs,
+  },
+  callControlButtonSecondary: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: 'rgba(107, 114, 128, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.3)',
+    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowColor: '#000',
   },
-  mobileControlButtonUpgrade: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#3B82F6', // Gradient-like blue
+  chatBadge: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    backgroundColor: COLORS.primary,
+    borderRadius: 12,
+    minWidth: 24,
+    height: 24,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.5)',
+    borderColor: COLORS.surface,
   },
-  mobileEndCallButton: {
-    backgroundColor: COLORS.error,
-    borderColor: COLORS.error,
+  chatBadgeText: {
+    color: COLORS.surface,
+    fontSize: 12,
+    fontWeight: 'bold',
+    textAlign: 'center',
   },
   videoCallControls: {
     position: 'absolute',
