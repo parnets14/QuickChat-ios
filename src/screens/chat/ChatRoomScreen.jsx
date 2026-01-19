@@ -75,12 +75,11 @@ const ChatRoomScreen = () => {
     dispatch(setCurrentChat({ providerId, chatId }));
     dispatch(getChatHistory({ providerId, consultationId: chatId }));
 
-    // Initialize socket connection first
-    initializeSocket();
-
-    // Check initial online status (default to offline for accurate status)
-    setIsOnline(false);
+    // Check initial online status from API
     checkUserOnlineStatus();
+    
+    // Initialize socket connection after checking status
+    initializeSocket();
 
     return () => {
       // Mark messages as read when leaving chat
@@ -101,10 +100,46 @@ const ChatRoomScreen = () => {
 
   const checkUserOnlineStatus = async () => {
     try {
-      // For now, default to offline - real status will come from socket events
-      // In a real app, you might call an API to check user's last seen status
-      console.log('📱 Checking user online status - defaulting to offline');
-      setIsOnline(false);
+      // Fetch the actual provider status from the API
+      console.log('📱 Checking provider online status from API...');
+      
+      const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      if (!token) {
+        console.log('⚠️ No auth token, cannot check online status');
+        setIsOnline(false);
+        return;
+      }
+
+      const { accessToken } = JSON.parse(token);
+      const response = await fetch(
+        `${API_CONFIG.BASE_URL}/users/profile/${providerId}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+        },
+      );
+
+      const data = await response.json();
+      if (data.success && data.data) {
+        const providerData = data.data;
+        const providerIsOnline =
+          providerData.consultationStatus !== 'offline' &&
+          providerData.isOnline === true;
+        
+        console.log('📱 Provider online status from API:', {
+          isOnline: providerData.isOnline,
+          consultationStatus: providerData.consultationStatus,
+          finalStatus: providerIsOnline,
+        });
+        
+        setIsOnline(providerIsOnline);
+      } else {
+        console.log('⚠️ Failed to fetch provider status, defaulting to offline');
+        setIsOnline(false);
+      }
     } catch (error) {
       console.error('❌ Error checking online status:', error);
       setIsOnline(false);
@@ -130,11 +165,13 @@ const ChatRoomScreen = () => {
 
   const initializeSocket = async () => {
     try {
+      console.log('🔌 Initializing socket connection for chat...');
       await chatSocketService.connect();
 
       // Join consultation room instead of chat room
       const chatId = consultationId || conversationId || currentChat.chatId;
       if (chatId) {
+        console.log('🚪 Joining consultation room:', chatId);
         chatSocketService.joinConsultation(
           chatId,
           providerId,
@@ -142,7 +179,9 @@ const ChatRoomScreen = () => {
         );
 
         // Listen for consultation messages
+        console.log('👂 Setting up message listener...');
         chatSocketService.on('consultation:message', handleIncomingMessage);
+        
         // Listen for message read status updates
         chatSocketService.on(
           'consultation:messageRead',
@@ -160,6 +199,7 @@ const ChatRoomScreen = () => {
           ({ isTyping: typing, userId: typingUserId }) => {
             if (typingUserId !== (currentUser?.id || currentUser?._id)) {
               // Only show typing from the other user
+              console.log('⌨️ Other user typing:', typing);
               setOtherUserTyping(typing);
 
               // Clear typing indicator after 3 seconds of inactivity
@@ -247,14 +287,47 @@ const ChatRoomScreen = () => {
             }
           },
         );
+        
+        // Listen for status response when we request it
+        chatSocketService.on('user:statusResponse', ({ userId: responseUserId, isOnline: responseOnline, consultationStatus }) => {
+          if (responseUserId === providerId) {
+            console.log('📱 Received provider status response:', {
+              userId: responseUserId,
+              isOnline: responseOnline,
+              consultationStatus,
+            });
+            const providerIsOnline = responseOnline && consultationStatus !== 'offline';
+            setIsOnline(providerIsOnline);
+          }
+        });
+        
+        console.log('✅ Socket initialized and listeners set up');
+        
+        // Request current online status of the provider after socket is connected
+        // This ensures we get the real-time status even if they were already online
+        setTimeout(() => {
+          if (chatSocketService.socket && chatSocketService.socket.connected) {
+            console.log('📡 Requesting provider current status via socket...');
+            chatSocketService.socket.emit('user:requestStatus', { 
+              userId: providerId 
+            });
+          }
+        }, 500);
       }
     } catch (error) {
       console.error('❌ Failed to initialize socket:', error);
       // Chat will still work without socket, just no real-time features
+      Alert.alert(
+        'Connection Issue',
+        'Real-time messaging may not work properly. Messages will still be delivered.',
+        [{ text: 'OK' }],
+      );
     }
   };
 
   const handleIncomingMessage = messageData => {
+    console.log('📨 Received incoming message:', messageData);
+    
     const senderId = messageData.sender?._id || messageData.sender;
     const currentUserId = currentUser?.id || currentUser?._id;
 
@@ -291,8 +364,18 @@ const ChatRoomScreen = () => {
       });
 
       if (!existingMessage) {
+        console.log('✅ Adding new message to chat');
         dispatch(addMessage(message));
+        
+        // Auto-scroll to bottom when new message arrives
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      } else {
+        console.log('⚠️ Duplicate message detected, skipping');
       }
+    } else {
+      console.log('⚠️ Message from current user, skipping');
     }
   };
 
@@ -471,35 +554,58 @@ const ChatRoomScreen = () => {
     );
   };
 
-  const handleCallPress = type => {
-    // Navigate to provider details with call preference instead of directly to consultation room
-    navigation.navigate('ProviderProfile', {
-      providerId: providerId,
-      provider: {
-        _id: providerId,
-        id: providerId, // Add both _id and id for compatibility
-        fullName: name,
-        name: name,
-        consultationStatus: isOnline ? 'available' : 'offline',
-        isOnline: isOnline,
-        // Add consultation modes to ensure call buttons show up
-        consultationModes: {
-          chat: true,
-          audio: true,
-          video: true,
-        },
-        // Add default rates to prevent errors
-        rates: {
-          perMinute: {
-            audioVideo: 3, // Default rate
-            audio: 3,
-            video: 3,
-          },
-        },
-      },
-      showCallOptions: true,
-      preferredCallType: type,
-    });
+  const handleCallPress = async type => {
+    try {
+      // Check if provider is online
+      if (!isOnline) {
+        Alert.alert(
+          'Provider Offline',
+          `${name} is currently offline. Please try again later.`,
+          [{ text: 'OK' }],
+        );
+        return;
+      }
+
+      console.log(`📞 Initiating ${type} call with provider:`, providerId);
+      
+      // Show loading
+      Alert.alert(
+        'Starting Call',
+        `Connecting to ${name}...`,
+        [],
+        { cancelable: false }
+      );
+
+      // Import the createConsultation action
+      const { createConsultation } = require('../../store/actions/consultationActions');
+      
+      // Create consultation
+      const consultation = await dispatch(
+        createConsultation({
+          providerId: providerId,
+          type: type, // 'audio' or 'video'
+          paymentCompleted: false, // Will be handled by billing
+        }),
+      ).unwrap();
+
+      console.log('✅ Consultation created:', consultation._id);
+
+      // Navigate to consultation room with the consultation ID
+      navigation.navigate('ConsultationRoom', {
+        consultationId: consultation._id,
+        providerId: providerId,
+        providerName: name,
+        consultationType: type,
+        isInitiator: true,
+      });
+    } catch (error) {
+      console.error('❌ Error initiating call:', error);
+      Alert.alert(
+        'Call Failed',
+        error?.message || 'Unable to start the call. Please try again.',
+        [{ text: 'OK' }],
+      );
+    }
   };
 
   return (
@@ -572,14 +678,20 @@ const ChatRoomScreen = () => {
               <Text style={styles.headerName} numberOfLines={1}>
                 {name}
               </Text>
-              <Text
-                style={[
-                  styles.headerStatus,
-                  { color: isOnline ? '#4CAF50' : 'rgba(255, 255, 255, 0.6)' },
-                ]}
-              >
-                {isOnline ? 'Online' : 'Last seen recently'}
-              </Text>
+              {otherUserTyping ? (
+                <Text style={[styles.headerStatus, { color: '#4CAF50' }]}>
+                  typing...
+                </Text>
+              ) : (
+                <Text
+                  style={[
+                    styles.headerStatus,
+                    { color: isOnline ? '#4CAF50' : 'rgba(255, 255, 255, 0.6)' },
+                  ]}
+                >
+                  {isOnline ? 'Online' : 'Last seen recently'}
+                </Text>
+              )}
             </View>
           </TouchableOpacity>
 

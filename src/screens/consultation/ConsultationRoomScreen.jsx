@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import VectorIcon from '../../components/common/VectorIcon';
+import CallEndedModal from '../../components/CallEndedModal';
 // IncomingCallModal removed - handled by global IncomingCallProvider
 
 // Conditional WebRTC import with fallback
@@ -155,6 +156,14 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     useState(consultationId);
   const [showEndModal, setShowEndModal] = useState(false);
   const [showMinimizedChat, setShowMinimizedChat] = useState(false);
+
+  // Call ended modal state
+  const [showCallEndedModal, setShowCallEndedModal] = useState(false);
+  const [callEndedData, setCallEndedData] = useState({
+    title: 'Call Ended',
+    message: 'The consultation has been ended by the other party',
+    showRatingButton: false,
+  });
 
   // Refs
   const flatListRef = useRef(null);
@@ -531,38 +540,26 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         willShowRating: callWasEstablished && activeConsultationId,
       });
 
-      if (callWasEstablished && activeConsultationId) {
-        // Show rating screen only for established calls (like web app)
-        console.log(
-          '📞 MOBILE: Showing rating screen after consultation ended by other party',
-        );
-        setTimeout(() => {
-          navigation.navigate('RatingScreen', {
-            consultationId: activeConsultationId,
-            providerName:
-              data.consultation?.provider?.name || route.params?.providerName,
-            providerPhoto:
-              data.consultation?.provider?.photo || route.params?.providerPhoto,
-            consultationType: mode, // Pass consultation type for rating modal
-          });
-        }, 1000);
-      } else {
-        // For short calls, navigate directly to SearchScreen without rating (like web app)
-        console.log(
-          '📞 MOBILE: Navigating directly to SearchScreen after short call ended by other party',
-        );
-        setTimeout(() => {
-          // Navigate back to the main tab navigator first, then to Search
-          navigation.reset({
-            index: 0,
-            routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
-          });
-        }, 1000);
-      }
+      // Show custom modal instead of navigation
+      setCallEndedData({
+        title: 'Call Ended',
+        message: 'The consultation has been ended by the other party',
+        showRatingButton: callWasEstablished && activeConsultationId,
+      });
+      setShowCallEndedModal(true);
+    });
     });
 
     // Call request events (like web app)
     socket.on('consultation:call-accepted', data => {
+      console.log('📞 MOBILE: Call accepted event received:', {
+        isIncomingCall,
+        isProvider: isProvider || user?.isServiceProvider,
+        hasWebRTC: !!webrtcService.peerConnection,
+        connectionState,
+        isInitiator: webrtcService.isInitiator,
+      });
+
       // Track that provider accepted the call
       setProviderAccepted(true);
 
@@ -571,8 +568,18 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         setCallStartTime(Date.now());
       }
 
-      // Prevent multiple processing of the same acceptance
-      if (webrtcService.peerConnection && connectionState !== 'new') {
+      // CRITICAL FIX: Don't prevent processing if we're the client who needs to create offer
+      const isProviderRole = isProvider || user?.isServiceProvider;
+      const shouldProcessAcceptance = !isProviderRole; // Only client processes acceptance
+
+      if (!shouldProcessAcceptance) {
+        console.log('📞 MOBILE: Provider received own acceptance - ignoring');
+        return;
+      }
+
+      // Prevent duplicate processing only if already connected
+      if (webrtcService.peerConnection && connectionState === 'connected') {
+        console.log('📞 MOBILE: Already connected - ignoring duplicate acceptance');
         return;
       }
 
@@ -599,66 +606,75 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
           // Check if WebRTC is already initialized
           if (webrtcService.peerConnection) {
-            // Only create offer if we're the initiator
-            const shouldCreateOffer =
-              !isIncomingCall && webrtcService.isInitiator;
-
-            if (shouldCreateOffer) {
+            console.log('📞 MOBILE CLIENT: WebRTC already initialized, creating offer now...');
+            
+            // CRITICAL FIX: Client should ALWAYS create offer when provider accepts
+            if (webrtcService.isInitiator && !webrtcService.offerCreated) {
               try {
+                console.log('📞 MOBILE CLIENT: Creating offer after provider acceptance...');
                 await webrtcService.createOffer();
+                console.log('✅ MOBILE CLIENT: Offer created successfully');
               } catch (error) {
-                console.error('Failed to create offer:', error);
+                console.error('❌ MOBILE CLIENT: Failed to create offer:', error);
                 showNotification('Failed to create call offer', 'error');
               }
+            } else {
+              console.log('📞 MOBILE CLIENT: Offer already created or not initiator');
             }
             return;
           }
 
           // Initialize WebRTC with the correct consultation ID
+          console.log('📞 MOBILE CLIENT: Initializing WebRTC after provider acceptance...');
           await initializeWebRTC(consultationIdToUse);
 
-          // Only create offer if we're the initiator (outgoing calls)
-          const shouldCreateOfferAfterInit =
-            !isIncomingCall && webrtcService.isInitiator;
-
-          if (shouldCreateOfferAfterInit) {
+          // CRITICAL FIX: Client should ALWAYS create offer after initialization
+          if (webrtcService.isInitiator && !webrtcService.offerCreated) {
             // Wait a moment for WebRTC to be fully initialized
             setTimeout(async () => {
               try {
+                console.log('📞 MOBILE CLIENT: Creating offer after WebRTC initialization...');
                 await webrtcService.createOffer();
+                console.log('✅ MOBILE CLIENT: Offer created successfully after init');
               } catch (error) {
-                console.error('Failed to create offer after init:', error);
+                console.error('❌ MOBILE CLIENT: Failed to create offer after init:', error);
                 showNotification('Failed to start call', 'error');
               }
             }, 1000);
+          } else {
+            console.log('📞 MOBILE CLIENT: Not creating offer - already created or not initiator');
           }
         } catch (error) {
+          console.error('❌ MOBILE CLIENT: Error in call acceptance handler:', error);
           showNotification('Failed to start call', 'error');
         }
       }, 1000);
     });
 
     socket.on('consultation:call-rejected', data => {
-      showNotification('Call was declined by provider', 'error');
-
-      // Navigate to SearchScreen or show options
-      setTimeout(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
-        });
-      }, 2000);
+      console.log('❌ Call rejected by provider:', data);
+      
+      // Extract rejection details
+      const rejectedByName = data.rejectedByName || data.rejectedBy || 'Provider';
+      const reason = data.reason || 'Call was declined';
+      
+      // Show custom modal with detailed information
+      setCallEndedData({
+        title: 'Call Rejected',
+        message: `${rejectedByName} has declined your call.\n\nReason: ${reason}`,
+        showRatingButton: false,
+      });
+      setShowCallEndedModal(true);
     });
 
     socket.on('consultation:call-timeout', data => {
-      showNotification('Provider did not answer the call', 'warning');
-      // Navigate to SearchScreen or show options
-      setTimeout(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
-        });
-      }, 2000);
+      // Show custom modal instead of notification
+      setCallEndedData({
+        title: 'Call Timeout',
+        message: 'The provider did not answer the call within 1 minute',
+        showRatingButton: false,
+      });
+      setShowCallEndedModal(true);
     });
 
     // Web app compatibility - listen for user-joined events
@@ -673,20 +689,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     });
 
     socket.on('billing:terminated', data => {
-      Alert.alert(
-        'Consultation Ended',
-        'Your consultation has been terminated due to insufficient balance.',
-        [
-          {
-            text: 'OK',
-            onPress: () =>
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
-              }),
-          },
-        ],
-      );
+      // Show custom modal instead of Alert
+      setCallEndedData({
+        title: 'Consultation Ended',
+        message: 'Your consultation has been terminated due to insufficient balance',
+        showRatingButton: false,
+      });
+      setShowCallEndedModal(true);
     });
 
     // Typing events like web app
@@ -778,7 +787,30 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
 
     webrtcService.onRemoteStream = stream => {
+      console.log('🎥 UI: Remote stream callback triggered:', {
+        hasStream: !!stream,
+        streamId: stream?.id,
+        videoTracks: stream?.getVideoTracks().length,
+        audioTracks: stream?.getAudioTracks().length,
+        active: stream?.active,
+      });
+      
+      // CRITICAL FIX: Always update state even if stream looks the same
       setRemoteStream(stream);
+      
+      // CRITICAL FIX: Force re-render by creating a new stream reference if needed
+      if (stream) {
+        // Log video track status
+        const videoTracks = stream.getVideoTracks();
+        videoTracks.forEach((track, index) => {
+          console.log(`🎥 UI: Remote video track ${index}:`, {
+            id: track.id,
+            enabled: track.enabled,
+            muted: track.muted,
+            readyState: track.readyState,
+          });
+        });
+      }
     };
 
     webrtcService.onConnectionStateChange = state => {
@@ -794,15 +826,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         setIsConnecting(false);
         setShowCallControls(true);
         showNotification('Call connected!', 'success');
-
-        // CLEAR CONNECTION TIMEOUT - Call connected successfully
-        if (connectionTimeoutRef.current) {
-          console.log(
-            '📞 MOBILE: Call connected - clearing connection timeout',
-          );
-          clearTimeout(connectionTimeoutRef.current);
-          connectionTimeoutRef.current = null;
-        }
 
         // Track that both sides are now connected for rating purposes
         setClientAccepted(true);
@@ -926,13 +949,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       if (isIncomingCall) {
         // For incoming calls, mobile is always the answerer regardless of role
         shouldBeInitiator = false;
-        console.log('📞 MOBILE: Incoming call - acting as ANSWERER');
+        console.log('📞 MOBILE: Incoming call - acting as ANSWERER (will wait for offer)');
       } else {
-        // For outgoing calls, determine based on role
+        // For outgoing calls, CLIENT is always initiator, PROVIDER is always answerer
         shouldBeInitiator = !isProviderRole; // Client initiates, provider answers
         console.log(
           `📞 MOBILE: Outgoing call - acting as ${
-            shouldBeInitiator ? 'INITIATOR' : 'ANSWERER'
+            shouldBeInitiator ? 'INITIATOR (will create offer)' : 'ANSWERER (will wait for offer)'
           }`,
         );
       }
@@ -1168,6 +1191,14 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         // PROVIDER: Accept the incoming call
         console.log('📞 MOBILE PROVIDER: Sending call acceptance...');
 
+        // CRITICAL FIX: Initialize WebRTC BEFORE sending acceptance
+        // This ensures provider is ready to receive offer from client
+        if (!webrtcService.peerConnection) {
+          console.log('📞 MOBILE PROVIDER: Initializing WebRTC before accepting...');
+          await initializeWebRTC(activeConsultationId);
+          console.log('✅ MOBILE PROVIDER: WebRTC initialized, ready to receive offer');
+        }
+
         socket.emit('consultation:call-accepted', {
           consultationId: activeConsultationId,
           acceptedBy: user?._id || user?.id,
@@ -1279,6 +1310,44 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
   // Accept/Decline call functions removed - handled by global IncomingCallProvider
   // These functions are now handled by IncomingCallProvider which shows the global modal
+
+  // Handle call ended modal close
+  const handleCallEndedModalClose = () => {
+    setShowCallEndedModal(false);
+    
+    // Navigate based on whether rating is needed
+    if (callEndedData.showRatingButton) {
+      // Don't navigate yet, wait for user to rate or close
+      setTimeout(() => {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+        });
+      }, 500);
+    } else {
+      // Navigate immediately for short calls
+      setTimeout(() => {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+        });
+      }, 500);
+    }
+  };
+
+  // Handle rate consultation from modal
+  const handleRateConsultation = () => {
+    setShowCallEndedModal(false);
+    
+    setTimeout(() => {
+      navigation.navigate('RatingScreen', {
+        consultationId: activeConsultationId,
+        providerName: route.params?.providerName,
+        providerPhoto: route.params?.providerPhoto,
+        consultationType: callMode,
+      });
+    }, 300);
+  };
 
   // End consultation like web app
   const handleEndConsultation = async () => {
@@ -2255,6 +2324,16 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
       {/* Insufficient Funds Modal */}
       {renderInsufficientFundsModal()}
+
+      {/* Call Ended Modal */}
+      <CallEndedModal
+        visible={showCallEndedModal}
+        onClose={handleCallEndedModalClose}
+        title={callEndedData.title}
+        message={callEndedData.message}
+        showRatingButton={callEndedData.showRatingButton}
+        onRateConsultation={handleRateConsultation}
+      />
     </SafeAreaView>
   );
 };

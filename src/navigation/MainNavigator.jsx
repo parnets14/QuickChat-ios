@@ -13,7 +13,7 @@ import ProfileScreen from '../screens/main/ProfileScreen';
 import DashboardScreen from '../screens/main/DashboardScreen';
 
 // Import modal screens
-import ConsultationRoomScreen from '../screens/consultation/ConsultationRoomScreen';
+import ConsultationRoomScreenClean from '../screens/consultation/ConsultationRoomScreenClean';
 import RatingScreen from '../screens/consultation/RatingScreen';
 import ProviderProfileScreen from '../screens/provider/ProviderProfileScreen';
 import ProviderProfileManagement from '../screens/provider/ProviderProfileManagement';
@@ -484,7 +484,7 @@ const MainNavigator = ({ route }) => {
       <Stack.Group screenOptions={{ presentation: 'modal' }}>
         <Stack.Screen
           name="ConsultationRoom"
-          component={ConsultationRoomScreen}
+          component={ConsultationRoomScreenClean}
         />
         <Stack.Screen name="RatingScreen" component={RatingScreen} />
       </Stack.Group>

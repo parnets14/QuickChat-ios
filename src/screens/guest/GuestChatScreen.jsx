@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import {
   SPACING,
   FONT_SIZES,
@@ -19,6 +19,8 @@ import {
   COLORS,
 } from '../../config/constants';
 import api from '../../services/api';
+import chatSocketService from '../../services/chatSocket';
+import { createConsultation } from '../../store/actions/consultationActions';
 
 // Import components
 import VectorIcon from '../../components/common/VectorIcon';
@@ -27,6 +29,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 const GuestChatScreen = ({ navigation, route }) => {
   const { providerId, providerName, chatId } = route.params;
   const { user, guest, isGuest } = useSelector(state => state.auth);
+  const dispatch = useDispatch();
 
   // Use guest data for guest users, regular user data for regular users
   const currentUser = isGuest ? guest : user;
@@ -50,29 +53,192 @@ const GuestChatScreen = ({ navigation, route }) => {
     if (currentUser && providerId) {
       loadChatHistory();
       loadProviderStatus();
+      initializeSocket();
     }
+
+    return () => {
+      // Cleanup socket when leaving chat
+      if (chatId) {
+        chatSocketService.leaveConsultation(chatId);
+      }
+    };
   }, [currentUser, providerId]);
 
   const loadProviderStatus = async () => {
     try {
+      console.log('📱 Guest: Fetching provider online status from API...');
       const response = await api.get(`/users/profile/${providerId}`);
+      
       if (response.data.success) {
         const providerData = response.data.data;
+        const providerIsOnline =
+          providerData.consultationStatus !== 'offline' &&
+          providerData.isOnline === true;
+        
+        console.log('📱 Guest: Provider online status from API:', {
+          isOnline: providerData.isOnline,
+          consultationStatus: providerData.consultationStatus,
+          finalStatus: providerIsOnline,
+        });
+        
         setProvider(prev => ({
           ...prev,
-          isOnline:
-            providerData.consultationStatus !== 'offline' &&
-            providerData.isOnline,
+          isOnline: providerIsOnline,
           consultationStatus: providerData.consultationStatus || 'available',
+        }));
+      } else {
+        console.log('⚠️ Guest: Failed to fetch provider status, defaulting to offline');
+        setProvider(prev => ({
+          ...prev,
+          isOnline: false,
+          consultationStatus: 'offline',
         }));
       }
     } catch (error) {
-      console.error('Error loading provider status:', error);
+      console.error('❌ Guest: Error loading provider status:', error);
       setProvider(prev => ({
         ...prev,
         isOnline: false,
         consultationStatus: 'offline',
       }));
+    }
+  };
+
+  const initializeSocket = async () => {
+    try {
+      console.log('🔌 Guest: Initializing socket connection for chat...');
+      await chatSocketService.connect();
+
+      const chatRoomId = chatId || `${currentUser?.id || currentUser?._id}_${providerId}`;
+      console.log('🚪 Guest: Joining consultation room:', chatRoomId);
+      
+      chatSocketService.joinConsultation(
+        chatRoomId,
+        providerId,
+        currentUser?.id || currentUser?._id,
+      );
+
+      // Listen for incoming messages
+      console.log('👂 Guest: Setting up message listener...');
+      chatSocketService.on('consultation:message', handleIncomingMessage);
+
+      // Listen for typing indicators
+      chatSocketService.on('chat:typing', ({ isTyping: typing, userId: typingUserId }) => {
+        if (typingUserId !== (currentUser?.id || currentUser?._id)) {
+          console.log('⌨️ Guest: Other user typing:', typing);
+          setIsTyping(typing);
+          
+          if (typing) {
+            setTimeout(() => {
+              setIsTyping(false);
+            }, 3000);
+          }
+        }
+      });
+
+      // Listen for provider online/offline status
+      chatSocketService.on('user:statusChange', ({ userId, isOnline: userOnline }) => {
+        if (userId === providerId) {
+          console.log('📱 Guest: Provider status changed:', userOnline ? 'online' : 'offline');
+          setProvider(prev => ({
+            ...prev,
+            isOnline: userOnline,
+          }));
+        }
+      });
+      
+      chatSocketService.on('user:online', ({ userId: onlineUserId }) => {
+        if (onlineUserId === providerId) {
+          console.log('📱 Guest: Provider came online:', onlineUserId);
+          setProvider(prev => ({
+            ...prev,
+            isOnline: true,
+          }));
+        }
+      });
+      
+      chatSocketService.on('user:offline', ({ userId: offlineUserId }) => {
+        if (offlineUserId === providerId) {
+          console.log('📱 Guest: Provider went offline:', offlineUserId);
+          setProvider(prev => ({
+            ...prev,
+            isOnline: false,
+          }));
+        }
+      });
+      
+      // Listen for status response when we request it
+      chatSocketService.on('user:statusResponse', ({ userId: responseUserId, isOnline: responseOnline, consultationStatus }) => {
+        if (responseUserId === providerId) {
+          console.log('📱 Guest: Received provider status response:', {
+            userId: responseUserId,
+            isOnline: responseOnline,
+            consultationStatus,
+          });
+          const providerIsOnline = responseOnline && consultationStatus !== 'offline';
+          setProvider(prev => ({
+            ...prev,
+            isOnline: providerIsOnline,
+          }));
+        }
+      });
+
+      console.log('✅ Guest: Socket initialized and listeners set up');
+      
+      // Request current online status of the provider after socket is connected
+      setTimeout(() => {
+        if (chatSocketService.socket && chatSocketService.socket.connected) {
+          console.log('📡 Guest: Requesting provider current status via socket...');
+          chatSocketService.socket.emit('user:requestStatus', { 
+            userId: providerId 
+          });
+        }
+      }, 500);
+    } catch (error) {
+      console.error('❌ Guest: Failed to initialize socket:', error);
+      // Chat will still work without socket, just no real-time features
+    }
+  };
+
+  const handleIncomingMessage = messageData => {
+    console.log('📨 Guest: Received incoming message:', messageData);
+    
+    const senderId = messageData.sender?._id || messageData.sender;
+    const currentUserId = currentUser?.id || currentUser?._id;
+
+    // Only add message if it's not from the current user
+    if (senderId !== currentUserId) {
+      const newMessage = {
+        _id: messageData._id || `msg_${Date.now()}_${Math.random()}`,
+        sender: senderId,
+        senderName: messageData.senderName || provider.name,
+        message: messageData.message,
+        timestamp: messageData.timestamp,
+        status: 'delivered',
+      };
+
+      // Check for duplicates
+      const isDuplicate = messages.some(msg => {
+        if (msg._id === newMessage._id) return true;
+        
+        const isSameSender = msg.sender === newMessage.sender;
+        const isSameMessage = msg.message === newMessage.message;
+        const timeDiff = Math.abs(new Date(msg.timestamp) - new Date(newMessage.timestamp));
+        
+        return isSameSender && isSameMessage && timeDiff < 2000;
+      });
+
+      if (!isDuplicate) {
+        console.log('✅ Guest: Adding new message to chat');
+        setMessages(prev => [...prev, newMessage]);
+        
+        // Auto-scroll to bottom
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      } else {
+        console.log('⚠️ Guest: Duplicate message detected, skipping');
+      }
     }
   };
 
@@ -151,6 +317,26 @@ const GuestChatScreen = ({ navigation, route }) => {
       Alert.alert('Error', 'Failed to send message. Please try again.');
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleTyping = value => {
+    if (chatSocketService.socket && chatSocketService.socket.connected) {
+      const chatRoomId = chatId || `${currentUser?.id || currentUser?._id}_${providerId}`;
+
+      if (value.trim()) {
+        chatSocketService.socket.emit('chat:typing', {
+          chatId: chatRoomId,
+          isTyping: true,
+          userId: currentUser?.id || currentUser?._id,
+        });
+      } else {
+        chatSocketService.socket.emit('chat:typing', {
+          chatId: chatRoomId,
+          isTyping: false,
+          userId: currentUser?.id || currentUser?._id,
+        });
+      }
     }
   };
 
@@ -363,7 +549,9 @@ const GuestChatScreen = ({ navigation, route }) => {
                       style={[styles.typingDot, { animationDelay: '300ms' }]}
                     />
                   </View>
-                  <Text style={styles.typingText}>typing...</Text>
+                  <Text style={[styles.typingText, { color: COLORS.primary }]}>
+                    typing...
+                  </Text>
                 </>
               ) : (
                 <>
@@ -396,21 +584,47 @@ const GuestChatScreen = ({ navigation, route }) => {
         <View style={styles.headerActions}>
           <TouchableOpacity
             style={styles.headerButton}
-            onPress={() => {
-              // Navigate to provider details with audio call preference
-              navigation.navigate('ProviderProfile', {
-                providerId: providerId,
-                provider: {
-                  _id: providerId,
-                  fullName: provider.name,
-                  name: provider.name,
-                  consultationStatus: provider.isOnline
-                    ? 'available'
-                    : 'offline',
-                },
-                showCallOptions: true,
-                preferredCallType: 'audio',
-              });
+            onPress={async () => {
+              // Check if provider is online
+              if (!provider.isOnline) {
+                Alert.alert(
+                  'Provider Offline',
+                  `${provider.name} is currently offline. Please try again later.`,
+                  [{ text: 'OK' }],
+                );
+                return;
+              }
+
+              try {
+                console.log('📞 Guest: Initiating audio call with provider:', providerId);
+                
+                // Create consultation
+                const consultation = await dispatch(
+                  createConsultation({
+                    providerId: providerId,
+                    type: 'audio',
+                    paymentCompleted: false,
+                  }),
+                ).unwrap();
+
+                console.log('✅ Guest: Consultation created:', consultation._id);
+
+                // Navigate to consultation room
+                navigation.navigate('ConsultationRoom', {
+                  consultationId: consultation._id,
+                  providerId: providerId,
+                  providerName: provider.name,
+                  consultationType: 'audio',
+                  isInitiator: true,
+                });
+              } catch (error) {
+                console.error('❌ Guest: Error initiating audio call:', error);
+                Alert.alert(
+                  'Call Failed',
+                  error?.message || 'Unable to start the call. Please try again.',
+                  [{ text: 'OK' }],
+                );
+              }
             }}
           >
             <VectorIcon name="call" size={22} color={COLORS.textPrimary} />
@@ -418,21 +632,47 @@ const GuestChatScreen = ({ navigation, route }) => {
 
           <TouchableOpacity
             style={styles.headerButton}
-            onPress={() => {
-              // Navigate to provider details with video call preference
-              navigation.navigate('ProviderProfile', {
-                providerId: providerId,
-                provider: {
-                  _id: providerId,
-                  fullName: provider.name,
-                  name: provider.name,
-                  consultationStatus: provider.isOnline
-                    ? 'available'
-                    : 'offline',
-                },
-                showCallOptions: true,
-                preferredCallType: 'video',
-              });
+            onPress={async () => {
+              // Check if provider is online
+              if (!provider.isOnline) {
+                Alert.alert(
+                  'Provider Offline',
+                  `${provider.name} is currently offline. Please try again later.`,
+                  [{ text: 'OK' }],
+                );
+                return;
+              }
+
+              try {
+                console.log('📞 Guest: Initiating video call with provider:', providerId);
+                
+                // Create consultation
+                const consultation = await dispatch(
+                  createConsultation({
+                    providerId: providerId,
+                    type: 'video',
+                    paymentCompleted: false,
+                  }),
+                ).unwrap();
+
+                console.log('✅ Guest: Consultation created:', consultation._id);
+
+                // Navigate to consultation room
+                navigation.navigate('ConsultationRoom', {
+                  consultationId: consultation._id,
+                  providerId: providerId,
+                  providerName: provider.name,
+                  consultationType: 'video',
+                  isInitiator: true,
+                });
+              } catch (error) {
+                console.error('❌ Guest: Error initiating video call:', error);
+                Alert.alert(
+                  'Call Failed',
+                  error?.message || 'Unable to start the call. Please try again.',
+                  [{ text: 'OK' }],
+                );
+              }
             }}
           >
             <VectorIcon name="videocam" size={22} color={COLORS.textPrimary} />
@@ -498,7 +738,10 @@ const GuestChatScreen = ({ navigation, route }) => {
             <TextInput
               style={styles.textInput}
               value={newMessage}
-              onChangeText={setNewMessage}
+              onChangeText={(text) => {
+                setNewMessage(text);
+                handleTyping(text);
+              }}
               placeholder="Type your message..."
               placeholderTextColor={COLORS.textSecondary}
               multiline

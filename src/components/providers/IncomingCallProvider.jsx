@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
-import IncomingCallModal from '../call/IncomingCallModal';
+import { Modal, Animated } from 'react-native';
+import IncomingCallScreen from '../call/IncomingCallScreen';
 import incomingCallService from '../../services/incomingCallService';
 import {
   selectIsAuthenticated,
@@ -15,6 +16,7 @@ const IncomingCallProvider = ({ children }) => {
 
   const [showIncomingCall, setShowIncomingCall] = useState(false);
   const [callData, setCallData] = useState(null);
+  const fadeAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     // CRITICAL FIX: Only initialize incoming call service when user is authenticated
@@ -106,6 +108,16 @@ const IncomingCallProvider = ({ children }) => {
       callAccepted: true, // Mark that call was accepted
       isProvider: true, // Mobile user is acting as provider
     });
+
+    // DEBUG: Log navigation parameters
+    console.log('📞 Navigating to ConsultationRoom with params:', {
+      consultationId: acceptedCallData.consultationId,
+      mode: acceptedCallData.callType || acceptedCallData.type || 'audio',
+      consultationType: acceptedCallData.callType || acceptedCallData.type || 'audio',
+      callType: acceptedCallData.callType,
+      type: acceptedCallData.type,
+      isProvider: true,
+    });
   };
 
   const handleAcceptCall = () => {
@@ -119,7 +131,16 @@ const IncomingCallProvider = ({ children }) => {
       return;
     }
 
-    incomingCallService.acceptCall();
+    // Smooth fade out animation before transitioning
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => {
+      incomingCallService.acceptCall();
+      // Reset fade animation for next call
+      fadeAnim.setValue(1);
+    });
   };
 
   const handleRejectCall = () => {
@@ -140,14 +161,24 @@ const IncomingCallProvider = ({ children }) => {
     <>
       {children}
 
-      {/* Global Incoming Call Modal */}
-      <IncomingCallModal
+      {/* Global Incoming Call Screen - Full Screen Experience */}
+      <Modal
         visible={showIncomingCall}
-        callData={callData}
-        onAccept={handleAcceptCall}
-        onReject={handleRejectCall}
-        onIgnore={handleIgnoreCall}
-      />
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={handleRejectCall}
+      >
+        {showIncomingCall && callData && (
+          <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+            <IncomingCallScreen
+              callerName={callData.fromName || callData.clientName || 'Unknown Caller'}
+              callType={callData.callType || callData.type || 'video'}
+              onAccept={handleAcceptCall}
+              onReject={handleRejectCall}
+            />
+          </Animated.View>
+        )}
+      </Modal>
     </>
   );
 };

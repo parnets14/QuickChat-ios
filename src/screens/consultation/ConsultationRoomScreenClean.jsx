@@ -7,6 +7,8 @@ import {
   BackHandler,
   Modal,
   Text,
+  ToastAndroid,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
@@ -19,6 +21,7 @@ import MessageList from '../../components/chat/MessageList';
 import MessageInput from '../../components/chat/MessageInput';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
+import CustomAlert from '../../components/common/CustomAlert';
 
 // Services
 import webrtcService from '../../services/webrtcService';
@@ -34,7 +37,7 @@ import {
 } from '../../store/slices/consultationSlice';
 
 // Constants
-import { COLORS, SPACING } from '../../config/constants';
+import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 
 const ConsultationRoomScreenClean = ({ route, navigation }) => {
   const {
@@ -63,6 +66,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   // Call state
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
+  const [isSpeakerOn, setIsSpeakerOn] = useState(true); // ADDED: Speaker state (default ON for video calls)
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
   const [callStartTime, setCallStartTime] = useState(null);
@@ -71,17 +75,30 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   const [walletBalance, setWalletBalance] = useState(0);
   const [currentCost, setCurrentCost] = useState(0);
   const [perMinuteRate, setPerMinuteRate] = useState(
-    rates.video || rates.audio || 0,
+    (rates && (rates.video || rates.audio)) || 0,
   );
   const [showInsufficientFunds, setShowInsufficientFunds] = useState(false);
 
   // UI state
   const [showEndModal, setShowEndModal] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [showCallEndAlert, setShowCallEndAlert] = useState(false);
+  const [callEndedBy, setCallEndedBy] = useState('');
 
   // Refs
   const callTimerRef = useRef(null);
   const billingTimerRef = useRef(null);
+
+  // Toast utility function
+  const showToast = (message, type = 'info') => {
+    if (Platform.OS === 'android') {
+      const duration = type === 'error' ? ToastAndroid.LONG : ToastAndroid.SHORT;
+      ToastAndroid.show(message, duration);
+    } else {
+      // Fallback for iOS
+      Alert.alert('Info', message);
+    }
+  };
 
   // Initialize consultation
   useEffect(() => {
@@ -141,8 +158,9 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       // Load consultation data
       // dispatch(getConsultation(consultationId));
 
-      // Initialize WebRTC if needed
+      // Initialize WebRTC if needed - AUTO CONNECT
       if (callMode !== 'chat') {
+        showToast('Connecting to call...', 'info');
         await initializeWebRTC();
       }
 
@@ -155,43 +173,165 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     } catch (error) {
       console.error('Failed to initialize consultation:', error);
       setIsLoading(false);
-      Alert.alert('Error', 'Failed to initialize consultation');
+      showToast('Failed to initialize consultation', 'error');
     }
   };
 
   const initializeWebRTC = async () => {
     try {
-      await webrtcService.initialize(consultationId, callMode === 'video');
+      // FIXED: Ensure callMode is properly set based on route params for app-to-app calls
+      const actualCallMode = mode || route.params?.consultationType || route.params?.mode || 'audio';
+      
+      console.log('🎥 Initializing WebRTC with mode:', actualCallMode);
+      
+      // Update callMode if it doesn't match the intended mode
+      if (callMode !== actualCallMode && actualCallMode !== 'chat') {
+        console.log('🔄 Updating callMode from', callMode, 'to', actualCallMode);
+        setCallMode(actualCallMode);
+      }
 
-      if (callMode !== 'chat') {
+      // CRITICAL FIX: Determine if this user should be the initiator
+      // For app-to-app calls:
+      // - If isIncomingCall is true, this user is answering (not initiator)
+      // - If isIncomingCall is false/undefined, this user is calling (initiator)
+      // - If isProvider is true and isIncomingCall is true, provider is answering
+      // - If isProvider is false, client is calling (initiator)
+      const isIncomingCall = route.params?.isIncomingCall || route.params?.callAccepted || false;
+      const shouldBeInitiator = !isIncomingCall && !isProvider;
+      
+      console.log('🎯 WebRTC Initiator Logic:', {
+        isProvider,
+        isIncomingCall,
+        shouldBeInitiator,
+        routeParams: route.params,
+        finalCallMode: actualCallMode,
+        consultationId: consultationId,
+      });
+
+      console.log('🐛 DEBUG: Manual WebRTC controls available:');
+      console.log('🐛 webrtcService.debugCreateOffer() - Create offer manually');
+      console.log('🐛 webrtcService.forceCreateOffer() - Force create offer');
+      console.log('🐛 webrtcService.getConnectionStats() - Check connection status');
+      console.log('🐛 webrtcService.testRestartCamera() - Restart camera if black screen');
+      console.log('🐛 webrtcService.testVideoDisplay() - Check video display details');
+      console.log('🐛 webrtcService.resetPeerConnection() - Reset peer connection');
+      console.log('🐛 webrtcService.testCameraPermissions() - Test camera permissions');
+      console.log('🐛 webrtcService.testBasicCamera() - Test camera with basic constraints');
+
+      // CRITICAL: Make local video visible immediately
+      global.webrtcService = webrtcService; // Make accessible for debugging
+
+      // DISABLED: Auto-test causes camera to stop
+      // setTimeout(() => {
+      //   console.log('🔍 AUTO-TESTING: Running video display test...');
+      //   webrtcService.testVideoDisplay();
+      // }, 3000);
+
+      await webrtcService.initialize(
+        consultationId, 
+        actualCallMode, // Pass the actual mode string, not boolean
+        shouldBeInitiator
+      );
+
+      if (actualCallMode !== 'chat') {
         setCallStartTime(Date.now());
+        showToast(`${actualCallMode} call initialized`, 'info');
       }
     } catch (error) {
       console.error('WebRTC initialization failed:', error);
-      Alert.alert('Call Error', 'Failed to initialize call');
+      showToast('Call connection failed', 'error');
     }
   };
 
   const setupWebRTCCallbacks = () => {
     webrtcService.onLocalStream = stream => {
+      console.log('📹 Local stream received:', !!stream);
       setLocalStream(stream);
+      if (stream) {
+        showToast('Camera/microphone ready', 'info');
+      }
     };
 
     webrtcService.onRemoteStream = stream => {
+      console.log('📹 Remote stream received:', !!stream);
+      
+      // CRITICAL DEBUG: Log detailed stream info
+      if (stream) {
+        console.log('📹 Remote stream details:', {
+          id: stream.id,
+          active: stream.active,
+          videoTracks: stream.getVideoTracks().length,
+          audioTracks: stream.getAudioTracks().length,
+          url: stream.toURL ? stream.toURL() : 'toURL method not available',
+        });
+        
+        // Test if stream URL is valid
+        try {
+          const streamUrl = stream.toURL();
+          console.log('📹 Remote stream URL generated:', streamUrl);
+        } catch (error) {
+          console.error('❌ Error generating remote stream URL:', error);
+        }
+      } else {
+        console.log('❌ Remote stream is null/undefined');
+        
+        // CRITICAL FIX: Try to force refresh remote stream
+        setTimeout(() => {
+          console.log('🔧 Attempting to force refresh remote stream...');
+          webrtcService.forceRefreshRemoteStream();
+        }, 2000);
+      }
+      
       setRemoteStream(stream);
+      if (stream) {
+        showToast('Connected to call', 'info');
+      }
     };
 
     webrtcService.onConnectionStateChange = state => {
+      console.log('🔗 Connection state changed:', state);
       setConnectionState(state);
 
-      if (state === 'connected' && !callStartTime) {
-        setCallStartTime(Date.now());
+      // Show connection status via toast
+      switch (state) {
+        case 'connecting':
+          showToast('Connecting...', 'info');
+          
+          // CRITICAL FIX: If stuck in connecting for too long, try creating offer
+          setTimeout(() => {
+            if (connectionState === 'connecting' && !webrtcService.remoteStream) {
+              console.log('🔧 Still connecting after 10 seconds, trying to create offer...');
+              webrtcService.forceCreateOfferNow();
+            }
+          }, 10000); // 10 seconds
+          
+          // CRITICAL FIX: Check for stuck 'have-local-offer' state
+          setTimeout(() => {
+            if (webrtcService.peerConnection?.signalingState === 'have-local-offer' && 
+                connectionState === 'connecting') {
+              console.log('🚨 DETECTED STUCK STATE: have-local-offer for 20 seconds');
+              webrtcService.handleStuckOfferState();
+            }
+          }, 20000); // 20 seconds
+          break;
+        case 'connected':
+          showToast('Call connected successfully', 'info');
+          if (!callStartTime) {
+            setCallStartTime(Date.now());
+          }
+          break;
+        case 'disconnected':
+          showToast('Call disconnected', 'error');
+          break;
+        case 'failed':
+          showToast('Connection failed', 'error');
+          break;
       }
     };
 
     webrtcService.onError = error => {
       console.error('WebRTC Error:', error);
-      Alert.alert('Call Error', error.message || 'Connection failed');
+      showToast(error.message || 'Connection error', 'error');
     };
   };
 
@@ -218,6 +358,84 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       if (userId !== user._id) {
         setIsTyping(false);
       }
+    });
+
+    // Listen for consultation end events
+    socket.on('consultation:ended', (data) => {
+      console.log('📞 Consultation ended by other party:', data);
+      
+      // Use the name from backend if available, otherwise determine from role
+      let endedByName = data.endedByName || 'the other party';
+      
+      // If backend didn't provide name, determine from role
+      if (!data.endedByName && data.endedBy) {
+        if (data.endedBy === 'provider') {
+          endedByName = isProvider ? 'You' : providerName;
+        } else {
+          endedByName = isProvider ? clientName : 'You';
+        }
+      }
+      
+      // Only show alert if ended by other party
+      const wasEndedByMe = (data.endedBy === 'provider' && isProvider) || 
+                           (data.endedBy === 'client' && !isProvider);
+      
+      if (!wasEndedByMe) {
+        setCallEndedBy(endedByName);
+        setShowCallEndAlert(true);
+      } else {
+        // If we ended it, just cleanup and go back
+        cleanup();
+        navigation.goBack();
+      }
+    });
+
+    // Listen for connection issues
+    socket.on('consultation:connection-lost', (data) => {
+      console.log('📞 Connection lost:', data);
+      Alert.alert(
+        'Connection Lost',
+        'The connection to the consultation has been lost. Please check your internet connection.',
+        [
+          {
+            text: 'Retry',
+            onPress: () => {
+              // Attempt to reconnect
+              initializeConsultation();
+            },
+          },
+          {
+            text: 'End Call',
+            onPress: () => {
+              confirmEndCall();
+            },
+          },
+        ]
+      );
+    });
+
+    // Listen for billing issues
+    socket.on('billing:insufficient-funds', (data) => {
+      console.log('💰 Insufficient funds:', data);
+      setShowInsufficientFunds(true);
+    });
+
+    socket.on('billing:terminated', (data) => {
+      console.log('💰 Call terminated due to billing:', data);
+      Alert.alert(
+        'Call Ended',
+        'The call has been ended due to insufficient funds.',
+        [
+          {
+            text: 'OK',
+            onPress: () => {
+              cleanup();
+              navigation.goBack();
+            },
+          },
+        ],
+        { cancelable: false }
+      );
     });
   };
 
@@ -288,42 +506,78 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   );
 
   const handleToggleMute = useCallback(() => {
+    const newMutedState = !isMuted;
     webrtcService.toggleMute();
-    setIsMuted(!isMuted);
+    setIsMuted(newMutedState);
+    console.log('🎤 Mute toggled to:', newMutedState);
   }, [isMuted]);
 
   const handleToggleVideo = useCallback(() => {
-    webrtcService.toggleVideo();
-    setIsVideoOff(!isVideoOff);
+    const enabled = webrtcService.toggleVideo();
+    setIsVideoOff(!enabled);
   }, [isVideoOff]);
+
+  // ADDED: Speaker toggle handler
+  const handleToggleSpeaker = useCallback(async () => {
+    try {
+      const newSpeakerState = await webrtcService.toggleSpeaker();
+      setIsSpeakerOn(newSpeakerState);
+      showToast(newSpeakerState ? 'Speaker ON' : 'Earpiece ON', 'info');
+    } catch (error) {
+      console.error('Failed to toggle speaker:', error);
+      showToast('Failed to toggle speaker', 'error');
+    }
+  }, []);
 
   const handleUpgradeToVideo = useCallback(async () => {
     try {
+      showToast('Upgrading to video...', 'info');
       await webrtcService.upgradeToVideo();
       setCallMode('video');
+      showToast('Upgraded to video call', 'info');
     } catch (error) {
-      Alert.alert('Upgrade Failed', 'Could not upgrade to video call');
+      showToast('Could not upgrade to video call', 'error');
     }
   }, []);
 
   const handleEndCall = useCallback(() => {
+    console.log('🔚 End call requested, connection state:', connectionState);
+    
     if (connectionState === 'connected') {
       setShowEndModal(true);
     } else {
-      navigation.goBack();
+      // If not connected, end immediately with cleanup
+      console.log('🔚 Ending call immediately (not connected)');
+      confirmEndCall();
     }
   }, [connectionState, navigation]);
 
   const confirmEndCall = useCallback(() => {
+    console.log('🔚 Confirming end call...');
+    
+    // End consultation via WebRTC service (which handles socket events)
+    webrtcService.endConsultation();
+    
+    // Also send via socket directly as backup
     const socket = chatSocketService.getSocket();
-    if (socket) {
-      socket.emit('consultation:end', { consultationId });
+    if (socket && socket.connected) {
+      console.log('📤 Sending backup consultation:end event');
+      socket.emit('consultation:end', { 
+        consultationId,
+        endedBy: isProvider ? 'provider' : 'client',
+        timestamp: new Date().toISOString(),
+      });
     }
 
+    // Perform local cleanup
     cleanup();
     setShowEndModal(false);
-    navigation.goBack();
-  }, [consultationId, navigation]);
+    
+    // Navigate back with a small delay to ensure cleanup completes
+    setTimeout(() => {
+      navigation.goBack();
+    }, 100);
+  }, [consultationId, navigation, isProvider]);
 
   const handleAddFunds = useCallback(() => {
     // Navigate to wallet/add funds screen
@@ -335,28 +589,58 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     navigation.goBack();
   }, [navigation]);
 
+  const handleDebugRemoteStream = useCallback(() => {
+    console.log('🐛 Manual debug remote stream triggered');
+    webrtcService.debugRemoteStreamStatus();
+    webrtcService.forceRefreshRemoteStream();
+  }, []);
+
+  const handleCallEndAlertClose = useCallback(() => {
+    setShowCallEndAlert(false);
+    setCallEndedBy('');
+    cleanup();
+    navigation.goBack();
+  }, [navigation]);
+
   if (isLoading) {
-    return <LoadingSpinner overlay text="Initializing consultation..." />;
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
+        <View style={styles.loadingContainer}>
+          <LoadingSpinner overlay text="Connecting to call..." />
+          <Text style={styles.loadingText}>
+            {callMode === 'video' ? 'Preparing video call...' : 'Preparing audio call...'}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
   }
 
-  const isVideoCall = callMode === 'video' && (localStream || remoteStream);
+  // FIXED: More robust video call detection for app-to-app calls
+  const isVideoCall = callMode === 'video' || 
+    (callMode !== 'chat' && (localStream || remoteStream) && 
+     (route.params?.consultationType === 'video' || route.params?.mode === 'video'));
+  
   const participantName = isProvider ? clientName : providerName;
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.dark} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
 
-      {/* Video Call Overlay */}
-      {isVideoCall && (
+      {/* Video Call Overlay - SINGLE INSTANCE ONLY */}
+      {(isVideoCall || callMode === 'video') && (
         <VideoCallOverlay
+          key={`video-overlay-${localStream?.id || 'no-stream'}`}
           localStream={localStream}
           remoteStream={remoteStream}
           connectionState={connectionState}
           callDuration={callDuration}
           isMuted={isMuted}
           isVideoOff={isVideoOff}
+          isSpeakerOn={isSpeakerOn}
           onToggleMute={handleToggleMute}
           onToggleVideo={handleToggleVideo}
+          onToggleSpeaker={handleToggleSpeaker}
           onEndCall={handleEndCall}
           onMinimize={handleMinimizeCall}
           participantName={participantName}
@@ -365,7 +649,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       )}
 
       {/* Chat Interface */}
-      {!isVideoCall && (
+      {!isVideoCall && callMode !== 'video' && (
         <View style={styles.chatContainer}>
           {/* Billing Info */}
           <BillingInfo
@@ -412,8 +696,10 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
               callDuration={callDuration}
               isMuted={isMuted}
               isVideoOff={isVideoOff}
+              isSpeakerOn={isSpeakerOn}
               onToggleMute={handleToggleMute}
               onToggleVideo={handleToggleVideo}
+              onToggleSpeaker={handleToggleSpeaker}
               onEndCall={handleEndCall}
               onUpgradeToVideo={handleUpgradeToVideo}
               canUpgradeToVideo={callMode === 'audio'}
@@ -454,6 +740,17 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           </View>
         </View>
       </Modal>
+
+      {/* Call Ended Alert */}
+      <CustomAlert
+        visible={showCallEndAlert}
+        title="Call Ended"
+        message={`The call has been ended by ${callEndedBy}`}
+        icon="call-end"
+        iconColor={COLORS.error}
+        buttonText="OK"
+        onClose={handleCallEndAlertClose}
+      />
     </SafeAreaView>
   );
 };
@@ -474,7 +771,7 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
   },
   modalContainer: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: 16,
     padding: SPACING.xl,
     alignItems: 'center',
@@ -501,6 +798,32 @@ const styles = StyleSheet.create({
   },
   modalButton: {
     flex: 1,
+  },
+  videoCallPlaceholder: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.dark,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1000,
+  },
+  videoCallPlaceholderText: {
+    color: COLORS.surface,
+    fontSize: FONT_SIZES.medium,
+    marginBottom: SPACING.large,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.dark,
+    padding: SPACING.xl,
+  },
+  loadingText: {
+    color: COLORS.surface,
+    fontSize: FONT_SIZES.medium,
+    textAlign: 'center',
+    marginTop: SPACING.large,
+    opacity: 0.8,
   },
 });
 

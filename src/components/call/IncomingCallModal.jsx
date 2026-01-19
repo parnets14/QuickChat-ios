@@ -12,6 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import VectorIcon from '../common/VectorIcon';
+import ringtoneService from '../../services/ringtoneService';
 import {
   COLORS,
   SPACING,
@@ -160,25 +161,9 @@ const IncomingCallModal = ({
 
   const startRingSound = () => {
     try {
-      // Use enhanced vibration as primary feedback since sound requires complex setup
-      // Create a realistic phone ring vibration pattern
-      const ringPattern = [0, 400, 200, 400, 200, 400, 1500]; // Ring pattern
-
-      // Add periodic stronger vibration for ring effect
-      const ringInterval = setInterval(() => {
-        if (!isRinging) {
-          clearInterval(ringInterval);
-          return;
-        }
-
-        // Strong ring vibration every 3 seconds
-        Vibration.vibrate([0, 800, 300, 800], false); // Single ring burst
-        console.log('🔔 Ring feedback pulse');
-      }, 3000);
-
-      ringIntervalRef.current = ringInterval;
-
-      console.log('🔔 Ring feedback started (vibration-based)');
+      // Start ringtone using InCallManager
+      ringtoneService.startRingtone();
+      console.log('🔔 Ringtone started');
     } catch (error) {
       console.log('🔔 Ring feedback error:', error);
     }
@@ -194,11 +179,9 @@ const IncomingCallModal = ({
 
   const stopRingSound = () => {
     try {
-      if (ringIntervalRef.current) {
-        clearInterval(ringIntervalRef.current);
-        ringIntervalRef.current = null;
-        console.log('🔔 Ring feedback stopped');
-      }
+      // Stop ringtone using InCallManager
+      ringtoneService.stopRingtone();
+      console.log('🔔 Ringtone stopped');
     } catch (error) {
       console.log('🔔 Ring feedback stop error:', error);
     }

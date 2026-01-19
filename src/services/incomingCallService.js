@@ -1,6 +1,7 @@
 import { Alert, Vibration } from 'react-native';
 import chatSocketService from './chatSocket';
 import notificationService from './notificationService';
+import ringtoneService from './ringtoneService';
 import { store } from '../store/store';
 
 class IncomingCallService {
@@ -324,6 +325,16 @@ class IncomingCallService {
       this.currentCall.consultationId === data.consultationId
     ) {
       console.log('📞 Current call was cancelled');
+      
+      // CRITICAL FIX: Stop ringtone and vibration when call is cancelled
+      try {
+        ringtoneService.stopRingtone();
+        Vibration.cancel();
+        console.log('✅ Ringtone and vibration stopped (call cancelled)');
+      } catch (error) {
+        console.log('Could not stop ringtone/vibration:', error);
+      }
+      
       this.currentCall = null;
       this.emit('call_cancelled', data);
     }
@@ -336,6 +347,16 @@ class IncomingCallService {
       this.currentCall.consultationId === data.consultationId
     ) {
       console.log('📞 Current call timed out');
+      
+      // CRITICAL FIX: Stop ringtone and vibration when call times out
+      try {
+        ringtoneService.stopRingtone();
+        Vibration.cancel();
+        console.log('✅ Ringtone and vibration stopped (call timeout)');
+      } catch (error) {
+        console.log('Could not stop ringtone/vibration:', error);
+      }
+      
       this.currentCall = null;
       this.emit('call_timeout', data);
     }
@@ -344,12 +365,19 @@ class IncomingCallService {
   // Show system notification
   showSystemNotification(callData) {
     try {
+      console.log('🔔 Starting ringtone and vibration for incoming call...');
+      
+      // CRITICAL FIX: Start ringtone for incoming call
+      ringtoneService.startRingtone();
+
       // Add vibration for incoming calls
       const vibrationPattern = [0, 1000, 500, 1000, 500, 1000]; // Ring pattern
       Vibration.vibrate(vibrationPattern, true); // Repeat until stopped
 
       // Use the notification service for better UX
       notificationService.showIncomingCallNotification(callData);
+      
+      console.log('✅ Ringtone and vibration started successfully');
     } catch (error) {
       console.error('❌ Error showing system notification:', error);
 
@@ -395,12 +423,17 @@ class IncomingCallService {
 
     console.log('Accepting call:', this.currentCall.consultationId);
 
-    // Stop vibration
+    // Stop ringtone and vibration
     try {
+      ringtoneService.stopRingtone();
       Vibration.cancel();
     } catch (error) {
-      console.log('Could not cancel vibration:', error);
+      console.log('Could not stop ringtone/vibration:', error);
     }
+
+    // Start call audio
+    const isVideo = this.currentCall.callType === 'video' || this.currentCall.type === 'video';
+    ringtoneService.startCallAudio(isVideo);
 
     // CRITICAL: Reset WebRTC service before accepting new call
     const webrtcService = require('./webrtcService').default;
@@ -464,11 +497,12 @@ class IncomingCallService {
 
     console.log('📞 Rejecting call:', this.currentCall.consultationId);
 
-    // Stop vibration
+    // Stop ringtone and vibration
     try {
+      ringtoneService.stopRingtone();
       Vibration.cancel();
     } catch (error) {
-      console.log('Could not cancel vibration:', error);
+      console.log('Could not stop ringtone/vibration:', error);
     }
 
     const socket = chatSocketService.getSocket();
@@ -506,11 +540,12 @@ class IncomingCallService {
 
     console.log('📞 Ignoring call:', this.currentCall.consultationId);
 
-    // Stop vibration
+    // Stop ringtone and vibration
     try {
+      ringtoneService.stopRingtone();
       Vibration.cancel();
     } catch (error) {
-      console.log('Could not cancel vibration:', error);
+      console.log('Could not stop ringtone/vibration:', error);
     }
 
     const socket = chatSocketService.getSocket();

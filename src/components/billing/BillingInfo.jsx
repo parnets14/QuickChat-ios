@@ -32,6 +32,28 @@ const BillingInfo = ({
   const [slideAnim] = useState(new Animated.Value(-100));
   const [pulseAnim] = useState(new Animated.Value(1));
 
+  // Ensure all numeric values are valid numbers
+  const safeWalletBalance = typeof walletBalance === 'number' ? walletBalance : 0;
+  const safeCurrentCost = typeof currentCost === 'number' ? currentCost : 0;
+  const safePerMinuteRate = typeof perMinuteRate === 'number' ? perMinuteRate : 0;
+  const safeCallDuration = typeof callDuration === 'number' ? callDuration : 0;
+  const safeMaxCallTime = typeof maxCallTime === 'number' ? maxCallTime : 0;
+
+  // Debug logging for billing values
+  useEffect(() => {
+    console.log('💰 BillingInfo props:', {
+      walletBalance,
+      currentCost,
+      perMinuteRate,
+      callDuration,
+      maxCallTime,
+      isProvider,
+      safeWalletBalance,
+      safeCurrentCost,
+      safePerMinuteRate,
+    });
+  }, [walletBalance, currentCost, perMinuteRate, callDuration, maxCallTime, isProvider]);
+
   useEffect(() => {
     if (isVisible) {
       Animated.spring(slideAnim, {
@@ -51,7 +73,7 @@ const BillingInfo = ({
 
   // Pulse animation for low balance warning
   useEffect(() => {
-    if (walletBalance < perMinuteRate * 2) {
+    if (safeWalletBalance < safePerMinuteRate * 2) {
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -69,10 +91,12 @@ const BillingInfo = ({
       pulse.start();
       return () => pulse.stop();
     }
-  }, [walletBalance, perMinuteRate, pulseAnim]);
+  }, [safeWalletBalance, safePerMinuteRate, pulseAnim]);
 
   const formatCurrency = amount => {
-    return `₹${amount.toFixed(2)}`;
+    // Handle undefined, null, or non-numeric values
+    const numericAmount = typeof amount === 'number' ? amount : 0;
+    return `₹${numericAmount.toFixed(2)}`;
   };
 
   const formatDuration = seconds => {
@@ -82,19 +106,19 @@ const BillingInfo = ({
   };
 
   const getRemainingTime = () => {
-    if (maxCallTime <= 0) return 'Unlimited';
-    const remaining = Math.max(0, maxCallTime - callDuration);
+    if (safeMaxCallTime <= 0) return 'Unlimited';
+    const remaining = Math.max(0, safeMaxCallTime - safeCallDuration);
     return formatDuration(remaining);
   };
 
   const getBalanceColor = () => {
-    if (walletBalance < perMinuteRate) return COLORS.error;
-    if (walletBalance < perMinuteRate * 2) return COLORS.warning;
+    if (safeWalletBalance < safePerMinuteRate) return COLORS.error;
+    if (safeWalletBalance < safePerMinuteRate * 2) return COLORS.warning;
     return COLORS.success;
   };
 
-  const isLowBalance = walletBalance < perMinuteRate * 2;
-  const isVeryLowBalance = walletBalance < perMinuteRate;
+  const isLowBalance = safeWalletBalance < safePerMinuteRate * 2;
+  const isVeryLowBalance = safeWalletBalance < safePerMinuteRate;
 
   if (isProvider) {
     // Provider view - show earnings
@@ -115,20 +139,20 @@ const BillingInfo = ({
           <View style={styles.earningsRow}>
             <Text style={styles.label}>Current Call</Text>
             <Text style={[styles.value, styles.earningsValue]}>
-              {formatCurrency(currentCost)}
+              {formatCurrency(safeCurrentCost)}
             </Text>
           </View>
 
           <View style={styles.earningsRow}>
             <Text style={styles.label}>Rate</Text>
             <Text style={styles.value}>
-              {formatCurrency(perMinuteRate)}/min
+              {formatCurrency(safePerMinuteRate)}/min
             </Text>
           </View>
 
           <View style={styles.earningsRow}>
             <Text style={styles.label}>Duration</Text>
-            <Text style={styles.value}>{formatDuration(callDuration)}</Text>
+            <Text style={styles.value}>{formatDuration(safeCallDuration)}</Text>
           </View>
         </View>
       </Animated.View>
@@ -160,7 +184,7 @@ const BillingInfo = ({
         <View style={styles.content}>
           <View style={styles.balanceRow}>
             <Text style={[styles.balanceText, { color: getBalanceColor() }]}>
-              {formatCurrency(walletBalance)}
+              {formatCurrency(safeWalletBalance)}
             </Text>
             <TouchableOpacity
               style={styles.addFundsButton}
@@ -174,13 +198,13 @@ const BillingInfo = ({
           <View style={styles.billingRow}>
             <View style={styles.billingItem}>
               <Text style={styles.label}>Current Cost</Text>
-              <Text style={styles.value}>{formatCurrency(currentCost)}</Text>
+              <Text style={styles.value}>{formatCurrency(safeCurrentCost)}</Text>
             </View>
 
             <View style={styles.billingItem}>
               <Text style={styles.label}>Rate</Text>
               <Text style={styles.value}>
-                {formatCurrency(perMinuteRate)}/min
+                {formatCurrency(safePerMinuteRate)}/min
               </Text>
             </View>
 
@@ -189,7 +213,7 @@ const BillingInfo = ({
               <Text
                 style={[
                   styles.value,
-                  maxCallTime - callDuration < 60 && styles.urgentText,
+                  safeMaxCallTime - safeCallDuration < 60 && styles.urgentText,
                 ]}
               >
                 {getRemainingTime()}

@@ -3,11 +3,23 @@ let mediaDevices = null;
 let RTCPeerConnection = null;
 let RTCIceCandidate = null;
 let RTCSessionDescription = null;
+let RTCView = null; // Add RTCView for testing
+let MediaStream = null; // Add MediaStream for stream creation
 let webrtcAvailable = false;
 let webrtcError = null;
 
 // Permission handling
 let PermissionsAndroid = null;
+
+// Toast utility
+import { ToastAndroid, Platform } from 'react-native';
+
+const showToast = (message, type = 'info') => {
+  if (Platform.OS === 'android') {
+    const duration = type === 'error' ? ToastAndroid.LONG : ToastAndroid.SHORT;
+    ToastAndroid.show(message, duration);
+  }
+};
 
 try {
   console.log('🔍 Attempting to load react-native-webrtc...');
@@ -23,12 +35,16 @@ try {
     RTCPeerConnection = webrtc.RTCPeerConnection;
     RTCIceCandidate = webrtc.RTCIceCandidate;
     RTCSessionDescription = webrtc.RTCSessionDescription;
+    RTCView = webrtc.RTCView; // Add RTCView
+    MediaStream = webrtc.MediaStream; // Add MediaStream
 
     console.log('🔍 WebRTC components check:', {
       mediaDevices: !!mediaDevices,
       RTCPeerConnection: !!RTCPeerConnection,
       RTCIceCandidate: !!RTCIceCandidate,
       RTCSessionDescription: !!RTCSessionDescription,
+      RTCView: !!RTCView,
+      MediaStream: !!MediaStream,
     });
 
     // Verify critical components
@@ -115,6 +131,7 @@ try {
 
 import chatSocketService from './chatSocket';
 import networkService from './networkService';
+import audioRoutingService from './audioRoutingService';
 
 class WebRTCService {
   constructor() {
@@ -130,18 +147,31 @@ class WebRTCService {
     this.maxReconnectAttempts = 3;
     this.isConnecting = false;
     this.networkChangeTimeout = null;
+    this.answerTimeout = null; // Timeout for waiting for answer
+    this.offerCreated = false; // Track if offer has been created to prevent duplicates
+    this.isVideoManuallyDisabled = false; // Track if user manually disabled video
+    this.videoTrackMonitorInterval = null; // Interval for monitoring video track state
+    this._isTogglingVideo = false; // Lock to prevent rapid video toggling
+    
+    // CRITICAL FIX: Add locks to prevent race conditions
+    this.isProcessingOffer = false;
+    this.isProcessingAnswer = false;
+    this.isCreatingOffer = false;
 
-    // WebRTC configuration optimized for IP-based connections
+    // OPTIMIZED: WebRTC configuration for smooth video and reliable connectivity
     this.configuration = {
       iceServers: [
-        // Primary Google STUN servers
+        // Primary Google STUN servers (most reliable)
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:stun3.l.google.com:19302' },
+        { urls: 'stun:stun4.l.google.com:19302' },
 
         // Additional reliable STUN servers
         { urls: 'stun:stun.services.mozilla.com' },
 
-        // Free TURN servers for better connectivity through NAT/firewalls
+        // Free TURN servers for NAT traversal (critical for connectivity)
         {
           urls: 'turn:openrelay.metered.ca:80',
           username: 'openrelayproject',
@@ -152,12 +182,17 @@ class WebRTCService {
           username: 'openrelayproject',
           credential: 'openrelayproject',
         },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
       ],
-      iceCandidatePoolSize: 10,
-      iceTransportPolicy: 'all',
-      bundlePolicy: 'max-bundle',
-      rtcpMuxPolicy: 'require',
-      sdpSemantics: 'unified-plan',
+      iceCandidatePoolSize: 10, // Pre-gather ICE candidates
+      iceTransportPolicy: 'all', // Use all available transports
+      bundlePolicy: 'max-bundle', // Bundle all media on one connection
+      rtcpMuxPolicy: 'require', // Multiplex RTP and RTCP
+      sdpSemantics: 'unified-plan', // Modern SDP format
     };
 
     // Callbacks
@@ -206,9 +241,24 @@ class WebRTCService {
   handleNetworkDisconnection() {
     console.log('🎥 Network disconnected, WebRTC connection may be affected');
     this.onNotification?.(
-      'Network connection lost. Call may be interrupted.',
+      'Network connection lost. Attempting to reconnect...',
       'warning',
     );
+
+    // Don't immediately end the call, give it time to reconnect
+    if (this.peerConnection && this.connectionState === 'connected') {
+      // Set a timeout to end call only if connection doesn't recover
+      setTimeout(() => {
+        if (this.connectionState === 'disconnected' || this.connectionState === 'failed') {
+          console.log('🚨 Network still disconnected after 30 seconds, ending call');
+          this.onNotification?.(
+            'Network connection lost. Call ended.',
+            'error',
+          );
+          // Don't auto-end the call, let user decide
+        }
+      }, 30000); // 30 seconds grace period
+    }
   }
 
   // Handle network reconnection
@@ -416,11 +466,31 @@ class WebRTCService {
     try {
       // CRITICAL FIX: Check if already initialized for this consultation
       if (this.peerConnection && this.consultationId === consultationId) {
+        console.log('🎥 Already initialized for this consultation');
+        
+        // CRITICAL FIX: If mode changed (e.g., audio to video), update tracks
+        if (this.mode !== mode) {
+          console.log(`🎥 Mode changed from ${this.mode} to ${mode}, updating tracks...`);
+          this.mode = mode;
+          
+          // If switching to video, ensure video tracks are enabled
+          if (mode === 'video') {
+            await this.ensureVideoTracksEnabled();
+          }
+        }
+        
+        // CRITICAL FIX: Update isInitiator if it changed
+        if (this.isInitiator !== isInitiator) {
+          console.log(`🎥 Role changed - isInitiator: ${this.isInitiator} -> ${isInitiator}`);
+          this.isInitiator = isInitiator;
+        }
+        
         return true;
       }
 
       // CRITICAL FIX: If initialized for different consultation, reset first
       if (this.peerConnection && this.consultationId !== consultationId) {
+        console.log('🎥 Different consultation detected, resetting...');
         this.reset();
       }
 
@@ -449,16 +519,69 @@ class WebRTCService {
       }
 
       this.consultationId = consultationId;
-      this.mode = mode;
+      
+      // FIXED: Properly handle mode parameter - can be boolean or string
+      if (typeof mode === 'boolean') {
+        this.mode = mode ? 'video' : 'audio';
+      } else {
+        this.mode = mode || 'audio';
+      }
+      
       this.isInitiator = isInitiator;
       this.isConnecting = true;
       this.reconnectAttempts = 0;
 
+      console.log('🎥 WebRTC initializing with:', {
+        consultationId: this.consultationId,
+        mode: this.mode,
+        isInitiator: this.isInitiator,
+        role: this.isInitiator ? 'INITIATOR (will create offer)' : 'ANSWERER (will wait for offer)',
+      });
+
+      // CRITICAL FIX: Initialize audio routing for the call
+      await audioRoutingService.initializeAudioRouting(this.mode);
+      audioRoutingService.setCallType(this.mode);
+
       // Ensure socket connection
       await chatSocketService.connect();
 
-      // Join consultation room
-      chatSocketService.joinConsultation(consultationId);
+      // Join consultation room with proper parameters
+      // Get user ID from current user context
+      const currentUser = require('../store/store').store.getState().auth.user || 
+                         require('../store/store').store.getState().auth.guest;
+      const userId = currentUser?._id || currentUser?.id;
+      
+      console.log('🎯 Joining consultation room with params:', {
+        consultationId,
+        userId,
+        isInitiator: this.isInitiator,
+      });
+      
+      // CRITICAL FIX: Wait for room join confirmation before proceeding
+      await new Promise((resolve) => {
+        const socket = chatSocketService.getSocket();
+        
+        // Set up one-time listener for join confirmation
+        const joinHandler = (data) => {
+          if (data.consultationId === consultationId) {
+            console.log('✅ Consultation room join confirmed:', data);
+            socket.off('consultation:joined', joinHandler);
+            resolve();
+          }
+        };
+        
+        socket.on('consultation:joined', joinHandler);
+        
+        // Join the room
+        chatSocketService.joinConsultation(consultationId, null, userId);
+        
+        // Timeout after 5 seconds
+        setTimeout(() => {
+          socket.off('consultation:joined', joinHandler);
+          console.log('⚠️ Room join confirmation timeout - proceeding anyway');
+          resolve();
+        }, 5000);
+      });
 
       // Set up socket event listeners for WebRTC signaling
       this.setupSocketListeners();
@@ -467,16 +590,55 @@ class WebRTCService {
       this.createPeerConnection();
 
       // Request permissions and get user media
-      const permissionsGranted = await this.requestPermissions(mode);
+      const permissionsGranted = await this.requestPermissions(this.mode);
 
       if (!permissionsGranted) {
         throw new Error('Camera/microphone permissions denied');
       }
 
-      // Get user media after permissions are granted
-      await this.startLocalMedia(mode);
+      // CRITICAL FIX: Get user media after permissions are granted
+      await this.startLocalMedia(this.mode);
 
-      this.onNotification?.('Call ready', 'success');
+      showToast('Call ready', 'info');
+
+      // CRITICAL FIX: Notify that we're ready to receive offers (for answerers)
+      // Wait a bit to ensure everything is truly ready
+      if (!this.isInitiator) {
+        await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms
+        
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          console.log('📢 ANSWERER: Notifying that we are ready to receive offers...');
+          console.log('📢 ANSWERER: Current state:', {
+            hasPeerConnection: !!this.peerConnection,
+            hasLocalStream: !!this.localStream,
+            signalingState: this.peerConnection?.signalingState,
+            consultationId: this.consultationId,
+            socketConnected: socket.connected,
+          });
+          
+          socket.emit('webrtc:ready-to-receive', {
+            consultationId: this.consultationId,
+            userId,
+            role: 'answerer',
+            timestamp: new Date().toISOString(),
+          });
+          
+          console.log('✅ ANSWERER: Ready signal sent successfully');
+        } else {
+          console.error('❌ ANSWERER: Socket not connected, cannot send ready signal');
+        }
+      }
+
+      // CRITICAL FIX: Initiator waits for answerer's ready signal before creating offer
+      if (this.isInitiator) {
+        console.log('🎯 We are the initiator, waiting for answerer to be ready...');
+        showToast('Waiting for other participant...', 'info');
+        // Offer will be created when we receive 'webrtc:ready-to-receive' signal
+      } else {
+        console.log('🎯 We are the answerer, waiting for offer...');
+        showToast('Ready to receive call...', 'info');
+      }
 
       return true;
     } catch (error) {
@@ -540,57 +702,86 @@ class WebRTCService {
     // WebRTC signaling events
     socket.on('webrtc:offer', async data => {
       console.log('📥 WebRTC offer received:', data);
-      console.log('📥 Current consultation ID:', this.consultationId);
-      console.log('📥 Offer consultation ID:', data.consultationId);
-      console.log('📥 Has peer connection:', !!this.peerConnection);
+      console.log('📥 ANSWERER: Offer details:', {
+        currentConsultationId: this.consultationId,
+        offerConsultationId: data.consultationId,
+        hasPeerConnection: !!this.peerConnection,
+        isInitiator: this.isInitiator,
+        signalingState: this.peerConnection?.signalingState,
+        hasLocalStream: !!this.localStream,
+        offerType: data.offer?.type,
+        offerHasSdp: !!data.offer?.sdp,
+      });
+      console.log('📥 Current user role - isInitiator:', this.isInitiator);
+      console.log('📥 Offer data keys:', Object.keys(data));
+      console.log('📥 Offer SDP type:', data.offer?.type);
 
-      // For cross-platform calls, automatically process the offer if we're already in a call
-      if (this.consultationId === data.consultationId && this.peerConnection) {
-        console.log('📞 Auto-processing offer for active consultation');
-        await this.handleOffer(data.offer);
-        return;
-      }
-
-      // If we don't have a peer connection but the consultation ID matches, initialize WebRTC first
-      if (this.consultationId === data.consultationId && !this.peerConnection) {
-        console.log(
-          '📞 Consultation ID matches but no peer connection - initializing WebRTC...',
-        );
+      // CRITICAL FIX: Auto-process offer if consultation IDs match
+      if (this.consultationId === data.consultationId) {
+        console.log('✅ Consultation ID matches - auto-processing offer');
+        console.log('📞 Current WebRTC state:', {
+          hasPeerConnection: !!this.peerConnection,
+          isInitiator: this.isInitiator,
+          signalingState: this.peerConnection?.signalingState,
+          connectionState: this.connectionState,
+        });
+        
+        // If we have peer connection, process immediately
+        if (this.peerConnection) {
+          console.log('📞 Peer connection exists - processing offer immediately');
+          await this.handleOffer(data.offer);
+          return;
+        }
+        
+        // If no peer connection, this is an error - we should have initialized already
+        console.error('❌ No peer connection when offer received - this should not happen!');
+        console.error('   Provider should have initialized WebRTC before accepting call');
+        
+        // Try to initialize now as a fallback
+        console.log('📞 Attempting emergency WebRTC initialization...');
         try {
           // Initialize WebRTC as answerer (not initiator)
           await this.initialize(
             data.consultationId,
-            this.mode || 'video',
-            false,
+            data.type || this.mode || 'video',
+            false, // Not initiator
           );
+
+          // Small delay to ensure initialization completes
+          await new Promise(resolve => setTimeout(resolve, 500));
 
           // Now process the offer
           if (this.peerConnection) {
-            console.log('📞 WebRTC initialized, processing offer...');
+            console.log('📞 Emergency initialization successful - processing offer...');
             await this.handleOffer(data.offer);
+            showToast('Connecting to call...', 'info');
             return;
+          } else {
+            console.error('❌ Peer connection not created after emergency initialization');
+            showToast('Failed to connect call', 'error');
           }
         } catch (error) {
-          console.error(
-            '❌ Failed to initialize WebRTC for incoming offer:',
-            error,
-          );
+          console.error('❌ Emergency initialization failed:', error);
+          showToast('Failed to connect call', 'error');
         }
+      } else {
+        console.log('⚠️ Consultation ID mismatch - storing as pending offer');
+        console.log(`   Current: ${this.consultationId}, Received: ${data.consultationId}`);
+        
+        // Store pending offer for manual acceptance
+        global.pendingOffer = {
+          offer: data.offer,
+          from: data.from,
+          consultationId: data.consultationId,
+        };
+
+        // Notify UI about incoming call
+        this.onIncomingCall?.(data);
+        this.onNotification?.(
+          `Incoming ${data.type || 'video'} call! Tap "Accept Call" to join.`,
+          'info',
+        );
       }
-
-      // Store pending offer for manual acceptance like web app
-      global.pendingOffer = {
-        offer: data.offer,
-        from: data.from,
-        consultationId: data.consultationId,
-      };
-
-      // Notify UI about incoming call
-      this.onIncomingCall?.(data);
-      this.onNotification?.(
-        `Incoming ${this.mode || 'audio'} call! Tap "Accept Call" to join.`,
-        'info',
-      );
     });
 
     socket.on('webrtc:answer', async data => {
@@ -610,55 +801,61 @@ class WebRTCService {
       console.log('📥 Offer consultation ID:', data.consultationId);
       console.log('📥 Has peer connection:', !!this.peerConnection);
 
-      // For cross-platform calls, automatically process the offer if we're already in a call
-      if (this.consultationId === data.consultationId && this.peerConnection) {
-        console.log(
-          '📞 Auto-processing web format offer for active consultation',
-        );
-        await this.handleOffer(data.offer);
-        return;
-      }
-
-      // If we don't have a peer connection but the consultation ID matches, initialize WebRTC first
-      if (this.consultationId === data.consultationId && !this.peerConnection) {
-        console.log(
-          '📞 Consultation ID matches but no peer connection - initializing WebRTC...',
-        );
+      // CRITICAL FIX: Auto-process offer if consultation IDs match
+      if (this.consultationId === data.consultationId) {
+        console.log('✅ Consultation ID matches - auto-processing web format offer');
+        
+        // If we have peer connection, process immediately
+        if (this.peerConnection) {
+          console.log('📞 Peer connection exists - processing offer immediately');
+          await this.handleOffer(data.offer);
+          return;
+        }
+        
+        // If no peer connection, initialize WebRTC first
+        console.log('📞 No peer connection - initializing WebRTC as answerer...');
         try {
           // Initialize WebRTC as answerer (not initiator)
           await this.initialize(
             data.consultationId,
-            this.mode || 'video',
-            false,
+            data.type || this.mode || 'video',
+            false, // Not initiator
           );
+
+          // Small delay to ensure initialization completes
+          await new Promise(resolve => setTimeout(resolve, 500));
 
           // Now process the offer
           if (this.peerConnection) {
-            console.log('📞 WebRTC initialized, processing offer...');
+            console.log('📞 WebRTC initialized successfully - processing offer...');
             await this.handleOffer(data.offer);
+            showToast('Connecting to call...', 'info');
             return;
+          } else {
+            console.error('❌ Peer connection not created after initialization');
           }
         } catch (error) {
-          console.error(
-            '❌ Failed to initialize WebRTC for incoming offer:',
-            error,
-          );
+          console.error('❌ Failed to initialize WebRTC for incoming offer:', error);
+          showToast('Failed to connect call', 'error');
         }
+      } else {
+        console.log('⚠️ Consultation ID mismatch - storing as pending offer');
+        console.log(`   Current: ${this.consultationId}, Received: ${data.consultationId}`);
+        
+        // Store pending offer for manual acceptance
+        global.pendingOffer = {
+          offer: data.offer,
+          from: data.from,
+          consultationId: data.consultationId,
+        };
+
+        // Notify UI about incoming call
+        this.onIncomingCall?.(data);
+        this.onNotification?.(
+          `Incoming ${data.type || 'video'} call! Tap "Accept Call" to join.`,
+          'info',
+        );
       }
-
-      // Store pending offer for manual acceptance like web app
-      global.pendingOffer = {
-        offer: data.offer,
-        from: data.from,
-        consultationId: data.consultationId,
-      };
-
-      // Notify UI about incoming call
-      this.onIncomingCall?.(data);
-      this.onNotification?.(
-        `Incoming ${this.mode || 'audio'} call! Tap "Accept Call" to join.`,
-        'info',
-      );
     });
 
     socket.on('answer', async data => {
@@ -675,36 +872,113 @@ class WebRTCService {
     socket.on('webrtc:create-offer-request', async data => {
       console.log('Received offer creation request:', data);
 
-      if (this.consultationId === data.consultationId && this.peerConnection) {
+      if (this.consultationId === data.consultationId && this.peerConnection && !this.offerCreated) {
         await this.createOffer();
       }
     });
 
+    // CRITICAL FIX: Handle case where we're stuck in 'have-local-offer' state
+    socket.on('webrtc:request-offer-resend', async data => {
+      console.log('🔄 Received request to resend offer:', data);
+      
+      if (this.consultationId === data.consultationId && this.peerConnection) {
+        console.log('🔄 Current signaling state:', this.peerConnection.signalingState);
+        
+        if (this.peerConnection.signalingState === 'have-local-offer') {
+          console.log('🔄 Resending offer due to stuck state...');
+          
+          // Resend the existing offer
+          const currentOffer = this.peerConnection.localDescription;
+          if (currentOffer) {
+            const offerData = {
+              consultationId: this.consultationId,
+              offer: currentOffer,
+              from: 'mobile-client',
+              type: this.mode,
+              timestamp: new Date().toISOString(),
+              resend: true,
+            };
+
+            socket.emit('webrtc:offer', offerData);
+            socket.emit('offer', offerData);
+            console.log('📤 Offer resent:', offerData);
+          }
+        }
+      }
+    });
+
+        // CRITICAL FIX: Auto-detect stuck state and request provider to create answer
+        setTimeout(() => {
+          if (this.peerConnection && 
+              this.peerConnection.signalingState === 'have-local-offer' && 
+              this.connectionState === 'connecting') {
+            console.log('🚨 STUCK STATE DETECTED: Still in have-local-offer after 15 seconds');
+            console.log('🔄 Requesting provider to process offer...');
+            
+            // Send a signal to provider to process the offer
+            socket.emit('webrtc:process-offer-request', {
+              consultationId: this.consultationId,
+              from: 'mobile-client',
+              message: 'Please process the pending offer'
+            });
+          }
+        }, 15000); // Check after 15 seconds
+
     // Handle call acceptance from mobile provider
     socket.on('consultation:call-accepted', async data => {
       console.log('Call accepted notification received:', data);
+      console.log('🎯 Current WebRTC state for call acceptance:', {
+        isInitiator: this.isInitiator,
+        consultationId: this.consultationId,
+        dataConsultationId: data.consultationId,
+        hasPeerConnection: !!this.peerConnection,
+        hasLocalStream: !!this.localStream,
+        offerCreated: this.offerCreated,
+        connectionState: this.connectionState,
+        signalingState: this.peerConnection?.signalingState,
+      });
 
-      // If we're the initiator (client calling provider), create offer when provider accepts
+      // CRITICAL FIX: Only create offer if we are original initiator (client who made the call)
+      // If we're the provider who just accepted, we should wait for client's offer
       if (
-        this.isInitiator &&
         this.consultationId === data.consultationId &&
-        this.peerConnection
+        this.isInitiator && // Only create offer if we're the original initiator
+        this.peerConnection &&
+        this.localStream &&
+        !this.offerCreated
       ) {
+        console.log('🎯 We are the original initiator (client) - provider accepted our call, creating WebRTC offer...');
+        
         // Small delay to ensure provider is ready
         setTimeout(async () => {
           try {
-            await this.createOffer();
-            console.log('✅ WebRTC offer created after provider acceptance');
+            // Double-check we still need to create offer
+            if (!this.offerCreated && this.peerConnection && this.localStream) {
+              console.log('🎯 Creating offer after provider acceptance...');
+              await this.createOffer();
+              console.log('✅ WebRTC offer created after provider acceptance');
+            } else {
+              console.log('⚠️ Offer already created or missing requirements, skipping');
+            }
           } catch (error) {
             console.error(
               '❌ Failed to create offer after provider acceptance:',
               error,
             );
+            showToast('Failed to connect call', 'error');
           }
         }, 1000);
       } else if (!this.isInitiator) {
-        // If we're not the initiator (answerer), just wait for offer
-        console.log('📞 Call accepted - waiting for offer as answerer...');
+        console.log('🎯 We are the provider who accepted the call - waiting for client to send offer...');
+        // As the provider, we should wait for the client's offer, not create one
+      } else {
+        console.log('⚠️ Not creating offer after call acceptance:', {
+          consultationIdMatch: this.consultationId === data.consultationId,
+          isInitiator: this.isInitiator,
+          hasPeerConnection: !!this.peerConnection,
+          hasLocalStream: !!this.localStream,
+          offerAlreadyCreated: this.offerCreated,
+        });
       }
     });
 
@@ -734,16 +1008,104 @@ class WebRTCService {
 
     // Web app compatibility - listen for user-joined events
     socket.on('user-joined', data => {
-      console.log('� User joined consultation (web format):', data);
-      // If we're the initiator and have local stream, create offer
-      if (this.isInitiator && this.localStream) {
+      console.log('👤 User joined consultation (web format):', data);
+      // If we're the initiator and have local stream, create offer (only if not already created)
+      if (this.isInitiator && this.localStream && !this.offerCreated) {
         setTimeout(() => {
           this.createOffer();
         }, 1000); // Small delay to ensure both sides are ready
       }
     });
 
+    // Mobile app compatibility - listen for participant-joined events
+    socket.on('participant:joined', data => {
+      console.log('👤 Participant joined consultation (mobile format):', data);
+      console.log('🎯 Current state when participant joined:', {
+        isInitiator: this.isInitiator,
+        hasLocalStream: !!this.localStream,
+        hasPeerConnection: !!this.peerConnection,
+        offerCreated: this.offerCreated,
+        connectionState: this.connectionState,
+      });
+      
+      // CRITICAL FIX: Only create offer if we're the initiator
+      if (this.isInitiator && this.localStream && this.peerConnection && !this.offerCreated) {
+        setTimeout(() => {
+          console.log('🎯 Creating offer after participant joined...');
+          this.createOffer();
+        }, 1000); // Small delay to ensure both sides are ready
+      } else {
+        console.log('⚠️ Not creating offer after participant joined:', {
+          hasLocalStream: !!this.localStream,
+          hasPeerConnection: !!this.peerConnection,
+          offerAlreadyCreated: this.offerCreated,
+        });
+      }
+    });
+
+    // Listen for consultation join confirmations
+    socket.on('consultation:joined', data => {
+      console.log('✅ Successfully joined consultation room:', data);
+      // If we're the initiator and have local stream, create offer (only if not already created)
+      if (this.isInitiator && this.localStream && !this.offerCreated) {
+        setTimeout(() => {
+          console.log('🎯 Creating offer after joining confirmation...');
+          this.createOffer();
+        }, 1500); // Slightly longer delay for room join confirmation
+      }
+    });
+
+    // CRITICAL FIX: Listen for provider ready signal before sending offer
+    socket.on('webrtc:ready-to-receive', data => {
+      console.log('📢 Received ready-to-receive signal from answerer:', data);
+      console.log('📢 INITIATOR: Current state when ready signal received:', {
+        isInitiator: this.isInitiator,
+        consultationId: this.consultationId,
+        dataConsultationId: data.consultationId,
+        offerCreated: this.offerCreated,
+        hasPeerConnection: !!this.peerConnection,
+        hasLocalStream: !!this.localStream,
+        signalingState: this.peerConnection?.signalingState,
+      });
+      
+      // If we're the initiator and haven't created offer yet, create it now
+      if (this.isInitiator && 
+          this.consultationId === data.consultationId && 
+          !this.offerCreated && 
+          this.peerConnection && 
+          this.localStream) {
+        console.log('🎯 INITIATOR: Answerer is ready, creating offer now...');
+        showToast('Connecting to call...', 'info');
+        setTimeout(() => {
+          this.createOffer().catch(err => {
+            console.error('❌ Failed to create offer after ready signal:', err);
+            showToast('Failed to connect call', 'error');
+          });
+        }, 200); // Small delay to ensure answerer is fully ready
+      } else {
+        console.log('⚠️ INITIATOR: Not creating offer because:', {
+          isInitiator: this.isInitiator,
+          consultationIdMatch: this.consultationId === data.consultationId,
+          offerAlreadyCreated: this.offerCreated,
+          hasPeerConnection: !!this.peerConnection,
+          hasLocalStream: !!this.localStream,
+        });
+      }
+    });
+
     console.log('✅ WebRTC socket listeners set up successfully');
+    
+    // DEBUGGING: Test socket connectivity
+    console.log('🔍 Testing socket connectivity...');
+    socket.emit('ping', 'webrtc-test', (response) => {
+      console.log('🏓 Socket ping response:', response);
+    });
+    
+    // Test consultation room events
+    socket.emit('test-consultation-event', {
+      consultationId: this.consultationId,
+      message: 'WebRTC service testing connectivity'
+    });
   }
 
   // Create WebRTC peer connection (matching web app)
@@ -869,21 +1231,236 @@ class WebRTCService {
 
     // Handle remote stream using modern API
     this.peerConnection.ontrack = event => {
-      console.log('🎥 Remote track received!', event.track.kind);
+      console.log('🎥 Remote track received!', {
+        kind: event.track.kind,
+        hasStreams: !!(event.streams && event.streams[0]),
+        streamCount: event.streams ? event.streams.length : 0,
+        trackId: event.track.id,
+        trackLabel: event.track.label,
+        trackEnabled: event.track.enabled,
+        trackReadyState: event.track.readyState,
+        trackMuted: event.track.muted,
+      });
 
+      // CRITICAL FIX: Always create/update remote stream when track is received
       if (event.streams && event.streams[0]) {
-        this.remoteStream = event.streams[0];
-        console.log('🎥 Remote stream set:', this.remoteStream.id);
-        this.onRemoteStream?.(this.remoteStream);
+        // Use the stream provided with the track
+        const incomingStream = event.streams[0];
+        console.log('🎥 Using provided remote stream:', {
+          id: incomingStream.id,
+          videoTracks: incomingStream.getVideoTracks().length,
+          audioTracks: incomingStream.getAudioTracks().length,
+          active: incomingStream.active,
+        });
+        
+        // CRITICAL FIX: Check if this is a video track
+        if (event.track.kind === 'video') {
+          console.log('🎥 VIDEO TRACK RECEIVED - This should display video!');
+          console.log('🎥 Video track details:', {
+            id: event.track.id,
+            label: event.track.label,
+            enabled: event.track.enabled,
+            muted: event.track.muted,
+            readyState: event.track.readyState,
+          });
+          
+          // CRITICAL: Try to get video track settings
+          try {
+            const settings = event.track.getSettings();
+            console.log('🎥 Video track settings:', settings);
+          } catch (e) {
+            console.log('⚠️ Could not get video track settings:', e.message);
+          }
+        }
+        
+        // CRITICAL: Always update remote stream reference and ensure it's not null
+        this.remoteStream = incomingStream;
+        
+        // CRITICAL FIX: Force enable all tracks immediately
+        const allTracks = this.remoteStream.getTracks();
+        allTracks.forEach((track, index) => {
+          console.log(`🎥 Remote ${track.kind} track ${index}:`, {
+            id: track.id,
+            enabled: track.enabled,
+            muted: track.muted,
+            readyState: track.readyState,
+          });
+          
+          // Force enable the track
+          if (!track.enabled) {
+            track.enabled = true;
+            console.log(`✅ Forced enable remote ${track.kind} track ${index}`);
+          }
+          
+          // Force unmute if muted
+          if (track.muted) {
+            console.log(`⚠️ Remote ${track.kind} track ${index} is muted (hardware level)`);
+          }
+        });
+        
+        // Verify stream is valid before callback
+        if (this.remoteStream && this.remoteStream.getTracks().length > 0) {
+          console.log('🎥 Calling onRemoteStream callback with valid stream');
+          this.onRemoteStream?.(this.remoteStream);
+          
+          // CRITICAL FIX: Force trigger callback again after a delay to ensure UI updates
+          setTimeout(() => {
+            if (this.remoteStream && this.onRemoteStream) {
+              console.log('🎥 Re-triggering onRemoteStream callback to ensure UI update');
+              this.onRemoteStream(this.remoteStream);
+            }
+          }, 500);
+          
+          // CRITICAL FIX: Double-check video tracks after a short delay
+          setTimeout(() => {
+            this.ensureVideoTracksEnabled();
+            console.log('🎥 Video tracks re-checked and enabled after 1 second');
+            
+            // CRITICAL FIX: Force trigger callback again after ensuring tracks are enabled
+            if (this.remoteStream && this.onRemoteStream) {
+              console.log('🎥 Re-triggering onRemoteStream callback after track verification');
+              this.onRemoteStream(this.remoteStream);
+            }
+          }, 1000);
+        } else {
+          console.log('⚠️ Remote stream is invalid, not calling callback');
+        }
+        
       } else {
-        // Handle case where stream is not provided with track
-        console.log('🎥 Creating remote stream from track');
+        // CRITICAL FIX: Create remote stream from individual tracks
+        console.log('🎥 Creating remote stream from individual track');
+        
         if (!this.remoteStream) {
           this.remoteStream = new MediaStream();
+          console.log('🎥 Created new MediaStream for remote');
         }
-        this.remoteStream.addTrack(event.track);
-        this.onRemoteStream?.(this.remoteStream);
+        
+        // Ensure track is valid before adding
+        if (event.track && event.track.readyState === 'live') {
+          // Check if track already exists in stream
+          const existingTrack = this.remoteStream.getTracks().find(
+            t => t.id === event.track.id
+          );
+          
+          if (!existingTrack) {
+            // Add track to remote stream
+            this.remoteStream.addTrack(event.track);
+            console.log('🎥 Added track to remote stream:', {
+              streamId: this.remoteStream.id,
+              totalTracks: this.remoteStream.getTracks().length,
+              videoTracks: this.remoteStream.getVideoTracks().length,
+              audioTracks: this.remoteStream.getAudioTracks().length,
+              active: this.remoteStream.active,
+            });
+            
+            // Force enable the track
+            if (!event.track.enabled) {
+              event.track.enabled = true;
+              console.log(`✅ Forced enable ${event.track.kind} track`);
+            }
+            
+            // CRITICAL: Only notify callback if stream has tracks and is active
+            if (this.remoteStream.getTracks().length > 0 && this.remoteStream.active) {
+              console.log('🎥 Calling onRemoteStream callback with updated stream');
+              this.onRemoteStream?.(this.remoteStream);
+              
+              // CRITICAL FIX: Force trigger callback again after a delay to ensure UI updates
+              setTimeout(() => {
+                if (this.remoteStream && this.onRemoteStream) {
+                  console.log('🎥 Re-triggering onRemoteStream callback to ensure UI update');
+                  this.onRemoteStream(this.remoteStream);
+                }
+              }, 500);
+              
+              // CRITICAL FIX: Double-check video tracks after a short delay
+              setTimeout(() => {
+                this.ensureVideoTracksEnabled();
+                console.log('🎥 Video tracks re-checked and enabled after 1 second');
+                
+                // CRITICAL FIX: Force trigger callback again after ensuring tracks are enabled
+                if (this.remoteStream && this.onRemoteStream) {
+                  console.log('🎥 Re-triggering onRemoteStream callback after track verification');
+                  this.onRemoteStream(this.remoteStream);
+                }
+              }, 1000);
+            }
+          } else {
+            console.log('⚠️ Track already exists in remote stream, skipping');
+          }
+        } else {
+          console.log('⚠️ Track is not live, not adding to remote stream:', {
+            hasTrack: !!event.track,
+            readyState: event.track?.readyState,
+          });
+        }
       }
+      
+      // CRITICAL FIX: Add track event listeners for debugging and recovery
+      event.track.onended = () => {
+        console.log('🎥 Remote track ended:', event.track.kind);
+        // If track ends unexpectedly, try to refresh remote stream
+        setTimeout(() => {
+          console.log('🔄 Attempting to refresh remote stream after track ended');
+          this.forceRefreshRemoteStream().catch(err => {
+            console.error('❌ Failed to refresh remote stream:', err);
+          });
+        }, 1000);
+      };
+      
+      event.track.onmute = () => {
+        console.log('🎥 Remote track muted:', event.track.kind);
+        
+        // CRITICAL FIX: Try to handle muted video track
+        if (event.track.kind === 'video') {
+          console.log('⚠️ Remote VIDEO track muted - attempting recovery...');
+          
+          // Try to refresh the remote stream
+          setTimeout(() => {
+            if (event.track.muted) {
+              console.log('🔄 Video track still muted after 1s, forcing stream refresh...');
+              this.forceRefreshRemoteStream().catch(err => {
+                console.error('❌ Failed to refresh remote stream:', err);
+              });
+              
+              // Also try to re-enable the track
+              if (!event.track.enabled) {
+                event.track.enabled = true;
+                console.log('✅ Re-enabled muted video track');
+              }
+            }
+          }, 1000);
+          
+          // Check again after 2 seconds
+          setTimeout(() => {
+            if (event.track.muted) {
+              console.log('⚠️ Video track still muted after 2s - this may be sender-side issue');
+              console.log('🔍 Track details:', {
+                id: event.track.id,
+                kind: event.track.kind,
+                enabled: event.track.enabled,
+                muted: event.track.muted,
+                readyState: event.track.readyState,
+              });
+              
+              // Notify user about the issue
+              this.onNotification?.(
+                'Remote video temporarily unavailable',
+                'warning'
+              );
+            }
+          }, 2000);
+        }
+      };
+      
+      event.track.onunmute = () => {
+        console.log('🎥 Remote track unmuted:', event.track.kind);
+        
+        // CRITICAL FIX: Force trigger callback when track is unmuted
+        if (this.remoteStream && this.onRemoteStream) {
+          console.log('🎥 Triggering onRemoteStream callback after track unmuted');
+          this.onRemoteStream(this.remoteStream);
+        }
+      };
     };
 
     // Handle connection state changes
@@ -907,6 +1484,36 @@ class WebRTCService {
           this.callStartTime = new Date();
           this.startCallTimer();
         }
+
+        // CRITICAL FIX: Ensure video tracks are enabled when connection establishes
+        if (this.localStream && this.mode === 'video') {
+          console.log('🎥 CONNECTION: Ensuring video tracks are enabled...');
+          const videoTracks = this.localStream.getVideoTracks();
+          videoTracks.forEach((track, index) => {
+            track.enabled = true;
+            console.log(`✅ CONNECTION: Video track ${index} enabled:`, track.enabled);
+          });
+          
+          // CRITICAL: Ensure video senders are properly configured
+          setTimeout(async () => {
+            console.log('🎥 CONNECTION: Ensuring video senders are active...');
+            await this.ensureVideoSendersActive();
+          }, 200);
+          
+          // Force trigger local stream callback
+          setTimeout(() => {
+            console.log('🎥 CONNECTION: Re-triggering local stream callback...');
+            this.onLocalStream?.(this.localStream);
+          }, 500);
+        }
+
+        // CRITICAL FIX: Force refresh remote stream to ensure video is flowing
+        setTimeout(() => {
+          console.log('🎥 Forcing remote stream refresh after connection established...');
+          this.forceRefreshRemoteStream().catch(err => {
+            console.error('❌ Failed to refresh remote stream:', err);
+          });
+        }, 1000);
 
         this.onNotification?.('Call connected successfully!', 'success');
       } else if (state === 'connecting') {
@@ -961,11 +1568,57 @@ class WebRTCService {
           this.onConnectionStateChange?.('connected');
         }
 
+        // CRITICAL FIX: Ensure LOCAL video tracks are enabled and transmitting
+        if (this.localStream && this.mode === 'video') {
+          console.log('🎥 ICE CONNECTED: Ensuring LOCAL video tracks are enabled and transmitting...');
+          const videoTracks = this.localStream.getVideoTracks();
+          videoTracks.forEach((track, index) => {
+            track.enabled = true;
+            console.log(`✅ ICE CONNECTED: Local video track ${index} enabled:`, track.enabled);
+            console.log(`📊 ICE CONNECTED: Track state - readyState: ${track.readyState}, muted: ${track.muted}`);
+          });
+          
+          // CRITICAL: Ensure video senders are properly configured
+          setTimeout(async () => {
+            console.log('🎥 ICE CONNECTED: Ensuring video senders are active...');
+            await this.ensureVideoSendersActive();
+          }, 300);
+          
+          // Force trigger local stream callback to ensure UI is updated
+          setTimeout(() => {
+            console.log('🎥 ICE CONNECTED: Re-triggering local stream callback...');
+            this.onLocalStream?.(this.localStream);
+          }, 500);
+        }
+
+        // CRITICAL FIX: Force refresh remote stream to ensure video is flowing
+        setTimeout(() => {
+          console.log('🎥 Forcing remote stream refresh after ICE connection...');
+          this.forceRefreshRemoteStream().catch(err => {
+            console.error('❌ Failed to refresh remote stream:', err);
+          });
+        }, 1500);
+
         this.onNotification?.('Connection established!', 'success');
       } else if (state === 'checking') {
         console.log('🔍 MOBILE: ICE checking connection paths...');
         this.isConnecting = true;
         this.onNotification?.('Connecting...', 'info');
+        
+        // CRITICAL FIX: Add timeout for checking state
+        setTimeout(() => {
+          if (this.peerConnection && this.peerConnection.iceConnectionState === 'checking') {
+            console.log('⚠️ MOBILE: ICE still checking after 15s, may need ICE restart');
+            // Log ICE candidates for debugging
+            this.logIceCandidateStatus();
+            
+            // Try to force ICE restart if stuck
+            console.log('🔄 MOBILE: Attempting ICE restart due to stuck checking state...');
+            this.forceIceRestart().catch(err => {
+              console.error('❌ MOBILE: ICE restart failed:', err);
+            });
+          }
+        }, 15000);
       } else if (state === 'failed') {
         console.log('❌ MOBILE: ICE connection failed');
         this.isConnecting = false;
@@ -992,7 +1645,10 @@ class WebRTCService {
               this.attemptReconnection();
             }
           }
-        }, 2000);
+        }, 5000); // Increased delay to 5 seconds to allow for network recovery
+      } else if (state === 'closed') {
+        console.log('🔚 MOBILE: ICE connection closed');
+        // Don't automatically cleanup on closed state, let the app handle it
       }
     };
 
@@ -1016,20 +1672,24 @@ class WebRTCService {
         }
       }
 
+      // OPTIMIZED: Better video constraints for smooth video
       const constraints = {
         video:
           mode === 'video'
             ? {
-                width: { ideal: 640, max: 1280 },
-                height: { ideal: 480, max: 720 },
-                frameRate: { ideal: 15, max: 30 },
+                width: { ideal: 640, min: 320, max: 1280 },
+                height: { ideal: 480, min: 240, max: 720 },
+                frameRate: { ideal: 24, min: 15, max: 30 },
                 facingMode: 'user',
+                aspectRatio: { ideal: 1.333 }, // 4:3 ratio
               }
             : false,
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
+          sampleRate: 48000, // Better audio quality
+          channelCount: 1, // Mono for better bandwidth
         },
       };
 
@@ -1037,16 +1697,118 @@ class WebRTCService {
       this.localStream = await mediaDevices.getUserMedia(constraints);
       console.log('✅ Local media started successfully');
 
+      // CRITICAL FIX: Verify and log video track status
+      const videoTracks = this.localStream.getVideoTracks();
+      const audioTracks = this.localStream.getAudioTracks();
+      
+      console.log('🎥 Local stream tracks:', {
+        videoCount: videoTracks.length,
+        audioCount: audioTracks.length,
+        streamId: this.localStream.id,
+        active: this.localStream.active,
+      });
+      
+      // OPTIMIZED: Enable tracks once, no delays
+      videoTracks.forEach((track, index) => {
+        track.enabled = true;
+        console.log(`✅ Video track ${index} enabled`);
+      });
+      
+      audioTracks.forEach((track, index) => {
+        track.enabled = true;
+      });
+      
+      // CRITICAL FIX: Don't start video track monitoring - it can interfere with normal operation
+      // The track state is managed by user toggles only
+      // if (mode === 'video') {
+      //   this.isVideoManuallyDisabled = false;
+      //   this.startVideoTrackMonitoring();
+      // }
+
       // Add tracks to peer connection using modern API
       if (this.peerConnection) {
-        this.localStream.getTracks().forEach(track => {
-          console.log(`📡 Adding ${track.kind} track to peer connection`);
-          this.peerConnection.addTrack(track, this.localStream);
+        // CRITICAL FIX: Verify peer connection state before adding tracks
+        console.log('📡 Peer connection state before adding tracks:', {
+          signalingState: this.peerConnection.signalingState,
+          connectionState: this.peerConnection.connectionState,
+          iceConnectionState: this.peerConnection.iceConnectionState,
         });
+        
+        this.localStream.getTracks().forEach(track => {
+          console.log(`📡 Adding ${track.kind} track to peer connection:`, {
+            id: track.id,
+            enabled: track.enabled,
+            readyState: track.readyState,
+            muted: track.muted,
+          });
+          
+          // Check if track already exists before adding
+          const existingSenders = this.peerConnection.getSenders();
+          const trackAlreadyAdded = existingSenders.some(
+            sender => sender.track && sender.track.id === track.id
+          );
+          
+          if (trackAlreadyAdded) {
+            console.log(`⚠️ Track ${track.kind} already added, skipping`);
+          } else {
+            this.peerConnection.addTrack(track, this.localStream);
+            console.log(`✅ Added ${track.kind} track to peer connection (enabled: ${track.enabled})`);
+          }
+        });
+        
+        // Verify tracks were added
+        const senders = this.peerConnection.getSenders();
+        console.log('📡 Peer connection senders after adding tracks:', {
+          totalSenders: senders.length,
+          videoSenders: senders.filter(s => s.track?.kind === 'video').length,
+          audioSenders: senders.filter(s => s.track?.kind === 'audio').length,
+        });
+        
         console.log('✅ All tracks added to peer connection');
       }
 
+      // CRITICAL FIX: Ensure stream is fully ready before triggering callback
+      // Wait for video tracks to be in 'live' state
+      if (mode === 'video') {
+        const videoTracks = this.localStream.getVideoTracks();
+        if (videoTracks.length > 0) {
+          const videoTrack = videoTracks[0];
+          
+          // Wait for track to be live
+          if (videoTrack.readyState !== 'live') {
+            console.log('📹 Waiting for video track to be live...');
+            await new Promise((resolve) => {
+              const checkInterval = setInterval(() => {
+                if (videoTrack.readyState === 'live') {
+                  console.log('✅ Video track is now live');
+                  clearInterval(checkInterval);
+                  resolve();
+                }
+              }, 100);
+              
+              // Timeout after 3 seconds
+              setTimeout(() => {
+                clearInterval(checkInterval);
+                console.log('⚠️ Video track live check timeout, proceeding anyway');
+                resolve();
+              }, 3000);
+            });
+          } else {
+            console.log('✅ Video track already live');
+          }
+        }
+      }
+      
+      // CRITICAL FIX: Trigger callback immediately for faster UI update
+      console.log('📹 Triggering onLocalStream callback with ready stream');
       this.onLocalStream?.(this.localStream);
+      
+      // CRITICAL FIX: Trigger again after a short delay to ensure UI picks it up
+      setTimeout(() => {
+        console.log('📹 Re-triggering onLocalStream callback to ensure UI update');
+        this.onLocalStream?.(this.localStream);
+      }, 200);
+      
       return this.localStream;
     } catch (error) {
       console.error('❌ Error starting local media:', error);
@@ -1081,8 +1843,27 @@ class WebRTCService {
 
   // Create and send offer (for initiator) like web app
   async createOffer() {
+    // CRITICAL FIX: Prevent concurrent offer creation
+    if (this.isCreatingOffer) {
+      console.log('⚠️ Already creating an offer - ignoring duplicate request');
+      return;
+    }
+    
+    this.isCreatingOffer = true;
+    
     try {
       console.log('📞 Creating WebRTC offer...');
+      console.log('🎯 Offer creation context:', {
+        hasLocalStream: !!this.localStream,
+        hasPeerConnection: !!this.peerConnection,
+        consultationId: this.consultationId,
+        isInitiator: this.isInitiator,
+        mode: this.mode,
+        connectionState: this.connectionState,
+        signalingState: this.peerConnection?.signalingState,
+        offerCreated: this.offerCreated,
+        hasRemoteDescription: !!this.peerConnection?.remoteDescription,
+      });
 
       if (!this.peerConnection) {
         throw new Error('Peer connection not initialized');
@@ -1093,11 +1874,74 @@ class WebRTCService {
         throw new Error('No consultation ID available for offer');
       }
 
+      // CRITICAL FIX: More robust duplicate prevention
+      if (this.offerCreated) {
+        console.log('⚠️ Offer already created, skipping duplicate');
+        return;
+      }
+
+      // Check if we already have a remote description (avoid duplicate offers)
+      if (this.peerConnection.remoteDescription) {
+        console.log('⚠️ Remote description already exists, skipping offer creation');
+        return;
+      }
+
+      // CRITICAL FIX: Check signaling state before creating offer
+      const currentState = this.peerConnection.signalingState;
+      if (currentState === 'have-local-offer') {
+        console.log('⚠️ Already have local offer, skipping duplicate');
+        return;
+      } else if (currentState !== 'stable') {
+        console.log(`⚠️ Cannot create offer in signaling state: ${currentState}`);
+        return;
+      }
+
+      // Mark offer as being created BEFORE actual creation to prevent race conditions
+      this.offerCreated = true;
+
+      // Ensure video tracks are enabled before creating offer
+      if (this.localStream && this.mode === 'video') {
+        const videoTracks = this.localStream.getVideoTracks();
+        console.log('🎥 Pre-offer video track check:', {
+          videoTrackCount: videoTracks.length,
+          allEnabled: videoTracks.every(track => track.enabled),
+        });
+        
+        // Enable video tracks for offer
+        videoTracks.forEach((track, index) => {
+          track.enabled = true;
+          console.log(`✅ Enabled video track ${index} before offer`);
+        });
+        
+        // CRITICAL FIX: Verify senders have enabled video tracks
+        const senders = this.peerConnection.getSenders();
+        const videoSenders = senders.filter(s => s.track?.kind === 'video');
+        console.log(`🎥 Video senders before offer: ${videoSenders.length}`);
+        
+        videoSenders.forEach((sender, index) => {
+          if (sender.track && !sender.track.enabled) {
+            sender.track.enabled = true;
+            console.log(`✅ Force enabled video sender ${index} before offer`);
+          }
+        });
+      }
+
       console.log('📞 Creating offer for consultation:', this.consultationId);
 
+      // OPTIMIZED: Create offer with better video quality options
       const offer = await this.peerConnection.createOffer({
         offerToReceiveAudio: true,
         offerToReceiveVideo: this.mode === 'video',
+        voiceActivityDetection: true, // Better audio quality
+        iceRestart: false, // Don't restart ICE unless needed
+      });
+      
+      // CRITICAL FIX: Log SDP to verify video is included
+      console.log('📞 Offer SDP preview:', {
+        type: offer.type,
+        hasVideo: offer.sdp.includes('m=video'),
+        hasAudio: offer.sdp.includes('m=audio'),
+        sdpLines: offer.sdp.split('\n').length,
       });
 
       await this.peerConnection.setLocalDescription(offer);
@@ -1127,77 +1971,200 @@ class WebRTCService {
           '📤 Offer sent in both formats for cross-platform compatibility:',
           offerData,
         );
-        this.onNotification?.(
-          'Call offer sent. Waiting for response...',
-          'info',
-        );
+        showToast('Call offer sent', 'info');
 
         // Update connection state to indicate we're waiting for answer
         this.connectionState = 'connecting';
         this.onConnectionStateChange?.('connecting');
+
+        // CRITICAL FIX: Add timeout for answer - if no answer received in 30 seconds, show error
+        this.answerTimeout = setTimeout(() => {
+          if (this.connectionState === 'connecting' && !this.peerConnection?.remoteDescription) {
+            console.log('⏰ No answer received within 30 seconds');
+            showToast('No response from other party', 'error');
+            this.onNotification?.('Call not answered - please try again', 'error');
+          }
+        }, 30000);
       } else {
+        // Reset flag if sending failed
+        this.offerCreated = false;
         throw new Error('Socket not connected');
       }
     } catch (error) {
       console.error('❌ Error creating offer:', error);
+      // Reset flag on error
+      this.offerCreated = false;
       this.onError?.(error);
       throw error;
+    } finally {
+      // CRITICAL FIX: Always release the lock
+      this.isCreatingOffer = false;
     }
   }
 
   // Handle received offer like web app
   async handleOffer(offer) {
+    // CRITICAL FIX: Prevent concurrent offer processing
+    if (this.isProcessingOffer) {
+      console.log('⚠️ Already processing an offer - ignoring duplicate');
+      return;
+    }
+    
+    this.isProcessingOffer = true;
+    
     try {
       console.log('📞 Handling WebRTC offer...', {
         signalingState: this.peerConnection?.signalingState,
         hasRemoteDescription: !!this.peerConnection?.remoteDescription,
+        offerType: offer?.type,
+        offerSdp: offer?.sdp ? 'present' : 'missing',
       });
 
       if (!this.peerConnection) {
-        throw new Error('Peer connection not initialized');
-      }
-
-      // CRITICAL FIX: Check if we already have a remote description to prevent duplicate processing
-      if (this.peerConnection.remoteDescription) {
-        console.log(
-          '⚠️ Remote description already set, ignoring duplicate offer',
-        );
+        console.error('❌ Peer connection not initialized for offer');
+        showToast('Call setup error - please try again', 'error');
         return;
       }
 
-      // CRITICAL FIX: More robust signaling state check
+      // Validate offer object
+      if (!offer || !offer.type || !offer.sdp) {
+        console.error('❌ Invalid offer received:', offer);
+        showToast('Invalid call offer received', 'error');
+        return;
+      }
+
+      // CRITICAL FIX: Check current signaling state FIRST
       const currentState = this.peerConnection.signalingState;
-      if (currentState !== 'stable' && currentState !== 'have-local-offer') {
-        console.log(
-          `⚠️ Cannot set offer in signaling state: ${currentState}, ignoring`,
-        );
+      console.log('📞 Current signaling state before offer:', currentState);
+
+      // CRITICAL FIX: If already in stable state with remote description, ignore duplicate
+      if (currentState === 'stable' && this.peerConnection.remoteDescription) {
+        console.log('⚠️ Already in stable state with remote description - ignoring duplicate offer');
         return;
       }
 
-      // CRITICAL FIX: If we're in have-local-offer state, we need to handle this as a glare condition
+      // CRITICAL FIX: If in have-remote-offer state, we're already processing an offer
+      if (currentState === 'have-remote-offer') {
+        console.log('⚠️ Already processing an offer - ignoring duplicate');
+        return;
+      }
+
+      // CRITICAL FIX: Handle glare condition (both sides sent offers)
       if (currentState === 'have-local-offer') {
-        console.log('🔄 Handling glare condition - both sides sent offers');
-        // In glare condition, the side with the lower session ID should act as answerer
-        // For simplicity, mobile will always act as answerer in glare condition
+        console.log('🔄 Glare condition detected - both sides sent offers');
+        
+        // Mobile always acts as answerer in glare condition
         try {
+          console.log('🔄 Rolling back local offer to accept remote offer...');
           await this.peerConnection.setLocalDescription({ type: 'rollback' });
-          console.log('✅ Rolled back local offer to handle glare');
+          console.log('✅ Rolled back to stable state');
+          
+          // Reset offer flag
+          this.offerCreated = false;
+          this.isCreatingOffer = false;
+          
+          // Wait for state to stabilize
+          await new Promise(resolve => setTimeout(resolve, 100));
+          
+          // Verify we're back in stable state
+          if (this.peerConnection.signalingState !== 'stable') {
+            console.error('❌ Failed to return to stable state after rollback');
+            throw new Error('Rollback did not return to stable state');
+          }
         } catch (rollbackError) {
-          console.log(
-            '⚠️ Rollback failed, continuing anyway:',
-            rollbackError.message,
-          );
+          console.error('❌ Rollback failed:', rollbackError);
+          
+          // Last resort: reset peer connection
+          console.log('🔄 Attempting full peer connection reset...');
+          try {
+            await this.resetPeerConnection();
+            console.log('✅ Peer connection reset successfully');
+            
+            // Wait for new peer connection to be ready
+            await new Promise(resolve => setTimeout(resolve, 200));
+          } catch (resetError) {
+            console.error('❌ Peer connection reset failed:', resetError);
+            showToast('Call connection error - please try again', 'error');
+            return;
+          }
         }
       }
 
-      await this.peerConnection.setRemoteDescription(
-        new RTCSessionDescription(offer),
-      );
-      console.log('✅ Remote description set (offer)');
+      // CRITICAL FIX: Only proceed if in stable state
+      if (this.peerConnection.signalingState !== 'stable') {
+        console.error(`❌ Cannot process offer in state: ${this.peerConnection.signalingState}`);
+        showToast('Call connection not ready - please try again', 'error');
+        return;
+      }
 
-      const answer = await this.peerConnection.createAnswer();
-      await this.peerConnection.setLocalDescription(answer);
-      console.log('✅ Local description set (answer)');
+      console.log('📞 Setting remote description (offer)...');
+      try {
+        await this.peerConnection.setRemoteDescription(
+          new RTCSessionDescription(offer),
+        );
+        console.log('✅ Remote description set (offer)');
+        console.log('📞 New signaling state:', this.peerConnection.signalingState);
+      } catch (setRemoteError) {
+        console.error('❌ Failed to set remote description:', setRemoteError);
+        
+        // Check if error is due to wrong state
+        if (setRemoteError.message.includes('stable') || 
+            setRemoteError.message.includes('InvalidStateError')) {
+          console.log('ℹ️ Offer already processed or connection established');
+          return;
+        }
+        
+        showToast('Failed to process call offer', 'error');
+        return;
+      }
+
+      // CRITICAL FIX: Verify we're in correct state before creating answer
+      if (this.peerConnection.signalingState !== 'have-remote-offer') {
+        console.error(`❌ Wrong state for creating answer: ${this.peerConnection.signalingState}`);
+        return;
+      }
+
+      console.log('📞 Creating answer...');
+      let answer;
+      try {
+        // OPTIMIZED: Create answer with better video quality options
+        answer = await this.peerConnection.createAnswer({
+          offerToReceiveAudio: true,
+          offerToReceiveVideo: this.mode === 'video',
+          voiceActivityDetection: true, // Better audio quality
+        });
+        console.log('✅ Answer created successfully');
+      } catch (createAnswerError) {
+        console.error('❌ Failed to create answer:', createAnswerError);
+        showToast('Failed to create call answer', 'error');
+        return;
+      }
+      
+      // CRITICAL FIX: Verify state again before setting local description
+      if (this.peerConnection.signalingState !== 'have-remote-offer') {
+        console.error(`❌ State changed before setting answer: ${this.peerConnection.signalingState}`);
+        console.log('ℹ️ Connection may already be established');
+        return;
+      }
+      
+      console.log('📞 Setting local description (answer)...');
+      try {
+        await this.peerConnection.setLocalDescription(answer);
+        console.log('✅ Local description set (answer)');
+        console.log('📞 Final signaling state:', this.peerConnection.signalingState);
+      } catch (setLocalError) {
+        console.error('❌ Failed to set local description:', setLocalError);
+        
+        // Check if error is due to already being in stable state
+        if (setLocalError.message.includes('stable') || 
+            setLocalError.message.includes('InvalidStateError')) {
+          console.log('ℹ️ Connection already established - ignoring error');
+          return;
+        }
+        
+        showToast('Failed to set call answer', 'error');
+        return;
+      }
 
       // Send answer via socket - CROSS-PLATFORM COMPATIBILITY
       const socket = chatSocketService.getSocket();
@@ -1215,41 +2182,97 @@ class WebRTCService {
         socket.emit('answer', answerData);
 
         console.log(
-          '📤 Answer sent in both mobile and web formats for cross-platform compatibility',
+          '📤 Answer sent in both mobile and web formats for cross-platform compatibility:',
+          {
+            consultationId: answerData.consultationId,
+            answerType: answerData.answer.type,
+            from: answerData.from,
+          },
         );
-        this.onNotification?.('Answering call...', 'info');
+        showToast('Answering call...', 'info');
       } else {
-        throw new Error('Socket not connected');
+        console.error('❌ Socket not connected, cannot send answer');
+        showToast('Connection error - please check your network', 'error');
+        return;
       }
 
       // Process any queued ICE candidates
       await this.processQueuedIceCandidates();
+      
+      // CRITICAL FIX: Update connection state to indicate we're now connecting
+      this.connectionState = 'connecting';
+      this.onConnectionStateChange?.('connecting');
+      
+      // CRITICAL FIX: Ensure video tracks are enabled and being transmitted
+      if (this.localStream && this.mode === 'video') {
+        console.log('🎥 ANSWERER: Ensuring video tracks are enabled after answer...');
+        const videoTracks = this.localStream.getVideoTracks();
+        videoTracks.forEach((track, index) => {
+          track.enabled = true;
+          console.log(`✅ ANSWERER: Video track ${index} enabled:`, track.enabled);
+        });
+        
+        // CRITICAL: Ensure video senders are properly configured
+        setTimeout(async () => {
+          console.log('🎥 ANSWERER: Ensuring video senders are active...');
+          await this.ensureVideoSendersActive();
+        }, 300);
+        
+        // CRITICAL: Force trigger local stream callback to ensure UI updates
+        setTimeout(() => {
+          console.log('🎥 ANSWERER: Re-triggering local stream callback...');
+          this.onLocalStream?.(this.localStream);
+        }, 700);
+      }
+      
+      // CRITICAL FIX: Start periodic check for remote stream
+      this.startRemoteStreamCheck();
+      
+      console.log('✅ Offer handled successfully, waiting for connection...');
+      
     } catch (error) {
       console.error('❌ Error handling offer:', error);
 
-      // CRITICAL FIX: Don't throw error for state-related issues, just log them
+      // CRITICAL FIX: Better error handling - don't throw for recoverable errors
       if (
         error.message.includes('wrong state') ||
-        error.message.includes('InvalidStateError')
+        error.message.includes('InvalidStateError') ||
+        error.message.includes('InvalidModificationError')
       ) {
         console.log(
-          'ℹ️ Offer handling failed due to state issue, but connection may still work',
+          'ℹ️ Offer handling failed due to state issue - this is usually recoverable',
         );
+        showToast('Call connection issue - retrying...', 'warning');
         return;
       }
 
+      // For other errors, notify user but don't crash
+      showToast('Error processing call offer', 'error');
       this.onError?.(error);
-      throw error;
+    } finally {
+      // CRITICAL FIX: Always release the lock
+      this.isProcessingOffer = false;
     }
   }
 
   // Handle received answer like web app
   async handleAnswer(answer) {
     try {
-      console.log('📞 Handling WebRTC answer...');
+      console.log('📞 Handling WebRTC answer...', {
+        signalingState: this.peerConnection?.signalingState,
+        hasRemoteDescription: !!this.peerConnection?.remoteDescription,
+        answerType: answer?.type,
+        answerSdp: answer?.sdp ? 'present' : 'missing',
+      });
 
       if (!this.peerConnection) {
         console.log('⚠️ No peer connection available, ignoring answer');
+        return;
+      }
+
+      // Validate answer object
+      if (!answer || !answer.type || !answer.sdp) {
+        console.log('⚠️ Invalid answer received, ignoring');
         return;
       }
 
@@ -1262,33 +2285,62 @@ class WebRTCService {
       }
 
       // Check signaling state to prevent setting answer in wrong state
-      if (this.peerConnection.signalingState !== 'have-local-offer') {
+      const currentState = this.peerConnection.signalingState;
+      console.log('📞 Current signaling state before answer:', currentState);
+      
+      if (currentState !== 'have-local-offer') {
         console.log(
-          `⚠️ Cannot set answer in signaling state: ${this.peerConnection.signalingState}, ignoring`,
+          `⚠️ Cannot set answer in signaling state: ${currentState}, ignoring`,
         );
+        
+        // If we're in stable state, connection is already established
+        if (currentState === 'stable') {
+          console.log('ℹ️ Already in stable state - connection established, ignoring duplicate answer');
+        }
         return;
       }
 
       console.log('✅ Setting remote description (answer)...');
-      await this.peerConnection.setRemoteDescription(
-        new RTCSessionDescription(answer),
-      );
-      console.log('✅ Remote description set (answer)');
-
-      this.onNotification?.(
-        'Call answer received! Establishing connection...',
-        'success',
-      );
-
-      // Process any queued ICE candidates
-      await this.processQueuedIceCandidates();
-    } catch (error) {
-      console.error('❌ Error handling answer:', error);
-      // Don't throw error for duplicate answer attempts
-      if (error.message.includes('wrong state: stable')) {
-        console.log('ℹ️ Answer already processed, connection is stable');
+      try {
+        await this.peerConnection.setRemoteDescription(
+          new RTCSessionDescription(answer),
+        );
+        console.log('✅ Remote description set (answer)');
+      } catch (setRemoteError) {
+        console.log('⚠️ Failed to set remote description (answer):', setRemoteError.message);
+        
+        // Check if error is due to already being in stable state
+        if (setRemoteError.message.includes('stable') || 
+            setRemoteError.message.includes('InvalidStateError')) {
+          console.log('ℹ️ Connection already established, ignoring duplicate answer');
+          return;
+        }
+        
+        console.error('❌ Unexpected error setting answer:', setRemoteError);
         return;
       }
+
+      // Clear answer timeout since we received an answer
+      if (this.answerTimeout) {
+        clearTimeout(this.answerTimeout);
+        this.answerTimeout = null;
+        console.log('⏰ Cleared answer timeout');
+      }
+
+      
+    } catch (error) {
+      console.log('⚠️ Error handling answer:', error.message);
+      
+      // CRITICAL FIX: Better error handling - don't throw for recoverable errors
+      if (error.message.includes('wrong state: stable') ||
+          error.message.includes('InvalidStateError') ||
+          error.message.includes('InvalidModificationError')) {
+        console.log('ℹ️ Answer already processed or connection is stable');
+        return;
+      }
+      
+      // For other errors, log but don't crash
+      console.error('❌ Unexpected error in handleAnswer:', error);
       this.onError?.(error);
     }
   }
@@ -1471,10 +2523,13 @@ class WebRTCService {
         throw new Error('WebRTC not properly initialized');
       }
 
-      // Only create offer if we're the initiator (client calling provider)
-      if (this.isInitiator) {
+      // Only create offer if we're the initiator (client calling provider) and not already created
+      if (this.isInitiator && !this.offerCreated) {
         console.log('📞 Creating offer as initiator...');
         await this.createOffer();
+        this.onNotification?.('Call started! Waiting for response...', 'info');
+      } else if (this.offerCreated) {
+        console.log('📞 Offer already created, skipping...');
         this.onNotification?.('Call started! Waiting for response...', 'info');
       } else {
         console.log(
@@ -1532,15 +2587,42 @@ class WebRTCService {
 
   // Toggle video track
   toggleVideo() {
-    if (this.localStream) {
-      const videoTrack = this.localStream.getVideoTracks()[0];
-      if (videoTrack) {
-        videoTrack.enabled = !videoTrack.enabled;
-        console.log('📹 Video toggled:', videoTrack.enabled);
-        return videoTrack.enabled;
-      }
+    if (!this.localStream) {
+      console.log('⚠️ No local stream to toggle video');
+      return false;
     }
-    return false;
+    
+    const videoTrack = this.localStream.getVideoTracks()[0];
+    if (!videoTrack) {
+      console.log('⚠️ No video track found');
+      return false;
+    }
+    
+    // CRITICAL FIX: Prevent rapid toggling
+    if (this._isTogglingVideo) {
+      console.log('⚠️ Video toggle already in progress, ignoring');
+      return videoTrack.enabled;
+    }
+    
+    this._isTogglingVideo = true;
+    
+    try {
+      const previousState = videoTrack.enabled;
+      videoTrack.enabled = !videoTrack.enabled;
+      
+      // Track manual state
+      this.isVideoManuallyDisabled = !videoTrack.enabled;
+      
+      console.log('📹 Video toggled:', previousState, '→', videoTrack.enabled);
+      console.log('📹 Manual disable state:', this.isVideoManuallyDisabled);
+      
+      return videoTrack.enabled;
+    } finally {
+      // Release lock after a short delay to prevent rapid toggling
+      setTimeout(() => {
+        this._isTogglingVideo = false;
+      }, 300);
+    }
   }
 
   // Toggle audio track
@@ -1559,6 +2641,45 @@ class WebRTCService {
   // Toggle mute (alias for toggleAudio)
   toggleMute() {
     return this.toggleAudio();
+  }
+
+  // Toggle speaker on/off
+  async toggleSpeaker() {
+    try {
+      const result = await audioRoutingService.toggleSpeaker();
+      const audioRoute = audioRoutingService.getCurrentAudioRoute();
+      
+      console.log('🔊 Speaker toggled:', audioRoute);
+      this.onNotification?.(
+        `Audio: ${audioRoute.isSpeakerOn ? 'Speaker' : 'Earpiece'}`,
+        'info'
+      );
+      
+      return audioRoute.isSpeakerOn;
+    } catch (error) {
+      console.error('❌ Error toggling speaker:', error);
+      this.onNotification?.('Failed to toggle speaker', 'error');
+      return false;
+    }
+  }
+
+  // Set speaker on/off
+  async setSpeakerOn(enabled) {
+    try {
+      const result = await audioRoutingService.setSpeakerOn(enabled);
+      const audioRoute = audioRoutingService.getCurrentAudioRoute();
+      
+      console.log('🔊 Speaker set to:', enabled, audioRoute);
+      return result;
+    } catch (error) {
+      console.error('❌ Error setting speaker:', error);
+      return false;
+    }
+  }
+
+  // Get current audio route
+  getCurrentAudioRoute() {
+    return audioRoutingService.getCurrentAudioRoute();
   }
 
   // Start call timer like web app
@@ -1617,7 +2738,7 @@ class WebRTCService {
 
       // If ICE restart fails, try full reconnection
       setTimeout(() => {
-        if (this.isInitiator) {
+        if (this.isInitiator && !this.offerCreated) {
           this.createOffer();
         }
       }, 2000 * this.reconnectAttempts); // Exponential backoff
@@ -1643,20 +2764,42 @@ class WebRTCService {
   endConsultation() {
     console.log('📞 Ending consultation...');
 
+    // Send end consultation event to backend
     const socket = chatSocketService.getSocket();
     if (socket && socket.connected) {
+      console.log('📤 Sending consultation:end event to backend');
+      
+      // Determine who is ending the call (provider or client)
+      const endedBy = this.isProvider ? 'provider' : 'client';
+      
       socket.emit('consultation:end', {
         consultationId: this.consultationId,
+        endedBy: endedBy,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Also send WebRTC-specific end event
+      socket.emit('webrtc:call-ended', {
+        consultationId: this.consultationId,
+        from: this.isProvider ? 'mobile-provider' : 'mobile-client',
+        endedBy: endedBy,
+        timestamp: new Date().toISOString(),
       });
     }
 
+    // Perform cleanup
     this.cleanup();
   }
 
   // Cleanup resources like web app
   cleanup() {
+    console.log('🧹 Starting WebRTC cleanup...');
+
     // Stop call timer
     this.stopCallTimer();
+
+    // Stop remote stream check
+    this.stopRemoteStreamCheck();
 
     // Clear network change timeout
     if (this.networkChangeTimeout) {
@@ -1664,16 +2807,75 @@ class WebRTCService {
       this.networkChangeTimeout = null;
     }
 
+    // Clear answer timeout
+    if (this.answerTimeout) {
+      clearTimeout(this.answerTimeout);
+      this.answerTimeout = null;
+    }
+
     // Stop local stream
     if (this.localStream) {
-      this.localStream.getTracks().forEach(track => track.stop());
+      console.log('🛑 Stopping local stream tracks');
+      this.localStream.getTracks().forEach(track => {
+        console.log(`🛑 Stopping ${track.kind} track:`, track.id);
+        track.stop();
+      });
       this.localStream = null;
+    }
+
+    // Stop remote stream
+    if (this.remoteStream) {
+      console.log('🛑 Stopping remote stream tracks');
+      this.remoteStream.getTracks().forEach(track => {
+        console.log(`🛑 Stopping remote ${track.kind} track:`, track.id);
+        track.stop();
+      });
+      this.remoteStream = null;
     }
 
     // Close peer connection
     if (this.peerConnection) {
-      this.peerConnection.close();
+      console.log('🔌 Closing peer connection');
+      try {
+        this.peerConnection.close();
+      } catch (error) {
+        console.error('❌ Error closing peer connection:', error);
+      }
       this.peerConnection = null;
+    }
+
+    // CRITICAL: Cleanup audio routing
+    console.log('🔊 Cleaning up audio routing');
+    audioRoutingService.cleanup();
+
+    // CRITICAL: Stop ringtone and call audio
+    console.log('🔔 Cleaning up ringtone service');
+    const ringtoneService = require('./ringtoneService').default;
+    ringtoneService.stopCallAudio();
+
+    // Remove socket listeners
+    const socket = chatSocketService.getSocket();
+    if (socket) {
+      console.log('🔌 Removing WebRTC socket listeners');
+      socket.removeAllListeners('webrtc:offer');
+      socket.removeAllListeners('webrtc:answer');
+      socket.removeAllListeners('webrtc:ice-candidate');
+      socket.removeAllListeners('webrtc:video-upgrade-offer');
+      socket.removeAllListeners('webrtc:video-upgrade-answer');
+      socket.removeAllListeners('consultation:ended');
+      socket.removeAllListeners('consultation:call-timeout');
+      socket.removeAllListeners('consultation:call-rejected');
+      socket.removeAllListeners('consultation:call-accepted');
+      socket.removeAllListeners('consultation:timeout');
+      socket.removeAllListeners('consultation:no-answer');
+      socket.removeAllListeners('user-joined');
+      socket.removeAllListeners('participant:joined');
+      socket.removeAllListeners('consultation:joined');
+      
+      // Remove web format listeners
+      socket.removeAllListeners('offer');
+      socket.removeAllListeners('answer');
+      socket.removeAllListeners('ice-candidate');
     }
 
     // CRITICAL: Reset ALL state variables for subsequent calls
@@ -1684,23 +2886,20 @@ class WebRTCService {
     this.reconnectAttempts = 0;
     this.queuedIceCandidates = [];
     this.isInitiator = false;
-    this.callMode = null;
+    this.mode = 'audio';
     this.connectionState = 'new';
     this.iceConnectionState = 'new';
-    this.isWebRTCInitialized = false;
-
-    // Remove socket listeners
-    const socket = chatSocketService.getSocket();
-    if (socket) {
-      socket.removeAllListeners('webrtc:offer');
-      socket.removeAllListeners('webrtc:answer');
-      socket.removeAllListeners('webrtc:ice-candidate');
-      socket.removeAllListeners('webrtc:video-upgrade-offer');
-      socket.removeAllListeners('webrtc:video-upgrade-answer');
-      socket.removeAllListeners('consultation:ended');
-      socket.removeAllListeners('consultation:call-timeout');
-      socket.removeAllListeners('consultation:call-rejected');
-    }
+    this.offerCreated = false;
+    this.answerTimeout = null;
+    this.isVideoManuallyDisabled = false; // Reset manual state
+    
+    // CRITICAL FIX: Stop video track monitoring
+    this.stopVideoTrackMonitoring();
+    
+    // CRITICAL FIX: Reset locks
+    this.isProcessingOffer = false;
+    this.isProcessingAnswer = false;
+    this.isCreatingOffer = false;
 
     // Reset callbacks to prevent stale references
     this.onLocalStream = null;
@@ -1710,6 +2909,9 @@ class WebRTCService {
     this.onCallTimer = null;
     this.onNotification = null;
     this.onError = null;
+    this.onIncomingCall = null;
+
+    console.log('✅ WebRTC cleanup completed');
   }
 
   // Reset service for subsequent calls
@@ -1731,11 +2933,756 @@ class WebRTCService {
     this.reconnectAttempts = 0;
     this.queuedIceCandidates = [];
     this.isWebRTCInitialized = false;
+    this.offerCreated = false; // Reset offer creation flag
+    this.answerTimeout = null; // Reset answer timeout
+  }
+
+  // DEBUGGING: Add manual offer/answer triggers for testing
+  async debugCreateOffer() {
+    console.log('🐛 DEBUG: Manually creating offer...');
+    console.log('🐛 DEBUG: Current state:', {
+      hasPeerConnection: !!this.peerConnection,
+      hasLocalStream: !!this.localStream,
+      offerCreated: this.offerCreated,
+      signalingState: this.peerConnection?.signalingState,
+      isInitiator: this.isInitiator,
+    });
+    
+    if (this.peerConnection && this.localStream) {
+      // Reset the flag and try again
+      this.offerCreated = false;
+      await this.createOffer();
+    } else {
+      console.log('🐛 DEBUG: Cannot create offer - missing peer connection or local stream');
+    }
+  }
+
+  // Force offer creation (bypass all checks)
+  async forceCreateOffer() {
+    console.log('🔧 FORCE: Creating offer bypassing all checks...');
+    try {
+      if (!this.peerConnection) {
+        throw new Error('No peer connection');
+      }
+
+      const offer = await this.peerConnection.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: this.mode === 'video',
+      });
+
+      await this.peerConnection.setLocalDescription(offer);
+      this.offerCreated = true;
+      console.log('✅ FORCE: Local description set (offer)');
+
+      // Send offer via socket
+      const socket = chatSocketService.getSocket();
+      if (socket && socket.connected) {
+        const offerData = {
+          consultationId: this.consultationId,
+          offer: offer,
+          from: 'mobile-client',
+          type: this.mode,
+          timestamp: new Date().toISOString(),
+        };
+
+        socket.emit('webrtc:offer', offerData);
+        socket.emit('offer', offerData);
+        console.log('📤 FORCE: Offer sent:', offerData);
+        
+        this.connectionState = 'connecting';
+        this.onConnectionStateChange?.('connecting');
+      }
+    } catch (error) {
+      console.error('❌ FORCE: Error creating offer:', error);
+    }
+  }
+
+  // Reset peer connection to avoid SDP order issues
+  async resetPeerConnection() {
+    console.log('🔄 Resetting peer connection...');
+    
+    try {
+      // Store current streams
+      const currentLocalStream = this.localStream;
+      
+      // Close current peer connection
+      if (this.peerConnection) {
+        this.peerConnection.close();
+      }
+      
+      // Create new peer connection
+      this.createPeerConnection();
+      
+      // Re-add tracks if we have local stream
+      if (currentLocalStream) {
+        const audioTrack = currentLocalStream.getAudioTracks()[0];
+        const videoTrack = currentLocalStream.getVideoTracks()[0];
+        
+        if (audioTrack) {
+          console.log('📡 Re-adding audio track to new peer connection');
+          this.peerConnection.addTrack(audioTrack, currentLocalStream);
+        }
+        
+        if (videoTrack) {
+          console.log('📡 Re-adding video track to new peer connection');
+          this.peerConnection.addTrack(videoTrack, currentLocalStream);
+        }
+      }
+      
+      // Reset flags
+      this.offerCreated = false;
+      
+      console.log('✅ Peer connection reset successfully');
+    } catch (error) {
+      console.error('❌ Error resetting peer connection:', error);
+      throw error;
+    }
+  }
+
+  // Test method to restart camera
+  async testRestartCamera() {
+    console.log('📹 TEST: Restarting camera...');
+    try {
+      // Stop current tracks
+      if (this.localStream) {
+        this.localStream.getTracks().forEach(track => {
+          console.log('🛑 Stopping track:', track.kind, track.enabled);
+          track.stop();
+        });
+      }
+
+      // Request new media
+      const constraints = {
+        video: {
+          width: { ideal: 640, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          frameRate: { ideal: 15, max: 30 },
+          facingMode: 'user', // Front camera
+        },
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      };
+
+      console.log('📹 TEST: Requesting new media with constraints:', constraints);
+      const stream = await mediaDevices.getUserMedia(constraints);
+      
+      console.log('📹 TEST: New stream received:', {
+        id: stream.id,
+        videoTracks: stream.getVideoTracks().length,
+        audioTracks: stream.getAudioTracks().length,
+      });
+
+      // Update local stream
+      this.localStream = stream;
+      this.onLocalStream?.(stream);
+
+      // Replace tracks in peer connection if exists
+      if (this.peerConnection) {
+        const videoTrack = stream.getVideoTracks()[0];
+        const audioTrack = stream.getAudioTracks()[0];
+        
+        if (videoTrack) {
+          const videoSender = this.peerConnection.getSenders().find(s => 
+            s.track && s.track.kind === 'video'
+          );
+          if (videoSender) {
+            await videoSender.replaceTrack(videoTrack);
+            console.log('📹 TEST: Video track replaced');
+          }
+        }
+        
+        if (audioTrack) {
+          const audioSender = this.peerConnection.getSenders().find(s => 
+            s.track && s.track.kind === 'audio'
+          );
+          if (audioSender) {
+            await audioSender.replaceTrack(audioTrack);
+            console.log('📹 TEST: Audio track replaced');
+          }
+        }
+      }
+
+      console.log('✅ TEST: Camera restarted successfully');
+    } catch (error) {
+      console.error('❌ TEST: Error restarting camera:', error);
+    }
+  }
+
+  // Test if video is actually displaying
+  testVideoDisplay() {
+    console.log('📹 VIDEO DISPLAY TEST:');
+    console.log('📹 Local stream exists:', !!this.localStream);
+    
+    if (this.localStream) {
+      const videoTracks = this.localStream.getVideoTracks();
+      const audioTracks = this.localStream.getAudioTracks();
+      
+      console.log('📹 Video tracks:', videoTracks.length);
+      console.log('📹 Audio tracks:', audioTracks.length);
+      
+      if (videoTracks.length > 0) {
+        const videoTrack = videoTracks[0];
+        console.log('📹 Video track details:', {
+          id: videoTrack.id,
+          kind: videoTrack.kind,
+          label: videoTrack.label,
+          enabled: videoTrack.enabled,
+          muted: videoTrack.muted,
+          readyState: videoTrack.readyState,
+        });
+        
+        // Try to get settings
+        try {
+          const settings = videoTrack.getSettings();
+          console.log('📹 Video track settings:', settings);
+        } catch (e) {
+          console.log('📹 Could not get video track settings:', e.message);
+        }
+
+        // Test track events
+        videoTrack.onended = () => {
+          console.log('📹 Video track ended');
+        };
+        
+        videoTrack.onmute = () => {
+          console.log('📹 Video track muted');
+        };
+        
+        videoTrack.onunmute = () => {
+          console.log('📹 Video track unmuted');
+        };
+      }
+      
+      console.log('📹 Stream URL:', this.localStream.toURL());
+      console.log('📹 Stream active:', this.localStream.active);
+      console.log('📹 Stream ID:', this.localStream.id);
+    }
+    
+    console.log('📹 RTCView available:', !!RTCView);
+    console.log('📹 Peer connection state:', this.peerConnection?.connectionState);
+    console.log('📹 ICE connection state:', this.peerConnection?.iceConnectionState);
+    
+    // Test camera permissions
+    this.testCameraPermissions();
+  }
+
+  // Test method to restart camera with basic constraints
+  async testBasicCamera() {
+    console.log('📹 BASIC CAMERA TEST: Using minimal constraints...');
+    try {
+      // Stop current tracks
+      if (this.localStream) {
+        this.localStream.getTracks().forEach(track => {
+          console.log('🛑 Stopping track:', track.kind, track.enabled);
+          track.stop();
+        });
+      }
+
+      // Use very basic constraints
+      const basicConstraints = {
+        video: true, // Just basic video, no specific requirements
+        audio: true, // Just basic audio
+      };
+
+      console.log('📹 BASIC TEST: Requesting media with basic constraints:', basicConstraints);
+      const stream = await mediaDevices.getUserMedia(basicConstraints);
+      
+      console.log('📹 BASIC TEST: New stream received:', {
+        id: stream.id,
+        videoTracks: stream.getVideoTracks().length,
+        audioTracks: stream.getAudioTracks().length,
+        active: stream.active,
+      });
+
+      // Check video track details
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        console.log('📹 BASIC TEST: Video track details:', {
+          enabled: videoTrack.enabled,
+          muted: videoTrack.muted,
+          readyState: videoTrack.readyState,
+          label: videoTrack.label,
+        });
+      }
+
+      // Update local stream
+      this.localStream = stream;
+      this.onLocalStream?.(stream);
+
+      console.log('✅ BASIC TEST: Camera started with basic constraints');
+      return stream;
+    } catch (error) {
+      console.error('❌ BASIC TEST: Error with basic camera:', error);
+      throw error;
+    }
+  }
+
+  // Test camera permissions specifically
+  async testCameraPermissions() {
+    console.log('📹 CAMERA PERMISSIONS TEST:');
+    
+    if (PermissionsAndroid) {
+      try {
+        const cameraPermission = await PermissionsAndroid.check('android.permission.CAMERA');
+        const audioPermission = await PermissionsAndroid.check('android.permission.RECORD_AUDIO');
+        
+        console.log('📹 Camera permission:', cameraPermission);
+        console.log('📹 Audio permission:', audioPermission);
+        
+        if (!cameraPermission) {
+          console.log('❌ Camera permission not granted - requesting...');
+          const result = await PermissionsAndroid.request('android.permission.CAMERA');
+          console.log('📹 Camera permission request result:', result);
+        }
+      } catch (error) {
+        console.log('❌ Error checking permissions:', error);
+      }
+    }
+    
+    // Test direct camera access
+    try {
+      console.log('📹 Testing direct camera access...');
+      const testStream = await mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: false
+      });
+      
+      console.log('✅ Direct camera access successful:', {
+        id: testStream.id,
+        videoTracks: testStream.getVideoTracks().length,
+        active: testStream.active
+      });
+      
+      // CRITICAL FIX: Don't stop test stream tracks - it interferes with main stream!
+      // testStream.getTracks().forEach(track => track.stop());
+      console.log('⚠️ Test stream NOT stopped to avoid interfering with main camera');
+    } catch (error) {
+      console.log('❌ Direct camera access failed:', error);
+    }
+  }
+
+  // Manual method to force create offer (for debugging/fixing connection issues)
+  async forceCreateOfferNow() {
+    console.log('🔧 FORCE: Creating offer immediately...');
+    console.log('🔧 Current state:', {
+      hasPeerConnection: !!this.peerConnection,
+      hasLocalStream: !!this.localStream,
+      offerCreated: this.offerCreated,
+      signalingState: this.peerConnection?.signalingState,
+      connectionState: this.connectionState,
+      consultationId: this.consultationId,
+    });
+    
+    if (!this.peerConnection) {
+      console.log('❌ Cannot create offer - no peer connection');
+      return false;
+    }
+    
+    if (!this.localStream) {
+      console.log('❌ Cannot create offer - no local stream');
+      return false;
+    }
+    
+    if (!this.consultationId) {
+      console.log('❌ Cannot create offer - no consultation ID');
+      return false;
+    }
+    
+    try {
+      // Reset offer flag to allow creation
+      this.offerCreated = false;
+      
+      // Create offer
+      await this.createOffer();
+      console.log('✅ FORCE: Offer created successfully');
+      return true;
+    } catch (error) {
+      console.error('❌ FORCE: Failed to create offer:', error);
+      return false;
+    }
+  }
+
+  // CRITICAL FIX: Method to handle stuck 'have-local-offer' state
+  async handleStuckOfferState() {
+    console.log('🚨 HANDLING STUCK OFFER STATE');
+    
+    if (!this.peerConnection) {
+      console.log('❌ No peer connection available');
+      return false;
+    }
+    
+    const currentState = this.peerConnection.signalingState;
+    console.log('🔍 Current signaling state:', currentState);
+    
+    if (currentState === 'have-local-offer') {
+      console.log('🔄 Attempting to resolve stuck offer state...');
+      
+      const socket = chatSocketService.getSocket();
+      if (!socket || !socket.connected) {
+        console.log('❌ Socket not connected');
+        return false;
+      }
+      
+      // Strategy 1: Resend the offer
+      const currentOffer = this.peerConnection.localDescription;
+      if (currentOffer) {
+        console.log('📤 Resending current offer...');
+        
+        const offerData = {
+          consultationId: this.consultationId,
+          offer: currentOffer,
+          from: 'mobile-client',
+          type: this.mode,
+          timestamp: new Date().toISOString(),
+          resend: true,
+        };
+
+        socket.emit('webrtc:offer', offerData);
+        socket.emit('offer', offerData);
+        
+        // Also send a wake-up signal to the provider
+        socket.emit('webrtc:wake-up-provider', {
+          consultationId: this.consultationId,
+          message: 'Provider please respond to offer',
+          clientState: currentState,
+        });
+        
+        console.log('✅ Offer resent and provider wake-up signal sent');
+        return true;
+      }
+    }
+    
+    return false;
+  }
+
+  // Method to request provider to create answer (if they're stuck)
+  async requestProviderAnswer() {
+    console.log('📞 Requesting provider to create answer...');
+    
+    const socket = chatSocketService.getSocket();
+    if (socket && socket.connected) {
+      socket.emit('webrtc:request-answer', {
+        consultationId: this.consultationId,
+        from: 'mobile-client',
+        message: 'Please create answer for pending offer',
+        currentState: this.peerConnection?.signalingState,
+      });
+      
+      console.log('📤 Answer request sent to provider');
+      return true;
+    }
+    
+    console.log('❌ Cannot send answer request - socket not connected');
+    return false;
+  }
+
+  // Start periodic check for remote stream
+  startRemoteStreamCheck() {
+    // Clear any existing check
+    if (this.remoteStreamCheckInterval) {
+      clearInterval(this.remoteStreamCheckInterval);
+    }
+    
+    console.log('🔄 Starting periodic remote stream check...');
+    
+    this.remoteStreamCheckInterval = setInterval(() => {
+      // Only check if we don't have remote stream yet but connection is active
+      if (!this.remoteStream && this.peerConnection && 
+          (this.connectionState === 'connecting' || this.connectionState === 'connected')) {
+        
+        console.log('🔄 Periodic check: No remote stream, checking for tracks...');
+        this.forceCheckRemoteTracks();
+        this.forceRefreshRemoteStream().catch(err => {
+          console.error('❌ Failed to refresh remote stream:', err);
+        });
+      } else if (this.remoteStream) {
+        // Stop checking once we have remote stream
+        console.log('✅ Remote stream found, stopping periodic check');
+        this.stopRemoteStreamCheck();
+      }
+    }, 3000); // Check every 3 seconds
+    
+    // Stop checking after 30 seconds to avoid infinite checking
+    setTimeout(() => {
+      this.stopRemoteStreamCheck();
+    }, 30000);
+  }
+  
+  // Stop periodic remote stream check
+  stopRemoteStreamCheck() {
+    if (this.remoteStreamCheckInterval) {
+      clearInterval(this.remoteStreamCheckInterval);
+      this.remoteStreamCheckInterval = null;
+      console.log('🛑 Stopped periodic remote stream check');
+    }
+  }
+
+  // Force check for remote tracks and trigger ontrack manually
+  forceCheckRemoteTracks() {
+    console.log('🔧 FORCE: Checking for remote tracks...');
+    
+    if (!this.peerConnection) {
+      console.log('❌ No peer connection available');
+      return;
+    }
+    
+    const receivers = this.peerConnection.getReceivers();
+    console.log('🔧 Found receivers:', receivers.length);
+    
+    receivers.forEach((receiver, index) => {
+      if (receiver.track && receiver.track.readyState === 'live') {
+        console.log(`🔧 Found live track ${index}:`, {
+          kind: receiver.track.kind,
+          id: receiver.track.id,
+          enabled: receiver.track.enabled,
+        });
+        
+        // Manually trigger ontrack event
+        const mockEvent = {
+          track: receiver.track,
+          streams: [new MediaStream([receiver.track])],
+        };
+        
+        console.log('🔧 Manually triggering ontrack event for track:', receiver.track.kind);
+        this.peerConnection.ontrack(mockEvent);
+      }
+    });
+  }
+
+  // Debug method to check remote stream status
+  debugRemoteStreamStatus() {
+    console.log('🔍 REMOTE STREAM DEBUG STATUS:');
+    console.log('🔍 Has remote stream:', !!this.remoteStream);
+    
+    if (this.remoteStream) {
+      console.log('� RemUote stream details:', {
+        id: this.remoteStream.id,
+        active: this.remoteStream.active,
+        videoTracks: this.remoteStream.getVideoTracks().length,
+        audioTracks: this.remoteStream.getAudioTracks().length,
+        url: this.remoteStream.toURL ? this.remoteStream.toURL() : 'toURL not available',
+      });
+      
+      // Check individual tracks
+      const videoTracks = this.remoteStream.getVideoTracks();
+      const audioTracks = this.remoteStream.getAudioTracks();
+      
+      videoTracks.forEach((track, index) => {
+        console.log(`🔍 Remote video track ${index}:`, {
+          id: track.id,
+          kind: track.kind,
+          label: track.label,
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState,
+        });
+      });
+      
+      audioTracks.forEach((track, index) => {
+        console.log(`🔍 Remote audio track ${index}:`, {
+          id: track.id,
+          kind: track.kind,
+          label: track.label,
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState,
+        });
+      });
+    }
+    
+    // Check peer connection receivers
+    if (this.peerConnection) {
+      const receivers = this.peerConnection.getReceivers();
+      console.log('🔍 Peer connection receivers:', receivers.length);
+      
+      receivers.forEach((receiver, index) => {
+        console.log(`🔍 Receiver ${index}:`, {
+          hasTrack: !!receiver.track,
+          trackKind: receiver.track?.kind,
+          trackId: receiver.track?.id,
+          trackEnabled: receiver.track?.enabled,
+          trackReadyState: receiver.track?.readyState,
+        });
+      });
+    }
+    
+    // Force trigger onRemoteStream if we have a stream but callback wasn't called
+    if (this.remoteStream && this.onRemoteStream) {
+      console.log('🔧 Force triggering onRemoteStream callback');
+      this.onRemoteStream(this.remoteStream);
+    }
+  }
+
+  // Force refresh remote stream
+  async forceRefreshRemoteStream() {
+    console.log('🔧 FORCE: Refreshing remote stream...');
+    
+    if (!this.peerConnection) {
+      console.log('❌ No peer connection available');
+      return null;
+    }
+    
+    // Check if MediaStream is available
+    if (!MediaStream) {
+      console.log('❌ MediaStream not available from react-native-webrtc');
+      return null;
+    }
+    
+    try {
+      // Get all receivers and check for tracks
+      const receivers = this.peerConnection.getReceivers();
+      console.log('🔧 Found receivers:', receivers.length);
+      
+      if (receivers.length > 0) {
+        // Create new MediaStream from receiver tracks
+        const tracks = receivers
+          .map(receiver => receiver.track)
+          .filter(track => track && track.readyState === 'live');
+        
+        console.log('🔧 Found live tracks:', tracks.length);
+        
+        if (tracks.length > 0) {
+          // CRITICAL FIX: Use proper MediaStream constructor
+          let newRemoteStream;
+          
+          try {
+            // Try to create MediaStream with tracks array
+            newRemoteStream = new MediaStream(tracks);
+            console.log('✅ MediaStream created with tracks array');
+          } catch (constructorError) {
+            console.log('⚠️ MediaStream constructor with array failed, creating empty stream');
+            console.log('Constructor error:', constructorError.message);
+            // Fallback: create empty stream and add tracks manually
+            try {
+              newRemoteStream = new MediaStream();
+              tracks.forEach(track => {
+                newRemoteStream.addTrack(track);
+              });
+              console.log('✅ MediaStream created with addTrack method');
+            } catch (fallbackError) {
+              console.error('❌ Both MediaStream creation methods failed:', fallbackError);
+              return null;
+            }
+          }
+          
+          console.log('🔧 Created new remote stream:', {
+            id: newRemoteStream.id,
+            videoTracks: newRemoteStream.getVideoTracks().length,
+            audioTracks: newRemoteStream.getAudioTracks().length,
+            active: newRemoteStream.active,
+          });
+          
+          // Force enable all tracks
+          newRemoteStream.getTracks().forEach(track => {
+            if (!track.enabled) {
+              track.enabled = true;
+              console.log(`✅ Enabled ${track.kind} track in refreshed stream`);
+            }
+          });
+          
+          this.remoteStream = newRemoteStream;
+          this.onRemoteStream?.(this.remoteStream);
+          
+          console.log('✅ Remote stream refreshed and callback triggered');
+          return this.remoteStream;
+        }
+      }
+      
+      console.log('❌ No live tracks found to create remote stream');
+      return null;
+    } catch (error) {
+      console.error('❌ Error refreshing remote stream:', error);
+      console.error('Error details:', error.message, error.stack);
+      return null;
+    }
+  }
+
+  // CRITICAL: Ensure video senders are properly configured and transmitting
+  async ensureVideoSendersActive() {
+    console.log('🎥 ENSURING VIDEO SENDERS ARE ACTIVE...');
+    
+    if (!this.peerConnection || !this.localStream) {
+      console.log('⚠️ No peer connection or local stream');
+      return false;
+    }
+    
+    if (this.mode !== 'video') {
+      console.log('ℹ️ Not in video mode, skipping');
+      return true;
+    }
+    
+    try {
+      const senders = this.peerConnection.getSenders();
+      const videoSenders = senders.filter(s => s.track?.kind === 'video');
+      
+      console.log(`🎥 Found ${videoSenders.length} video senders`);
+      
+      if (videoSenders.length === 0) {
+        console.log('⚠️ No video senders found, adding video track...');
+        const videoTracks = this.localStream.getVideoTracks();
+        if (videoTracks.length > 0) {
+          this.peerConnection.addTrack(videoTracks[0], this.localStream);
+          console.log('✅ Video track added to peer connection');
+          return true;
+        } else {
+          console.log('❌ No video tracks in local stream');
+          return false;
+        }
+      }
+      
+      // Ensure all video senders are active
+      let allActive = true;
+      for (let i = 0; i < videoSenders.length; i++) {
+        const sender = videoSenders[i];
+        if (!sender.track) {
+          console.log(`⚠️ Video sender ${i} has no track`);
+          allActive = false;
+          continue;
+        }
+        
+        // Enable track
+        sender.track.enabled = true;
+        console.log(`✅ Video sender ${i} track enabled:`, sender.track.enabled);
+        
+        // Check and update parameters
+        const params = sender.getParameters();
+        console.log(`📊 Video sender ${i} parameters:`, {
+          encodings: params.encodings?.length || 0,
+          active: params.encodings?.[0]?.active,
+        });
+        
+        // Ensure encoding is active
+        if (params.encodings && params.encodings.length > 0) {
+          let needsUpdate = false;
+          params.encodings.forEach((encoding, idx) => {
+            if (encoding.active === false) {
+              encoding.active = true;
+              needsUpdate = true;
+              console.log(`✅ Activated encoding ${idx} for sender ${i}`);
+            }
+          });
+          
+          if (needsUpdate) {
+            await sender.setParameters(params);
+            console.log(`✅ Updated parameters for sender ${i}`);
+          }
+        }
+      }
+      
+      console.log('✅ All video senders checked and activated');
+      return allActive;
+    } catch (error) {
+      console.error('❌ Error ensuring video senders active:', error);
+      return false;
+    }
   }
 
   // Get connection stats
   getConnectionStats() {
-    return {
+    const stats = {
       connectionState: this.connectionState,
       iceConnectionState: this.iceConnectionState,
       isConnecting: this.isConnecting,
@@ -1743,7 +3690,42 @@ class WebRTCService {
       hasLocalStream: !!this.localStream,
       hasRemoteStream: !!this.remoteStream,
       callStartTime: this.callStartTime,
+      consultationId: this.consultationId,
+      isInitiator: this.isInitiator,
+      offerCreated: this.offerCreated,
+      signalingState: this.peerConnection?.signalingState,
+      hasRemoteDescription: !!this.peerConnection?.remoteDescription,
+      hasLocalDescription: !!this.peerConnection?.localDescription,
+      socketConnected: chatSocketService.getSocket()?.connected,
     };
+    
+    // Add stream details
+    if (this.localStream) {
+      const videoTracks = this.localStream.getVideoTracks();
+      const audioTracks = this.localStream.getAudioTracks();
+      stats.localStreamDetails = {
+        url: this.localStream.toURL(),
+        videoTracks: videoTracks.length,
+        audioTracks: audioTracks.length,
+        videoEnabled: videoTracks[0]?.enabled,
+        audioEnabled: audioTracks[0]?.enabled,
+      };
+    }
+    
+    if (this.remoteStream) {
+      const videoTracks = this.remoteStream.getVideoTracks();
+      const audioTracks = this.remoteStream.getAudioTracks();
+      stats.remoteStreamDetails = {
+        url: this.remoteStream.toURL(),
+        videoTracks: videoTracks.length,
+        audioTracks: audioTracks.length,
+        videoEnabled: videoTracks[0]?.enabled,
+        audioEnabled: audioTracks[0]?.enabled,
+      };
+    }
+    
+    console.log('📊 WebRTC Connection Stats:', stats);
+    return stats;
   }
 
   // Ensure WebRTC is initialized for incoming offers
@@ -1926,6 +3908,241 @@ class WebRTCService {
     }
 
     return recommendations;
+  }
+
+  // Ensure video tracks are enabled
+  ensureVideoTracksEnabled() {
+    console.log('🎥 Ensuring video tracks are enabled...');
+    
+    let localVideoEnabled = 0;
+    let remoteVideoEnabled = 0;
+    let remoteVideoMuted = 0;
+    
+    // Enable local video tracks
+    if (this.localStream) {
+      const videoTracks = this.localStream.getVideoTracks();
+      console.log(`🎥 Local stream has ${videoTracks.length} video track(s)`);
+      
+      videoTracks.forEach((track, index) => {
+        console.log(`🎥 Local video track ${index}:`, {
+          id: track.id,
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState,
+        });
+        
+        if (!track.enabled) {
+          track.enabled = true;
+          console.log(`✅ Enabled local video track ${index}`);
+        }
+        
+        if (track.enabled) {
+          localVideoEnabled++;
+        }
+      });
+    }
+    
+    // Enable remote video tracks
+    if (this.remoteStream) {
+      const videoTracks = this.remoteStream.getVideoTracks();
+      console.log(`🎥 Remote stream has ${videoTracks.length} video track(s)`);
+      
+      videoTracks.forEach((track, index) => {
+        console.log(`🎥 Remote video track ${index}:`, {
+          id: track.id,
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState,
+        });
+        
+        if (!track.enabled) {
+          track.enabled = true;
+          console.log(`✅ Enabled remote video track ${index}`);
+        }
+        
+        if (track.enabled) {
+          remoteVideoEnabled++;
+        }
+        
+        // CRITICAL FIX: Track muted status
+        if (track.muted) {
+          remoteVideoMuted++;
+          console.log(`⚠️ Remote video track ${index} is MUTED (sender-side issue)`);
+        }
+      });
+      
+      // CRITICAL FIX: If remote stream exists but has no video tracks, try to refresh
+      if (videoTracks.length === 0 && this.mode === 'video') {
+        console.log('⚠️ Remote stream has no video tracks, attempting refresh...');
+        setTimeout(() => {
+          this.forceRefreshRemoteStream().catch(err => {
+            console.error('❌ Failed to refresh remote stream:', err);
+          });
+        }, 500);
+      }
+    }
+    
+    console.log('🎥 Video tracks status:', {
+      localEnabled: localVideoEnabled,
+      remoteEnabled: remoteVideoEnabled,
+      remoteMuted: remoteVideoMuted,
+      mode: this.mode,
+    });
+    
+    // If we're in video mode but no remote video tracks are enabled, log warning
+    if (this.mode === 'video' && remoteVideoEnabled === 0 && this.remoteStream) {
+      console.log('⚠️ WARNING: Video mode but no remote video tracks enabled!');
+      console.log('🔍 Remote stream details:', {
+        id: this.remoteStream.id,
+        active: this.remoteStream.active,
+        totalTracks: this.remoteStream.getTracks().length,
+        videoTracks: this.remoteStream.getVideoTracks().length,
+        audioTracks: this.remoteStream.getAudioTracks().length,
+      });
+    }
+    
+    // CRITICAL FIX: If remote video is muted, try to refresh stream
+    if (remoteVideoMuted > 0) {
+      console.log('🔄 Remote video is muted, attempting stream refresh...');
+      setTimeout(() => {
+        this.forceRefreshRemoteStream().catch(err => {
+          console.error('❌ Failed to refresh remote stream:', err);
+        });
+      }, 1000);
+    }
+  }
+
+  // Log ICE candidate status for debugging
+  logIceCandidateStatus() {
+    if (!this.peerConnection) return;
+    
+    console.log('🧊 ICE Candidate Status:');
+    console.log('  - ICE Connection State:', this.peerConnection.iceConnectionState);
+    console.log('  - ICE Gathering State:', this.peerConnection.iceGatheringState);
+    console.log('  - Signaling State:', this.peerConnection.signalingState);
+    console.log('  - Connection State:', this.peerConnection.connectionState);
+    
+    // Get stats if available
+    if (this.peerConnection.getStats) {
+      this.peerConnection.getStats(null).then(stats => {
+        let candidatePairs = 0;
+        let activeCandidatePair = null;
+        
+        stats.forEach(report => {
+          if (report.type === 'candidate-pair') {
+            candidatePairs++;
+            if (report.state === 'succeeded') {
+              activeCandidatePair = report;
+            }
+          }
+        });
+        
+        console.log('🧊 ICE Stats:');
+        console.log('  - Total candidate pairs:', candidatePairs);
+        console.log('  - Active candidate pair:', activeCandidatePair ? 'Yes' : 'No');
+        
+        if (activeCandidatePair) {
+          console.log('  - Active pair details:', {
+            state: activeCandidatePair.state,
+            nominated: activeCandidatePair.nominated,
+            bytesSent: activeCandidatePair.bytesSent,
+            bytesReceived: activeCandidatePair.bytesReceived,
+          });
+        }
+      }).catch(err => {
+        console.log('⚠️ Could not get ICE stats:', err.message);
+      });
+    }
+  }
+
+  // Force ICE restart to recover from stuck checking state
+  async forceIceRestart() {
+    if (!this.peerConnection) {
+      console.log('⚠️ No peer connection to restart ICE');
+      return;
+    }
+
+    try {
+      console.log('🔄 Forcing ICE restart...');
+      
+      // Restart ICE
+      this.peerConnection.restartIce();
+      
+      // If we're the initiator, create a new offer with iceRestart
+      if (this.isInitiator) {
+        console.log('🔄 Creating new offer with ICE restart...');
+        const offer = await this.peerConnection.createOffer({ iceRestart: true });
+        await this.peerConnection.setLocalDescription(offer);
+        
+        // Send the new offer
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('webrtc:offer', {
+            consultationId: this.consultationId,
+            offer: offer,
+            from: 'mobile-client',
+            timestamp: new Date().toISOString(),
+          });
+          console.log('✅ ICE restart offer sent');
+        }
+      }
+      
+      console.log('✅ ICE restart initiated');
+      this.onNotification?.('Reconnecting...', 'info');
+    } catch (error) {
+      console.error('❌ ICE restart failed:', error);
+      this.onNotification?.('Reconnection failed', 'error');
+    }
+  }
+  
+  // CRITICAL: Start monitoring video track state to prevent auto-disable - OPTIMIZED
+  startVideoTrackMonitoring() {
+    if (this.videoTrackMonitorInterval) {
+      clearInterval(this.videoTrackMonitorInterval);
+    }
+    
+    // CRITICAL: Wait 5 seconds before starting monitoring
+    // This allows WebRTC to initialize smoothly without interference
+    console.log('📹 Scheduling video track monitoring to start in 5 seconds...');
+    
+    setTimeout(() => {
+      console.log('📹 Starting video track monitoring now...');
+      
+      this.videoTrackMonitorInterval = setInterval(() => {
+        if (!this.localStream || this.mode !== 'video') {
+          return;
+        }
+        
+        const videoTracks = this.localStream.getVideoTracks();
+        if (videoTracks.length === 0) {
+          return;
+        }
+        
+        videoTracks.forEach((track, index) => {
+          // Only re-enable if track is disabled but should be enabled
+          if (!track.enabled && !this.isVideoManuallyDisabled) {
+            console.log(`⚠️ AUTO-DISABLE DETECTED! Video track ${index} re-enabling...`);
+            track.enabled = true;
+            
+            // Notify callback to update UI
+            if (this.onLocalStream) {
+              this.onLocalStream(this.localStream);
+            }
+          }
+        });
+      }, 3000); // Check every 3 seconds (less aggressive)
+      
+      console.log('✅ Video track monitoring started');
+    }, 5000); // Wait 5 seconds before starting
+  }
+  
+  // CRITICAL: Stop monitoring video track state
+  stopVideoTrackMonitoring() {
+    if (this.videoTrackMonitorInterval) {
+      clearInterval(this.videoTrackMonitorInterval);
+      this.videoTrackMonitorInterval = null;
+      console.log('✅ Video track monitoring stopped');
+    }
   }
 }
 

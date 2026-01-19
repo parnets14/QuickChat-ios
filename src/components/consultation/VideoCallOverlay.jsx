@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,7 @@ import {
   Dimensions,
   StatusBar,
 } from 'react-native';
-import { RTCView } from '../../services/webrtcMock';
+import { RTCView } from 'react-native-webrtc';
 import Icon from '../../components/common/Icon';
 import { COLORS, SPACING, FONT_SIZES } from '../../config/constants';
 
@@ -27,6 +27,39 @@ const VideoCallOverlay = ({
 }) => {
   const [isLocalVideoMinimized, setIsLocalVideoMinimized] = useState(false);
   const [showControls, setShowControls] = useState(true);
+  const [localStreamKey, setLocalStreamKey] = useState(0);
+  const [remoteStreamKey, setRemoteStreamKey] = useState(0);
+  
+  // Force re-render when streams change
+  useEffect(() => {
+    if (localStream) {
+      console.log('📹 Local stream updated, forcing re-render');
+      
+      // Small delay to ensure stream is ready
+      setTimeout(() => {
+        setLocalStreamKey(prev => prev + 1);
+        
+        // Ensure video track is enabled
+        const videoTracks = localStream.getVideoTracks();
+        if (videoTracks.length > 0 && !isVideoOff) {
+          videoTracks[0].enabled = true;
+          console.log('📹 Local video track enabled:', videoTracks[0].enabled);
+          console.log('📹 Local video track readyState:', videoTracks[0].readyState);
+        }
+      }, 100);
+    }
+  }, [localStream, isVideoOff]);
+  
+  useEffect(() => {
+    if (remoteStream) {
+      console.log('📹 Remote stream updated, forcing re-render');
+      
+      // Small delay to ensure stream is ready
+      setTimeout(() => {
+        setRemoteStreamKey(prev => prev + 1);
+      }, 100);
+    }
+  }, [remoteStream]);
   
   const toggleControls = () => {
     setShowControls(!showControls);
@@ -54,10 +87,12 @@ const VideoCallOverlay = ({
       >
         {remoteStream ? (
           <RTCView
+            key={`remote-${remoteStreamKey}`}
             streamURL={remoteStream.toURL()}
             style={styles.remoteVideo}
             objectFit="cover"
             mirror={false}
+            zOrder={0}
           />
         ) : (
           <View style={styles.noVideoContainer}>
@@ -82,10 +117,12 @@ const VideoCallOverlay = ({
           activeOpacity={0.8}
         >
           <RTCView
+            key={`local-${localStreamKey}`}
             streamURL={localStream.toURL()}
             style={styles.localVideo}
             objectFit="cover"
             mirror={true}
+            zOrder={1}
           />
         </TouchableOpacity>
       )}
@@ -107,7 +144,10 @@ const VideoCallOverlay = ({
             {/* Mute Button */}
             <TouchableOpacity
               style={[styles.controlButton, isMuted && styles.activeControlButton]}
-              onPress={onToggleMute}
+              onPress={() => {
+                console.log('🎤 Mute toggle pressed');
+                onToggleMute && onToggleMute();
+              }}
             >
               <Icon
                 name={isMuted ? "mic-off" : "mic"}
@@ -119,7 +159,10 @@ const VideoCallOverlay = ({
             {/* Video Toggle Button */}
             <TouchableOpacity
               style={[styles.controlButton, isVideoOff && styles.activeControlButton]}
-              onPress={onToggleVideo}
+              onPress={() => {
+                console.log('📹 Video toggle pressed');
+                onToggleVideo && onToggleVideo();
+              }}
             >
               <Icon
                 name={isVideoOff ? "videocam-off" : "videocam"}
@@ -132,7 +175,10 @@ const VideoCallOverlay = ({
             {!isVideoOff && (
               <TouchableOpacity
                 style={styles.controlButton}
-                onPress={onSwitchCamera}
+                onPress={() => {
+                  console.log('🔄 Switch camera pressed');
+                  onSwitchCamera && onSwitchCamera();
+                }}
               >
                 <Icon
                   name="flip-camera-ios"
@@ -145,11 +191,14 @@ const VideoCallOverlay = ({
             {/* End Call Button */}
             <TouchableOpacity
               style={[styles.controlButton, styles.endCallButton]}
-              onPress={onEndCall}
+              onPress={() => {
+                console.log('📞 End call pressed');
+                onEndCall && onEndCall();
+              }}
             >
               <Icon
                 name="call-end"
-                size={28}
+                size={32}
                 color={COLORS.surface}
               />
             </TouchableOpacity>

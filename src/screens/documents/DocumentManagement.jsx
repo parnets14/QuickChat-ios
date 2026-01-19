@@ -171,7 +171,7 @@ const DocumentManagement = ({ navigation }) => {
             } else if (fixedUrl) {
               // Fix localhost URLs
               fixedUrl = fixedUrl.replace(
-                'http://localhost:5001',
+                'https://skillhub-a00h.onrender.com',
                 API_BASE_URL.replace('/api', ''),
               );
             }

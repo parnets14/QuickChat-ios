@@ -7,6 +7,7 @@ import {
   Animated,
 } from 'react-native';
 import VectorIcon from '../common/VectorIcon';
+import webrtcService from '../../services/webrtcService';
 import {
   COLORS,
   SPACING,
@@ -28,6 +29,13 @@ const CallControls = ({
   isConnecting = false,
 }) => {
   const [pulseAnim] = useState(new Animated.Value(1));
+  const [isSpeakerOn, setIsSpeakerOn] = useState(false);
+
+  // Initialize speaker state
+  useEffect(() => {
+    const audioRoute = webrtcService.getCurrentAudioRoute();
+    setIsSpeakerOn(audioRoute.isSpeakerOn);
+  }, []);
 
   // Pulse animation for connecting state
   useEffect(() => {
@@ -50,6 +58,15 @@ const CallControls = ({
       return () => pulse.stop();
     }
   }, [isConnecting, pulseAnim]);
+
+  const handleToggleSpeaker = async () => {
+    try {
+      const newSpeakerState = await webrtcService.toggleSpeaker();
+      setIsSpeakerOn(newSpeakerState);
+    } catch (error) {
+      console.error('Error toggling speaker:', error);
+    }
+  };
 
   const formatDuration = seconds => {
     const mins = Math.floor(seconds / 60);
@@ -122,6 +139,23 @@ const CallControls = ({
             name={isMuted ? 'mic-off' : 'mic'}
             size={24}
             color={isMuted ? COLORS.white : COLORS.primary}
+          />
+        </TouchableOpacity>
+
+        {/* Speaker Button */}
+        <TouchableOpacity
+          style={[
+            styles.controlButton,
+            isSpeakerOn && styles.controlButtonActive,
+            isConnecting && styles.controlButtonDisabled,
+          ]}
+          onPress={handleToggleSpeaker}
+          disabled={isConnecting}
+        >
+          <VectorIcon
+            name={isSpeakerOn ? 'volume-up' : 'volume-down'}
+            size={24}
+            color={isSpeakerOn ? COLORS.white : COLORS.primary}
           />
         </TouchableOpacity>
 

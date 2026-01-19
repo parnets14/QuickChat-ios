@@ -16,8 +16,8 @@ const NETWORK_CONFIG = {
     },
     // Localhost for testing
     localhost: {
-      baseUrl: 'http://localhost:5001/api',
-      socketUrl: 'http://localhost:5001',
+      baseUrl: 'https://skillhub-a00h.onrender.com/api',
+      socketUrl: 'https://skillhub-a00h.onrender.com',
     },
   },
   // Production URLs
@@ -86,6 +86,7 @@ export const fixImageUrl = url => {
     url.includes('localhost:5001') ||
     url.includes('192.168.1.60:5001') ||
     url.includes('192.168.0.127:5001') ||
+    url.includes('192.168.1.39:5001') ||
     url.includes('10.0.2.2:5001')
   ) {
     const oldPattern =
