@@ -3,6 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { Modal, Animated } from 'react-native';
 import IncomingCallScreen from '../call/IncomingCallScreen';
+import CallCutModal from '../call/CallCutModal';
 import incomingCallService from '../../services/incomingCallService';
 import {
   selectIsAuthenticated,
@@ -17,6 +18,10 @@ const IncomingCallProvider = ({ children }) => {
   const [showIncomingCall, setShowIncomingCall] = useState(false);
   const [callData, setCallData] = useState(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
+
+  // Call cut modal state
+  const [showCallCutModal, setShowCallCutModal] = useState(false);
+  const [callCutData, setCallCutData] = useState(null);
 
   useEffect(() => {
     // CRITICAL FIX: Only initialize incoming call service when user is authenticated
@@ -70,16 +75,46 @@ const IncomingCallProvider = ({ children }) => {
     setShowIncomingCall(true);
   };
 
-  const handleCallCancelled = () => {
-    console.log('📞 IncomingCallProvider: Call was cancelled');
+  const handleCallCancelled = (data) => {
+    console.log('📞 IncomingCallProvider: Call was cancelled', data);
     setShowIncomingCall(false);
     setCallData(null);
+
+    // Show call cut modal with cancellation info
+    if (data) {
+      setCallCutData({
+        cancelledByName: data.cancelledByName || 'Other party',
+        cancelledByRole: data.cancelledBy || 'user',
+        reason: data.reason || 'manual_cancel',
+      });
+      setShowCallCutModal(true);
+
+      // Auto-close modal after 3 seconds
+      setTimeout(() => {
+        setShowCallCutModal(false);
+        setCallCutData(null);
+      }, 3000);
+    }
   };
 
-  const handleCallTimeout = () => {
-    console.log('📞 IncomingCallProvider: Call timed out');
+  const handleCallTimeout = (data) => {
+    console.log('📞 IncomingCallProvider: Call timed out', data);
     setShowIncomingCall(false);
     setCallData(null);
+
+    // Show call cut modal for timeout
+    setCallCutData({
+      cancelledByName: 'System',
+      cancelledByRole: 'system',
+      reason: data?.reason || 'timeout',
+    });
+    setShowCallCutModal(true);
+
+    // Auto-close modal after 3 seconds
+    setTimeout(() => {
+      setShowCallCutModal(false);
+      setCallCutData(null);
+    }, 3000);
   };
 
   const handleCallAccepted = acceptedCallData => {
@@ -179,6 +214,18 @@ const IncomingCallProvider = ({ children }) => {
           </Animated.View>
         )}
       </Modal>
+
+      {/* Call Cut Modal */}
+      <CallCutModal
+        visible={showCallCutModal}
+        cancelledByName={callCutData?.cancelledByName}
+        cancelledByRole={callCutData?.cancelledByRole}
+        reason={callCutData?.reason}
+        onClose={() => {
+          setShowCallCutModal(false);
+          setCallCutData(null);
+        }}
+      />
     </>
   );
 };

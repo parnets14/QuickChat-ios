@@ -20,6 +20,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import VectorIcon from '../../components/common/VectorIcon';
 import CallEndedModal from '../../components/CallEndedModal';
+import CallCutModal from '../../components/call/CallCutModal';
 // IncomingCallModal removed - handled by global IncomingCallProvider
 
 // Conditional WebRTC import with fallback
@@ -51,6 +52,7 @@ import {
   startConsultation,
   endConsultation,
 } from '../../store/actions/consultationActions';
+import { getWalletBalance } from '../../store/actions/walletActions';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import MessageBubble from '../../components/chat/MessageBubble';
@@ -164,6 +166,10 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     message: 'The consultation has been ended by the other party',
     showRatingButton: false,
   });
+
+  // Call cut modal state
+  const [showCallCutModal, setShowCallCutModal] = useState(false);
+  const [callCutData, setCallCutData] = useState(null);
 
   // Refs
   const flatListRef = useRef(null);
@@ -530,23 +536,135 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
       // Check if call was established and should show rating (match web app logic)
       const callDuration = callStartTime ? Date.now() - callStartTime : 0;
-      const callWasEstablished =
-        (clientAccepted || providerAccepted) && callDuration > 10000;
+      const wasConnected = connectionState === 'connected';
+      
+      // Show rating if call was connected (no minimum duration for connected calls)
+      const callWasEstablished = wasConnected || 
+        ((clientAccepted || providerAccepted) && callDuration > 5000);
 
       console.log('📞 MOBILE: Consultation ended - rating decision:', {
         callDuration,
         callWasEstablished,
         activeConsultationId,
         willShowRating: callWasEstablished && activeConsultationId,
+        reason: data.reason,
       });
 
-      // Show custom modal instead of navigation
+      // Check if call ended due to wallet exhaustion
+      const isWalletExhausted = data.reason === 'wallet_exhausted' || data.reason === 'insufficient_funds';
+
+      // 💰 REFRESH WALLET BALANCE after call ends
+      console.log('💰 Refreshing wallet balance after call ended...');
+      dispatch(getWalletBalance());
+
+      // Show custom modal with appropriate message
       setCallEndedData({
-        title: 'Call Ended',
-        message: 'The consultation has been ended by the other party',
+        title: isWalletExhausted ? '💰 Wallet Balance Exhausted' : 'Call Ended',
+        message: isWalletExhausted 
+          ? `Your wallet balance has been exhausted. The call has ended automatically.\n\nCall Duration: ${data.duration || 0} minutes\nAmount Charged: ₹${data.finalAmount || 0}\nRemaining Balance: ₹${data.finalBalance || 0}`
+          : 'The consultation has been ended by the other party',
         showRatingButton: callWasEstablished && activeConsultationId,
+        showAddMoneyButton: isWalletExhausted, // Show "Add Money" button
       });
       setShowCallEndedModal(true);
+    });
+
+    // Handle call cancellation during ringing phase
+    socket.on('consultation:cancelled', data => {
+      console.log('📞 MOBILE: Call cancelled during ringing', data);
+      
+      // Check if call was established and should show rating
+      const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+      const wasConnected = connectionState === 'connected';
+      
+      // Show rating if call was connected (no minimum duration for connected calls)
+      const callWasEstablished = wasConnected || 
+        ((clientAccepted || providerAccepted) && callDuration > 5000);
+
+      console.log('📞 MOBILE: Call cancelled - rating decision:', {
+        callDuration,
+        callWasEstablished,
+        activeConsultationId,
+        willShowRating: callWasEstablished && activeConsultationId,
+      });
+
+      if (callWasEstablished && activeConsultationId) {
+        // Show call ended modal with rating option
+        setCallEndedData({
+          title: 'Call Ended',
+          message: 'The call was ended by the other party',
+          showRatingButton: true,
+        });
+        setShowCallEndedModal(true);
+      } else {
+        // Show call cut modal for short/unanswered calls
+        setCallCutData({
+          cancelledByName: data.cancelledByName || 'Other party',
+          cancelledByRole: data.cancelledBy || 'user',
+          reason: data.reason || 'manual_cancel',
+        });
+        setShowCallCutModal(true);
+
+        // Auto-close and navigate after 3 seconds
+        setTimeout(() => {
+          setShowCallCutModal(false);
+          setCallCutData(null);
+          cleanup();
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+          });
+        }, 3000);
+      }
+    });
+
+    // Handle call rejection (when receiver declines)
+    socket.on('consultation:call-rejected', data => {
+      console.log('📞 MOBILE: Call rejected by receiver', data);
+      
+      // Check if call was established and should show rating
+      const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+      const wasConnected = connectionState === 'connected';
+      
+      // Show rating if call was connected (no minimum duration for connected calls)
+      const callWasEstablished = wasConnected || 
+        ((clientAccepted || providerAccepted) && callDuration > 5000);
+
+      console.log('📞 MOBILE: Call rejected - rating decision:', {
+        callDuration,
+        callWasEstablished,
+        activeConsultationId,
+        willShowRating: callWasEstablished && activeConsultationId,
+      });
+
+      if (callWasEstablished && activeConsultationId) {
+        // Show call ended modal with rating option
+        setCallEndedData({
+          title: 'Call Ended',
+          message: 'The call was ended',
+          showRatingButton: true,
+        });
+        setShowCallEndedModal(true);
+      } else {
+        // Show call cut modal for rejected calls
+        setCallCutData({
+          cancelledByName: data.rejectedByName || data.cancelledByName || 'Provider',
+          cancelledByRole: data.rejectedBy || data.cancelledBy || 'provider',
+          reason: 'rejected',
+        });
+        setShowCallCutModal(true);
+
+        // Auto-close and navigate after 3 seconds
+        setTimeout(() => {
+          setShowCallCutModal(false);
+          setCallCutData(null);
+          cleanup();
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+          });
+        }, 3000);
+      }
     });
     });
 
@@ -689,11 +807,26 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     });
 
     socket.on('billing:terminated', data => {
-      // Show custom modal instead of Alert
+      // Check if call was established and should show rating
+      const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+      const wasConnected = connectionState === 'connected';
+      
+      // Show rating if call was connected (no minimum duration for connected calls)
+      const callWasEstablished = wasConnected || 
+        ((clientAccepted || providerAccepted) && callDuration > 5000);
+
+      console.log('📞 MOBILE: Billing terminated - rating decision:', {
+        callDuration,
+        callWasEstablished,
+        activeConsultationId,
+        willShowRating: callWasEstablished && activeConsultationId,
+      });
+
+      // Show custom modal with rating option if call was established
       setCallEndedData({
         title: 'Consultation Ended',
         message: 'Your consultation has been terminated due to insufficient balance',
-        showRatingButton: false,
+        showRatingButton: callWasEstablished && activeConsultationId,
       });
       setShowCallEndedModal(true);
     });
@@ -848,6 +981,33 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         setShowCallControls(false);
         setIsConnecting(false);
         showNotification('Call disconnected', 'warning');
+
+        // Check if call was established and should show rating
+        const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+        const wasConnected = state === 'connected' || connectionState === 'connected';
+        
+        // Show rating if call was connected (no minimum duration for connected calls)
+        const callWasEstablished = wasConnected || 
+          ((clientAccepted || providerAccepted) && callDuration > 5000);
+
+        console.log('📞 MOBILE: Call disconnected - rating decision:', {
+          callDuration,
+          callWasEstablished,
+          activeConsultationId,
+          willShowRating: callWasEstablished && activeConsultationId,
+        });
+
+        // If call was established, show rating option after a delay
+        if (callWasEstablished && activeConsultationId) {
+          setTimeout(() => {
+            setCallEndedData({
+              title: 'Call Disconnected',
+              message: 'The call was disconnected',
+              showRatingButton: true,
+            });
+            setShowCallEndedModal(true);
+          }, 2000); // Wait 2 seconds to see if it reconnects
+        }
       } else if (state === 'failed') {
         console.log('📞 MOBILE UI: Call failed');
         setShowCallControls(false);
@@ -859,6 +1019,33 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           console.log('📞 MOBILE: Call failed - clearing connection timeout');
           clearTimeout(connectionTimeoutRef.current);
           connectionTimeoutRef.current = null;
+        }
+
+        // Check if call was established and should show rating
+        const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+        const wasConnected = connectionState === 'connected';
+        
+        // Show rating if call was connected (no minimum duration for connected calls)
+        const callWasEstablished = wasConnected || 
+          ((clientAccepted || providerAccepted) && callDuration > 5000);
+
+        console.log('📞 MOBILE: Call failed - rating decision:', {
+          callDuration,
+          callWasEstablished,
+          activeConsultationId,
+          willShowRating: callWasEstablished && activeConsultationId,
+        });
+
+        // If call was established, show rating option
+        if (callWasEstablished && activeConsultationId) {
+          setTimeout(() => {
+            setCallEndedData({
+              title: 'Call Failed',
+              message: 'The call connection failed',
+              showRatingButton: true,
+            });
+            setShowCallEndedModal(true);
+          }, 1000);
         }
       }
     };
@@ -1313,19 +1500,61 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
   // Handle call ended modal close
   const handleCallEndedModalClose = () => {
+    console.log('🔔 MOBILE: CallEndedModal Close button clicked');
+    console.log('🔔 MOBILE: callEndedData:', callEndedData);
+    console.log('🔔 MOBILE: activeConsultationId:', activeConsultationId);
+    
     setShowCallEndedModal(false);
     
     // Navigate based on whether rating is needed
-    if (callEndedData.showRatingButton) {
-      // Don't navigate yet, wait for user to rate or close
+    if (callEndedData.showRatingButton && activeConsultationId) {
+      console.log('✅ MOBILE: Should show rating screen - preparing navigation...');
+      
+      // Navigate to rating screen
       setTimeout(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+        // Determine who is being rated based on current user role
+        const participantName = isProvider 
+          ? (clientName || currentConsultation?.client?.name || 'Client')
+          : (providerName || currentConsultation?.provider?.name || 'Provider');
+        
+        const participantPhoto = isProvider
+          ? (currentConsultation?.client?.photo || route.params?.clientPhoto)
+          : (currentConsultation?.provider?.photo || route.params?.providerPhoto);
+        
+        const participantId = isProvider
+          ? (currentConsultation?.client?._id || currentConsultation?.client?.id)
+          : (currentConsultation?.provider?._id || currentConsultation?.provider?.id || providerId);
+
+        console.log('📊 MOBILE: Navigating to rating screen from modal close:', {
+          isProvider,
+          participantName,
+          participantId,
+          consultationId: activeConsultationId,
+          callMode,
         });
-      }, 500);
+
+        try {
+          navigation.navigate('RatingScreen', {
+            consultationId: activeConsultationId,
+            participantName,
+            participantPhoto,
+            participantId,
+            consultationType: callMode,
+            isProvider, // Pass role so rating screen knows who is rating
+          });
+          console.log('✅ MOBILE: Navigation to RatingScreen called successfully');
+        } catch (error) {
+          console.error('❌ MOBILE: Error navigating to RatingScreen:', error);
+        }
+      }, 300);
     } else {
-      // Navigate immediately for short calls
+      console.log('❌ MOBILE: Not showing rating - navigating to search screen');
+      console.log('   Reason:', {
+        showRatingButton: callEndedData.showRatingButton,
+        hasConsultationId: !!activeConsultationId,
+      });
+      
+      // Navigate to search screen for short calls or when no rating needed
       setTimeout(() => {
         navigation.reset({
           index: 0,
@@ -1337,51 +1566,116 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
   // Handle rate consultation from modal
   const handleRateConsultation = () => {
+    console.log('⭐ MOBILE: Rate Consultation button clicked');
+    console.log('⭐ MOBILE: activeConsultationId:', activeConsultationId);
+    
     setShowCallEndedModal(false);
     
     setTimeout(() => {
-      navigation.navigate('RatingScreen', {
+      // Determine who is being rated based on current user role
+      const participantName = isProvider 
+        ? (clientName || currentConsultation?.client?.name || 'Client')
+        : (providerName || currentConsultation?.provider?.name || 'Provider');
+      
+      const participantPhoto = isProvider
+        ? (currentConsultation?.client?.photo || route.params?.clientPhoto)
+        : (currentConsultation?.provider?.photo || route.params?.providerPhoto);
+      
+      const participantId = isProvider
+        ? (currentConsultation?.client?._id || currentConsultation?.client?.id)
+        : (currentConsultation?.provider?._id || currentConsultation?.provider?.id || providerId);
+
+      console.log('📊 MOBILE: Navigating to rating screen from Rate button:', {
+        isProvider,
+        participantName,
+        participantId,
         consultationId: activeConsultationId,
-        providerName: route.params?.providerName,
-        providerPhoto: route.params?.providerPhoto,
-        consultationType: callMode,
+        callMode,
       });
+
+      try {
+        navigation.navigate('RatingScreen', {
+          consultationId: activeConsultationId,
+          participantName,
+          participantPhoto,
+          participantId,
+          consultationType: callMode,
+          isProvider, // Pass role so rating screen knows who is rating
+        });
+        console.log('✅ MOBILE: Navigation to RatingScreen called successfully');
+      } catch (error) {
+        console.error('❌ MOBILE: Error navigating to RatingScreen:', error);
+      }
     }, 300);
   };
 
   // End consultation like web app
   const handleEndConsultation = async () => {
     try {
+      // IMPORTANT: Capture these values BEFORE cleanup
+      const wasClientAccepted = clientAccepted;
+      const wasProviderAccepted = providerAccepted;
+      const wasCallStartTime = callStartTime;
+      const wasConnectionState = connectionState;
+      
       console.log('📞 MOBILE: Ending consultation...', {
         activeConsultationId,
-        callStartTime,
-        clientAccepted,
-        providerAccepted,
-        connectionState,
+        callStartTime: wasCallStartTime,
+        clientAccepted: wasClientAccepted,
+        providerAccepted: wasProviderAccepted,
+        connectionState: wasConnectionState,
       });
 
+      // 💰 REFRESH WALLET BALANCE when ending call
+      console.log('💰 Refreshing wallet balance after ending call...');
+      dispatch(getWalletBalance());
+
       // Check if call was established and should show rating
-      const callDuration = callStartTime ? Date.now() - callStartTime : 0;
-      const callWasEstablished =
-        (clientAccepted || providerAccepted) && callDuration > 10000;
+      const callDuration = wasCallStartTime ? Date.now() - wasCallStartTime : 0;
+      const wasConnected = wasConnectionState === 'connected';
+      
+      // Show rating if call was connected (no minimum duration required for connected calls)
+      // OR if call was accepted and lasted > 5 seconds
+      const callWasEstablished = wasConnected || 
+        ((wasClientAccepted || wasProviderAccepted) && callDuration > 5000);
 
       console.log('📞 MOBILE: Call duration and rating decision:', {
         callDuration,
+        callDurationSeconds: Math.floor(callDuration / 1000),
+        wasClientAccepted,
+        wasProviderAccepted,
+        wasConnected,
         callWasEstablished,
         willShowRating: callWasEstablished && activeConsultationId,
       });
 
-      // CRITICAL: End consultation via WebRTC service first to emit consultation:end event
-      // This ensures both sides are notified that the call has ended
-      if (webrtcService.consultationId && connectionState !== 'new') {
-        console.log('📞 MOBILE: Ending consultation via WebRTC service...');
-        webrtcService.endConsultation();
-      }
+      // Check if call is still in ringing phase (not answered yet)
+      const isStillRinging = !wasClientAccepted && !wasProviderAccepted && wasConnectionState === 'new';
 
-      // Then end via Redux action for local state management
-      if (activeConsultationId) {
-        console.log('📞 MOBILE: Ending consultation via Redux action...');
-        await dispatch(endConsultation(activeConsultationId));
+      if (isStillRinging && activeConsultationId) {
+        // Call is still ringing - emit cancel event instead of end
+        console.log('📞 MOBILE: Call still ringing, sending cancel event...');
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:cancel', {
+            consultationId: activeConsultationId,
+          });
+        }
+      } else {
+        // CRITICAL: End consultation via WebRTC service first to emit consultation:end event
+        // This ensures both sides are notified that the call has ended
+        if (webrtcService.consultationId && wasConnectionState !== 'new') {
+          console.log('📞 MOBILE: Ending consultation via WebRTC service...');
+          // CRITICAL FIX: Await the endConsultation call to ensure billing API is called
+          await webrtcService.endConsultation();
+          console.log('✅ MOBILE: WebRTC endConsultation completed (billing processed)');
+        }
+
+        // Then end via Redux action for local state management
+        if (activeConsultationId) {
+          console.log('📞 MOBILE: Ending consultation via Redux action...');
+          await dispatch(endConsultation(activeConsultationId));
+        }
       }
 
       // Cleanup local resources
@@ -1389,21 +1683,40 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
       // Show rating screen for established calls, otherwise navigate to SearchScreen
       if (callWasEstablished && activeConsultationId) {
-        console.log('📞 MOBILE: Navigating to rating screen...');
+        console.log('📞 MOBILE: ✅ SHOWING RATING SCREEN - Call was established');
+        
+        // Determine who is being rated based on current user role
+        const participantName = isProvider 
+          ? (clientName || currentConsultation?.client?.name || 'Client')
+          : (providerName || currentConsultation?.provider?.name || 'Provider');
+        
+        const participantPhoto = isProvider
+          ? (currentConsultation?.client?.photo || route.params?.clientPhoto)
+          : (currentConsultation?.provider?.photo || route.params?.providerPhoto);
+        
+        const participantId = isProvider
+          ? (currentConsultation?.client?._id || currentConsultation?.client?.id)
+          : (currentConsultation?.provider?._id || currentConsultation?.provider?.id || providerId);
+
         setTimeout(() => {
           navigation.navigate('RatingScreen', {
             consultationId: activeConsultationId,
-            providerName:
-              currentConsultation?.provider?.name || route.params?.providerName,
-            providerPhoto:
-              currentConsultation?.provider?.photo ||
-              route.params?.providerPhoto,
-            consultationType: mode, // Pass consultation type for rating modal
+            participantName,
+            participantPhoto,
+            participantId,
+            consultationType: mode,
+            isProvider, // Pass role so rating screen knows who is rating
           });
         }, 500);
       } else {
         // Navigate directly to SearchScreen for short calls
-        console.log('📞 MOBILE: Navigating directly to SearchScreen...');
+        console.log('📞 MOBILE: ❌ NOT showing rating - Call was too short or not established', {
+          callDuration,
+          callDurationSeconds: Math.floor(callDuration / 1000),
+          wasClientAccepted,
+          wasProviderAccepted,
+          wasConnected,
+        });
         // Use reset to SearchScreen instead of navigate to avoid navigation errors
         navigation.reset({
           index: 0,
@@ -2248,17 +2561,90 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         {/* Video views for video calls - takes full screen */}
         {callMode === 'video' && renderVideoViews()}
 
-        {/* Audio call interface - show minimal video area */}
+        {/* Audio call interface - Enhanced beautiful UI */}
         {callMode === 'audio' && (
           <View style={styles.audioCallContainer}>
-            <View style={styles.audioCallHeader}>
-              <VectorIcon name="call" size={48} color={COLORS.primary} />
-              <Text style={styles.audioCallTitle}>Audio Call</Text>
-              <Text style={styles.audioCallSubtitle}>
-                {connectionState === 'connected'
-                  ? 'Connected'
-                  : 'Connecting...'}
+            {/* Animated Background Circles */}
+            <View style={styles.audioCallBackground}>
+              <View style={[styles.pulseCircle, styles.pulseCircle1]} />
+              <View style={[styles.pulseCircle, styles.pulseCircle2]} />
+              <View style={[styles.pulseCircle, styles.pulseCircle3]} />
+            </View>
+
+            {/* Main Content */}
+            <View style={styles.audioCallContent}>
+              {/* Avatar Section */}
+              <View style={styles.audioAvatarContainer}>
+                <View style={styles.audioAvatar}>
+                  <Text style={styles.audioAvatarText}>
+                    {(providerName || clientName || 'P').charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                {/* Status Indicator */}
+                <View style={[
+                  styles.audioStatusIndicator,
+                  connectionState === 'connected' && styles.audioStatusConnected
+                ]} />
+              </View>
+
+              {/* Name and Status */}
+              <Text style={styles.audioCallName}>
+                {providerName || clientName || 'Partner'}
               </Text>
+              <Text style={styles.audioCallStatus}>
+                {connectionState === 'connected' ? (
+                  <>
+                    <VectorIcon name="checkmark-circle" size={16} color="#10B981" />
+                    {' Connected'}
+                  </>
+                ) : connectionState === 'connecting' ? (
+                  <>
+                    <VectorIcon name="sync" size={16} color="#F59E0B" />
+                    {' Connecting...'}
+                  </>
+                ) : (
+                  <>
+                    <VectorIcon name="time" size={16} color="#9CA3AF" />
+                    {' Waiting...'}
+                  </>
+                )}
+              </Text>
+
+              {/* Call Duration */}
+              {connectionState === 'connected' && (
+                <View style={styles.audioCallDuration}>
+                  <VectorIcon name="time" size={20} color="rgba(255, 255, 255, 0.9)" />
+                  <Text style={styles.audioDurationText}>
+                    {formatTime(timeElapsed)}
+                  </Text>
+                </View>
+              )}
+
+              {/* Billing Info */}
+              {billingActive && perMinuteRate > 0 && (
+                <View style={styles.audioBillingInfo}>
+                  <View style={styles.audioBillingCard}>
+                    <VectorIcon name="wallet" size={18} color="#10B981" />
+                    <Text style={styles.audioBillingText}>
+                      ₹{totalBilled.toFixed(2)} • {minutesBilled} min
+                    </Text>
+                  </View>
+                  <Text style={styles.audioBillingRate}>
+                    ₹{perMinuteRate}/min
+                  </Text>
+                </View>
+              )}
+
+              {/* Audio Wave Animation (when connected) */}
+              {connectionState === 'connected' && (
+                <View style={styles.audioWaveContainer}>
+                  <View style={[styles.audioWaveBar, styles.audioWaveBar1]} />
+                  <View style={[styles.audioWaveBar, styles.audioWaveBar2]} />
+                  <View style={[styles.audioWaveBar, styles.audioWaveBar3]} />
+                  <View style={[styles.audioWaveBar, styles.audioWaveBar4]} />
+                  <View style={[styles.audioWaveBar, styles.audioWaveBar5]} />
+                </View>
+              )}
             </View>
           </View>
         )}
@@ -2332,7 +2718,35 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         title={callEndedData.title}
         message={callEndedData.message}
         showRatingButton={callEndedData.showRatingButton}
+        showAddMoneyButton={callEndedData.showAddMoneyButton}
         onRateConsultation={handleRateConsultation}
+        onAddMoney={() => {
+          setShowCallEndedModal(false);
+          cleanup();
+          // Navigate to wallet screen
+          if (isGuest) {
+            navigation.navigate('GuestWallet');
+          } else {
+            navigation.navigate('Wallet');
+          }
+        }}
+      />
+
+      {/* Call Cut Modal */}
+      <CallCutModal
+        visible={showCallCutModal}
+        cancelledByName={callCutData?.cancelledByName}
+        cancelledByRole={callCutData?.cancelledByRole}
+        reason={callCutData?.reason}
+        onClose={() => {
+          setShowCallCutModal(false);
+          setCallCutData(null);
+          cleanup();
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+          });
+        }}
       />
     </SafeAreaView>
   );
@@ -2644,9 +3058,163 @@ const styles = StyleSheet.create({
   },
   audioCallContainer: {
     flex: 1,
+    backgroundColor: '#1E293B', // Dark gradient background
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  audioCallBackground: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pulseCircle: {
+    position: 'absolute',
+    borderRadius: 9999,
+    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.2)',
+  },
+  pulseCircle1: {
+    width: 300,
+    height: 300,
+  },
+  pulseCircle2: {
+    width: 400,
+    height: 400,
+  },
+  pulseCircle3: {
+    width: 500,
+    height: 500,
+  },
+  audioCallContent: {
+    alignItems: 'center',
+    zIndex: 1,
+  },
+  audioAvatarContainer: {
+    position: 'relative',
+    marginBottom: SPACING.xl,
+  },
+  audioAvatar: {
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 4,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  audioAvatarText: {
+    fontSize: 56,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+  audioStatusIndicator: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#9CA3AF',
+    borderWidth: 3,
+    borderColor: '#1E293B',
+  },
+  audioStatusConnected: {
+    backgroundColor: '#10B981',
+  },
+  audioCallName: {
+    fontSize: FONT_SIZES.xxl,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+    marginBottom: SPACING.sm,
+    textAlign: 'center',
+  },
+  audioCallStatus: {
+    fontSize: FONT_SIZES.md,
+    color: 'rgba(255, 255, 255, 0.8)',
+    marginBottom: SPACING.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  audioCallDuration: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.xl,
+    marginBottom: SPACING.md,
+    gap: SPACING.sm,
+  },
+  audioDurationText: {
+    fontSize: FONT_SIZES.xl,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    letterSpacing: 1,
+  },
+  audioBillingInfo: {
+    alignItems: 'center',
+    marginTop: SPACING.md,
+  },
+  audioBillingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.lg,
+    gap: SPACING.sm,
+    marginBottom: SPACING.xs,
+  },
+  audioBillingText: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: '#10B981',
+  },
+  audioBillingRate: {
+    fontSize: FONT_SIZES.sm,
+    color: 'rgba(255, 255, 255, 0.6)',
+  },
+  audioWaveContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 60,
+    marginTop: SPACING.xl,
+    gap: 6,
+  },
+  audioWaveBar: {
+    width: 4,
+    backgroundColor: COLORS.primary,
+    borderRadius: 2,
+    opacity: 0.8,
+  },
+  audioWaveBar1: {
+    height: 20,
+  },
+  audioWaveBar2: {
+    height: 35,
+  },
+  audioWaveBar3: {
+    height: 50,
+  },
+  audioWaveBar4: {
+    height: 35,
+  },
+  audioWaveBar5: {
+    height: 20,
   },
   audioCallHeader: {
     alignItems: 'center',

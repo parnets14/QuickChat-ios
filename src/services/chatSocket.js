@@ -390,11 +390,21 @@ class ChatSocketService {
   // Join a consultation room (for chat messages)
   joinConsultation(consultationId, providerId, userId) {
     if (this.socket && this.isConnected) {
-      console.log('💬 Joining consultation room:', {
+      console.log('💬 Joining consultation/chat room:', {
         consultationId,
         providerId,
         userId,
       });
+      
+      // Use chat:join for chat rooms (more reliable for chat-only conversations)
+      // The backend will handle both consultation and chat rooms
+      this.socket.emit('chat:join', {
+        chatId: consultationId,
+        providerId,
+        userId,
+      });
+      
+      // Also emit consultation:join for backward compatibility with consultation rooms
       this.socket.emit('consultation:join', {
         consultationId,
         providerId,

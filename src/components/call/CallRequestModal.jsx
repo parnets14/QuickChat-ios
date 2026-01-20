@@ -42,6 +42,9 @@ const CallRequestModal = ({
   const [loading, setLoading] = useState(false);
   const [isFirstTime, setIsFirstTime] = useState(false);
   const [checkingFirstTime, setCheckingFirstTime] = useState(true);
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [checkingWallet, setCheckingWallet] = useState(true);
+  const [walletError, setWalletError] = useState(null);
 
   // Ensure callType is always a valid string
   const safeCallType = String(callType || 'audio').toLowerCase();
@@ -89,13 +92,41 @@ const CallRequestModal = ({
 
   const isFreeCall = safeCallRate === 0;
 
+  // Calculate max talk time
+  const maxTalkTimeMinutes = walletBalance && safeCallRate > 0 
+    ? Math.floor(walletBalance / safeCallRate) 
+    : 0;
+
+  const hasInsufficientBalance = !isFreeCall && walletBalance !== null && walletBalance < safeCallRate;
+
   useEffect(() => {
-    if (visible && provider && safeCallRate > 0) {
-      checkFirstTimeStatus();
-    } else {
-      setCheckingFirstTime(false);
+    if (visible && provider) {
+      if (safeCallRate > 0) {
+        checkFirstTimeStatus();
+        checkWalletBalance();
+      } else {
+        setCheckingFirstTime(false);
+        setCheckingWallet(false);
+      }
     }
   }, [visible, provider, safeCallRate]);
+
+  const checkWalletBalance = async () => {
+    try {
+      setCheckingWallet(true);
+      setWalletError(null);
+      const walletResponse = await api.get('/wallet/balance');
+      const balance = walletResponse.data?.data?.walletBalance || 0;
+      setWalletBalance(balance);
+      console.log('💰 Wallet balance:', balance);
+    } catch (error) {
+      console.error('Error checking wallet balance:', error);
+      setWalletError('Failed to check wallet balance');
+      setWalletBalance(0);
+    } finally {
+      setCheckingWallet(false);
+    }
+  };
 
   const checkFirstTimeStatus = async () => {
     try {
@@ -116,47 +147,44 @@ const CallRequestModal = ({
     try {
       setLoading(true);
 
-      // Step 1: Check wallet balance for paid calls (like web app)
-      if (!isFreeCall && !isFirstTime) {
-        console.log('💰 Checking wallet balance for paid call...');
-        try {
-          const walletResponse = await api.get('/wallet/balance');
-          const userWallet = walletResponse.data?.data?.walletBalance || 0;
-
-          console.log('💰 Wallet balance check:', {
-            userWallet,
-            callRate: safeCallRate,
-            canAfford: userWallet >= safeCallRate,
-          });
-
-          if (userWallet < safeCallRate) {
-            Alert.alert(
-              'Insufficient Balance',
-              `You need at least ₹${safeCallRate} in your wallet to start this consultation. Please add money to your wallet first.`,
-              [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Add Money',
-                  onPress: () => {
-                    onClose();
-                    // Navigate to wallet screen
-                  },
-                },
-              ],
-            );
-            return;
-          }
-        } catch (error) {
-          console.error('Error checking wallet balance:', error);
-          Alert.alert(
-            'Error',
-            'Failed to check wallet balance. Please try again.',
-            [{ text: 'OK' }],
-          );
-          return;
-        }
+      // If insufficient balance, navigate to wallet
+      if (hasInsufficientBalance) {
+        onClose();
+        // Parent component will handle navigation to wallet
+        Alert.alert(
+          '💰 Add Money to Wallet',
+          `You need at least ₹${safeCallRate} to start this call.\n\nPlease add money to your wallet.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: '💳 Go to Wallet',
+              onPress: () => {
+                // Navigation will be handled by parent
+              },
+            },
+          ],
+        );
+        return;
       }
 
+      // Proceed with call
+      await proceedWithCall();
+    } catch (error) {
+      console.error('❌ Error starting call:', error);
+      Alert.alert(
+        'Call Failed',
+        error.response?.data?.message ||
+          error.message ||
+          'Failed to start the call. Please try again.',
+        [{ text: 'OK' }],
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const proceedWithCall = async () => {
+    try {
       // Step 2: Check if user is already in a call (like web app)
       try {
         const ongoingConsultations = await api.get('/billing/ongoing');
@@ -239,16 +267,8 @@ const CallRequestModal = ({
         );
       }
     } catch (error) {
-      console.error('❌ Error starting call:', error);
-      Alert.alert(
-        'Call Failed',
-        error.response?.data?.message ||
-          error.message ||
-          'Failed to start the call. Please try again.',
-        [{ text: 'OK' }],
-      );
-    } finally {
-      setLoading(false);
+      console.error('❌ Error in proceedWithCall:', error);
+      throw error;
     }
   };
 
@@ -325,7 +345,7 @@ const CallRequestModal = ({
               <View style={styles.ratingContainer}>
                 <VectorIcon name="star" size={16} color={safeColors.warning} />
                 <Text style={styles.ratingText}>
-                  {provider.rating.average.toFixed(1)} ({provider.rating.count}{' '}
+                  {String(provider.rating.average.toFixed(1))} ({String(provider.rating.count)}{' '}
                   reviews)
                 </Text>
               </View>
@@ -342,13 +362,13 @@ const CallRequestModal = ({
               />
             </View>
             <Text style={styles.callTypeText}>
-              {String(safeCallType === 'video' ? 'Video Call' : 'Audio Call')}
+              {safeCallType === 'video' ? 'Video Call' : 'Audio Call'}
             </Text>
           </View>
 
           {/* Pricing Info */}
           <View style={styles.pricingContainer}>
-            {checkingFirstTime ? (
+            {checkingFirstTime || checkingWallet ? (
               <ActivityIndicator size="small" color={COLORS.primary} />
             ) : (
               <View style={styles.pricingContent}>
@@ -359,7 +379,7 @@ const CallRequestModal = ({
                 ) : (
                   <View style={styles.paidCallContent}>
                     <Text style={styles.priceText}>
-                      ₹{safeCallRate.toFixed(0)}/min
+                      ₹{String(safeCallRate.toFixed(0))}/min
                     </Text>
                     {isFirstTime && (
                       <View style={styles.firstTimeBadge}>
@@ -374,20 +394,55 @@ const CallRequestModal = ({
             )}
           </View>
 
+          {/* Wallet Balance & Talk Time Info */}
+          {!isFreeCall && walletBalance !== null && (
+            <View style={styles.walletInfoContainer}>
+              <View style={styles.walletInfoRow}>
+                <VectorIcon name="wallet" size={18} color={COLORS.primary} />
+                <Text style={styles.walletInfoLabel}>Your Wallet Balance:</Text>
+                <Text style={styles.walletInfoValue}>₹{walletBalance.toFixed(2)}</Text>
+              </View>
+              
+              {!hasInsufficientBalance && maxTalkTimeMinutes > 0 && (
+                <View style={styles.talkTimeRow}>
+                  <VectorIcon name="time" size={18} color={COLORS.success} />
+                  <Text style={styles.talkTimeLabel}>You can talk for:</Text>
+                  <Text style={styles.talkTimeValue}>
+                    {maxTalkTimeMinutes} minute{maxTalkTimeMinutes !== 1 ? 's' : ''}
+                  </Text>
+                </View>
+              )}
+
+              {hasInsufficientBalance && (
+                <View style={styles.insufficientBalanceBox}>
+                  <VectorIcon name="alert-circle" size={20} color={COLORS.error} />
+                  <View style={styles.insufficientBalanceText}>
+                    <Text style={styles.insufficientBalanceTitle}>Insufficient Balance</Text>
+                    <Text style={styles.insufficientBalanceMessage}>
+                      You need at least ₹{safeCallRate} for 1 minute.{'\n'}
+                      Shortfall: ₹{(safeCallRate - walletBalance).toFixed(2)}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+
+          {walletError && (
+            <View style={styles.errorBox}>
+              <VectorIcon name="alert" size={18} color={COLORS.error} />
+              <Text style={styles.errorText}>{walletError}</Text>
+            </View>
+          )}
+
           {/* Description */}
           <View style={styles.descriptionContainer}>
             <Text style={styles.descriptionText}>
-              {String(
-                isFreeCall
-                  ? `Start a free ${safeCallType} consultation with ${safeProviderName}. No charges will be applied.`
-                  : isFirstTime
-                  ? `Your first minute with ${safeProviderName} is free! After that, you'll be charged ₹${safeCallRate.toFixed(
-                      0,
-                    )} per minute.`
-                  : `You'll be charged ₹${safeCallRate.toFixed(
-                      0,
-                    )} per minute for this ${safeCallType} consultation.`,
-              )}
+              {isFreeCall
+                ? `Start a free ${safeCallType} consultation with ${safeProviderName}. No charges will be applied.`
+                : isFirstTime
+                ? `Your first minute with ${safeProviderName} is free! After that, you'll be charged ₹${String(safeCallRate.toFixed(0))} per minute.`
+                : `You'll be charged ₹${String(safeCallRate.toFixed(0))} per minute for this ${safeCallType} consultation.`}
             </Text>
           </View>
 
@@ -404,13 +459,18 @@ const CallRequestModal = ({
             <TouchableOpacity
               style={[
                 styles.startButton,
-                loading && styles.startButtonDisabled,
+                (loading || checkingFirstTime || checkingWallet) && styles.startButtonDisabled,
               ]}
               onPress={handleStartCall}
-              disabled={loading || checkingFirstTime}
+              disabled={loading || checkingFirstTime || checkingWallet}
             >
               {loading ? (
                 <ActivityIndicator size="small" color={COLORS.surface} />
+              ) : hasInsufficientBalance ? (
+                <View style={styles.startButtonContent}>
+                  <VectorIcon name="wallet" size={20} color={safeColors.surface} />
+                  <Text style={styles.startButtonText}>Add Money & Start Call</Text>
+                </View>
               ) : (
                 <View style={styles.startButtonContent}>
                   <VectorIcon
@@ -419,7 +479,7 @@ const CallRequestModal = ({
                     color={safeColors.surface}
                   />
                   <Text style={styles.startButtonText}>
-                    {String(isFreeCall ? 'Start Call' : 'Pay & Start Call')}
+                    {isFreeCall ? 'Start Call' : 'Start Call'}
                   </Text>
                 </View>
               )}
@@ -639,6 +699,98 @@ const styles = StyleSheet.create({
 
   paidCallContent: {
     alignItems: 'center',
+  },
+
+  walletInfoContainer: {
+    width: '100%',
+    backgroundColor: '#F9FAFB',
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.lg,
+    gap: SPACING.sm,
+  },
+
+  walletInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+  },
+
+  walletInfoLabel: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    flex: 1,
+  },
+
+  walletInfoValue: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: 'bold',
+    color: COLORS.primary,
+  },
+
+  talkTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    paddingTop: SPACING.xs,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+
+  talkTimeLabel: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    flex: 1,
+  },
+
+  talkTimeValue: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: COLORS.success,
+  },
+
+  insufficientBalanceBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACING.sm,
+    backgroundColor: '#FEF2F2',
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: '#FEE2E2',
+  },
+
+  insufficientBalanceText: {
+    flex: 1,
+  },
+
+  insufficientBalanceTitle: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: COLORS.error,
+    marginBottom: 2,
+  },
+
+  insufficientBalanceMessage: {
+    fontSize: FONT_SIZES.xs,
+    color: '#DC2626',
+    lineHeight: 16,
+  },
+
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    backgroundColor: '#FEF2F2',
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.sm,
+    marginBottom: SPACING.md,
+  },
+
+  errorText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.error,
+    flex: 1,
   },
 });
 

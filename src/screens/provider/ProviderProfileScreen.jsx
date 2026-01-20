@@ -10,6 +10,8 @@ import {
   FlatList,
   Modal,
   Alert,
+  Share,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -46,7 +48,9 @@ import { selectIsGuest, selectUser } from '../../store/slices/authSlice';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import VectorIcon from '../../components/common/VectorIcon';
+import CallRequestModal from '../../components/call/CallRequestModal';
 import { fixImageUrl } from '../../services/api';
+import api from '../../services/api';
 
 const ProviderProfileScreen = ({ route, navigation }) => {
   const dispatch = useDispatch();
@@ -69,6 +73,10 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   const [showAlert, setShowAlert] = useState(false);
   const [alertConfig, setAlertConfig] = useState({});
   const [error, setError] = useState(null);
+
+  // Call modal state (like SearchScreen)
+  const [showCallModal, setShowCallModal] = useState(false);
+  const [selectedCallType, setSelectedCallType] = useState(null);
 
   // Use provider from Redux store or fallback to navigation params
   const currentProvider = provider || route.params?.provider;
@@ -120,19 +128,6 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   const handleConsultationPress = async type => {
     if (!currentProvider) return;
 
-    // Check if provider is available - BUT ONLY FOR AUDIO/VIDEO CALLS
-    // Chat should always work (asynchronous messaging)
-    if (
-      type !== CONSULTATION_TYPES.CHAT &&
-      currentProvider.consultationStatus !== 'available'
-    ) {
-      Alert.alert(
-        'Provider Unavailable',
-        `${currentProvider.fullName} is currently ${currentProvider.consultationStatus}. Audio and video calls are unavailable, but you can still send messages.`,
-      );
-      return;
-    }
-
     // Check authentication
     if (!user) {
       Alert.alert(
@@ -146,88 +141,170 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       return;
     }
 
-    setSelectedConsultationType(type);
-
     if (type === CONSULTATION_TYPES.CHAT) {
-      // Chat: Check if there's an existing consultation with this provider
-      try {
-        // First try to find existing consultations with this provider
-        const consultationsResponse = await dispatch(
-          getConsultations({
-            page: 1,
-            limit: 50,
-            status: null,
-          }),
-        ).unwrap();
-
-        const existingConsultation = consultationsResponse.consultations?.find(
-          c =>
-            (c.provider._id === currentProvider._id ||
-              c.provider.id === currentProvider._id) &&
-            c.status !== 'completed' &&
-            c.status !== 'cancelled',
+      // Chat: Navigate directly to chat (like SearchScreen)
+      navigation.navigate('ChatRoom', {
+        providerId: currentProvider._id,
+        providerName: currentProvider.fullName || currentProvider.name,
+        name: currentProvider.fullName || currentProvider.name,
+        isOnline: currentProvider.consultationStatus === 'available',
+        consultationType: 'chat',
+        isDirectChat: true,
+      });
+    } else if (type === CONSULTATION_TYPES.AUDIO || type === CONSULTATION_TYPES.VIDEO) {
+      // Audio/Video: Check if provider is available
+      if (currentProvider.consultationStatus !== 'available') {
+        Alert.alert(
+          'Provider Unavailable',
+          `${currentProvider.fullName} is currently ${
+            currentProvider.consultationStatus
+          }. Audio and video calls are unavailable, but you can still send messages.`,
         );
+        return;
+      }
 
-        if (existingConsultation) {
-          // Navigate to existing chat
-          navigation.navigate('ChatRoom', {
-            conversationId: existingConsultation._id,
-            consultationId: existingConsultation._id,
-            providerId: currentProvider._id,
-            name: currentProvider.fullName,
-            isOnline: currentProvider.isOnline,
-            consultationType: 'chat',
-          });
-        } else {
-          // Create a new chat consultation
-          const newConsultation = await dispatch(
-            createConsultation({
-              providerId: currentProvider._id,
-              type: 'chat',
-              paymentCompleted: true, // Chat is free, so consider it "paid"
-            }),
-          ).unwrap();
+      // Get provider rate for the selected mode
+      const providerRate =
+        currentProvider.rates?.perMinute?.audioVideo ??
+        currentProvider.rates?.perMinute?.[type] ??
+        currentProvider.rates?.[type] ??
+        0;
 
-          // Navigate to the new chat
-          navigation.navigate('ChatRoom', {
-            conversationId: newConsultation._id,
-            consultationId: newConsultation._id,
-            providerId: currentProvider._id,
-            name: currentProvider.fullName,
-            isOnline: currentProvider.isOnline,
-            consultationType: 'chat',
+      // STRICT WALLET CHECK for paid calls - Show balance and talk time
+      if (providerRate > 0) {
+        try {
+          let userWallet = 0;
+          if (isGuest) {
+            const guestWalletResponse = await api.get('/guest-wallet/balance');
+            userWallet = guestWalletResponse.data?.data?.balance || 0;
+          } else {
+            const walletResponse = await api.get('/wallet/balance');
+            userWallet = walletResponse.data?.data?.walletBalance || 0;
+          }
+
+          console.log('💰 WALLET CHECK:', {
+            userWallet,
+            providerRate,
+            canAfford: userWallet >= providerRate,
           });
+
+          // 🚨 STRICT VALIDATION - Reject if balance < 1 minute rate
+          if (userWallet < providerRate) {
+            const shortfall = providerRate - userWallet;
+
+            Alert.alert(
+              '💰 Insufficient Wallet Balance',
+              `You need at least ₹${providerRate} for 1 minute of consultation.\n\n` +
+              `Your current balance: ₹${userWallet.toFixed(2)}\n` +
+              `Required: ₹${providerRate}\n` +
+              `Shortfall: ₹${shortfall.toFixed(2)}\n\n` +
+              `Please add money to your wallet first.`,
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: '💳 Add Money to Wallet',
+                  onPress: () => {
+                    if (isGuest) {
+                      navigation.navigate('GuestWallet');
+                    } else {
+                      navigation.navigate('Wallet');
+                    }
+                  },
+                },
+              ],
+            );
+            return;
+          }
+
+          // ✅ Show how many minutes user can talk
+          const maxMinutes = Math.floor(userWallet / providerRate);
+          console.log(`✅ Wallet check passed! User can talk for ${maxMinutes} minutes`);
+
+          // Show confirmation with talk time
+          Alert.alert(
+            `📞 Start ${type === CONSULTATION_TYPES.AUDIO ? 'Audio' : 'Video'} Call`,
+            `Your wallet balance: ₹${userWallet.toFixed(2)}\n` +
+            `Rate: ₹${providerRate}/minute\n\n` +
+            `✅ You can talk for up to ${maxMinutes} minutes.\n\n` +
+            `Proceed with the call?`,
+            [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: '✅ Start Call',
+                onPress: () => {
+                  // Show call modal
+                  setSelectedCallType(type);
+                  setShowCallModal(true);
+                },
+              },
+            ],
+          );
+          return; // Wait for user confirmation
+        } catch (error) {
+          console.error('Error checking wallet balance:', error);
+          Alert.alert(
+            'Error',
+            'Failed to check wallet balance. Please try again.',
+          );
+          return;
         }
-      } catch (error) {
-        console.error('Error starting chat:', error);
-        // Fallback: navigate to chat screen anyway
-        navigation.navigate('ChatRoom', {
-          conversationId: `chat_${currentProvider._id}`,
-          consultationId: null,
-          providerId: currentProvider._id,
-          name: currentProvider.fullName,
-          isOnline: currentProvider.isOnline,
-          consultationType: 'chat',
-        });
       }
-    } else {
-      // Audio/Video: Check affordability first
-      try {
-        await dispatch(
-          checkAffordability({
-            providerId: currentProvider._id,
-            consultationType: type,
-          }),
-        ).unwrap();
-        setShowConsultationModal(true);
-      } catch (error) {
-        setAlertConfig({
-          type: 'error',
-          title: 'Affordability Check Failed',
-          message: error || 'Unable to check wallet balance. Please try again.',
-        });
-        setShowAlert(true);
+
+      // Show call modal for free calls
+      setSelectedCallType(type);
+      setShowCallModal(true);
+    }
+  };
+
+  const handleCallStarted = consultationParams => {
+    // Close modal
+    setShowCallModal(false);
+    setSelectedCallType(null);
+
+    // Navigate to consultation room
+    navigation.navigate('ConsultationRoom', consultationParams);
+  };
+
+  const handleCloseCallModal = () => {
+    setShowCallModal(false);
+    setSelectedCallType(null);
+  };
+
+  const handleShareProfile = async () => {
+    if (!currentProvider) return;
+
+    try {
+      const shareMessage = `Check out ${currentProvider.fullName} on QuickChat!\n\n` +
+        `${currentProvider.profession}\n` +
+        `⭐ ${(averageRating || 0).toFixed(1)} (${totalReviews || 0} reviews)\n\n` +
+        `${currentProvider.bio ? currentProvider.bio.substring(0, 100) + '...\n\n' : ''}` +
+        `💬 Chat for FREE\n` +
+        `📞 Audio/Video calls available\n\n` +
+        `Download QuickChat to connect!`;
+
+      const result = await Share.share(
+        {
+          message: shareMessage,
+          title: `${currentProvider.fullName} - QuickChat Provider`,
+        },
+        {
+          dialogTitle: 'Share Provider Profile',
+          subject: `${currentProvider.fullName} on QuickChat`, // For email sharing
+        }
+      );
+
+      if (result.action === Share.sharedAction) {
+        if (result.activityType) {
+          console.log('✅ Shared via:', result.activityType);
+        } else {
+          console.log('✅ Profile shared successfully');
+        }
+      } else if (result.action === Share.dismissedAction) {
+        console.log('❌ Share dismissed');
       }
+    } catch (error) {
+      console.error('❌ Error sharing profile:', error);
+      Alert.alert('Share Failed', 'Unable to share profile. Please try again.');
     }
   };
 
@@ -266,13 +343,16 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           style={styles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+          <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>Provider Details</Text>
+        <Text style={styles.headerTitle}>Provider Profile</Text>
 
-        <TouchableOpacity style={styles.shareButton}>
-          <VectorIcon name="share" size={20} color={COLORS.textPrimary} />
+        <TouchableOpacity 
+          style={styles.shareButton}
+          onPress={handleShareProfile}
+        >
+          <VectorIcon name="share" size={22} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
     );
@@ -281,117 +361,125 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   const renderProviderInfo = () => {
     if (!currentProvider) return null;
 
+    const isAvailable = currentProvider.consultationStatus === 'available';
+
     return (
-      <View style={styles.providerInfo}>
-        <View style={styles.avatarContainer}>
-          {(() => {
-            const validImageUrl = getValidImageUrl(
-              currentProvider.profilePhoto,
-            );
-            return validImageUrl ? (
-              <Image
-                source={{ uri: validImageUrl }}
-                style={styles.avatar}
-                onError={error => {
-                  console.log('Profile image failed to load:', validImageUrl);
-                }}
-              />
-            ) : (
-              <View style={styles.avatarPlaceholder}>
-                <VectorIcon
-                  name="person"
-                  size={48}
-                  color={COLORS.textSecondary}
-                />
-              </View>
-            );
-          })()}
-          {currentProvider.isVerified && (
-            <View style={styles.verifiedBadge}>
-              <VectorIcon name="checkmark" size={16} color={COLORS.surface} />
-            </View>
-          )}
+      <View style={styles.providerInfoCard}>
+        {/* Cover Image Background */}
+        <View style={styles.coverBackground}>
+          <View style={styles.coverGradient} />
         </View>
 
+        {/* Avatar and Basic Info */}
+        <View style={styles.avatarSection}>
+          <View style={styles.avatarContainer}>
+            {(() => {
+              const validImageUrl = getValidImageUrl(
+                currentProvider.profilePhoto,
+              );
+              return validImageUrl ? (
+                <Image
+                  source={{ uri: validImageUrl }}
+                  style={styles.avatar}
+                  onError={error => {
+                    console.log('Profile image failed to load:', validImageUrl);
+                  }}
+                />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarPlaceholderText}>
+                    {(currentProvider.fullName || 'P').charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              );
+            })()}
+            {currentProvider.isVerified && (
+              <View style={styles.verifiedBadge}>
+                <VectorIcon name="checkmark" size={14} color={COLORS.surface} />
+              </View>
+            )}
+          </View>
+
+          {/* Status Badge - Floating */}
+          <View
+            style={[
+              styles.statusBadgeFloating,
+              isAvailable ? styles.available : styles.unavailable,
+            ]}
+          >
+            <View
+              style={[
+                styles.statusDot,
+                isAvailable ? styles.availableDot : styles.unavailableDot,
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusText,
+                isAvailable ? styles.availableText : styles.unavailableText,
+              ]}
+            >
+              {isAvailable ? 'Available Now' : currentProvider.consultationStatus || 'Offline'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Provider Details */}
         <View style={styles.providerDetails}>
           <Text style={styles.providerName}>{currentProvider.fullName}</Text>
           <Text style={styles.providerProfession}>
             {currentProvider.profession}
           </Text>
 
-          <View style={styles.ratingContainer}>
-            <View style={styles.starsContainer}>
-              {[...Array(5)].map((_, index) => (
-                <VectorIcon
-                  key={index}
-                  name="star"
-                  size={16}
-                  color={
-                    index < Math.floor(averageRating || 0)
-                      ? '#FFD700'
-                      : '#E5E7EB'
-                  }
-                  filled={index < Math.floor(averageRating || 0)}
-                />
-              ))}
-            </View>
-            <Text style={styles.ratingText}>
-              {(averageRating || 0).toFixed(1)} ({totalReviews || 0} reviews)
-            </Text>
-          </View>
-
-          {/* Location */}
-          {currentProvider.place && (
-            <View style={styles.locationContainer}>
-              <VectorIcon
-                name="location"
-                size={16}
-                color={COLORS.textSecondary}
-              />
-              <Text style={styles.locationText}>
-                {currentProvider.place.city && currentProvider.place.state
-                  ? `${currentProvider.place.city}, ${currentProvider.place.state}`
-                  : currentProvider.place.city ||
-                    currentProvider.place.state ||
-                    'India'}
+          {/* Rating and Reviews */}
+          <View style={styles.ratingRow}>
+            <View style={styles.ratingContainer}>
+              <View style={styles.starsContainer}>
+                {[...Array(5)].map((_, index) => (
+                  <VectorIcon
+                    key={index}
+                    name="star"
+                    size={14}
+                    color={
+                      index < Math.floor(averageRating || 0)
+                        ? '#FFD700'
+                        : '#E5E7EB'
+                    }
+                    filled={index < Math.floor(averageRating || 0)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.ratingText}>
+                {(averageRating || 0).toFixed(1)}
               </Text>
+              <Text style={styles.reviewCount}>({totalReviews || 0})</Text>
             </View>
-          )}
 
-          {/* Status Badge */}
-          <View
-            style={[
-              styles.statusBadge,
-              currentProvider.consultationStatus === 'available'
-                ? styles.available
-                : styles.unavailable,
-            ]}
-          >
-            <View
-              style={[
-                styles.statusDot,
-                currentProvider.consultationStatus === 'available'
-                  ? styles.availableDot
-                  : styles.unavailableDot,
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                currentProvider.consultationStatus === 'available'
-                  ? styles.availableText
-                  : styles.unavailableText,
-              ]}
-            >
-              {currentProvider.consultationStatus === 'available'
-                ? 'Available'
-                : currentProvider.consultationStatus || 'Offline'}
-            </Text>
+            {/* Location */}
+            {currentProvider.place && (
+              <View style={styles.locationContainer}>
+                <VectorIcon
+                  name="location"
+                  size={14}
+                  color={COLORS.textSecondary}
+                />
+                <Text style={styles.locationText} numberOfLines={1}>
+                  {currentProvider.place.city && currentProvider.place.state
+                    ? `${currentProvider.place.city}, ${currentProvider.place.state}`
+                    : currentProvider.place.city ||
+                      currentProvider.place.state ||
+                      'India'}
+                </Text>
+              </View>
+            )}
           </View>
 
+          {/* Bio */}
           {currentProvider.bio && (
             <View style={styles.bioContainer}>
-              <Text style={styles.sectionTitle}>About</Text>
+              <Text style={styles.bioLabel}>
+                <VectorIcon name="information-circle" size={14} color={COLORS.primary} /> About
+              </Text>
               <Text style={styles.bio}>{currentProvider.bio}</Text>
             </View>
           )}
@@ -406,10 +494,14 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 
     return (
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Skills & Expertise</Text>
+        <View style={styles.sectionHeaderRow}>
+          <VectorIcon name="bulb" size={20} color={COLORS.primary} />
+          <Text style={styles.sectionTitle}>Skills & Expertise</Text>
+        </View>
         <View style={styles.skillsContainer}>
           {(currentProvider.skills || []).map((skill, index) => (
             <View key={index} style={styles.skillTag}>
+              <VectorIcon name="checkmark-circle" size={12} color={COLORS.primary} />
               <Text style={styles.skillText}>{skill}</Text>
             </View>
           ))}
@@ -427,10 +519,14 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 
     return (
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Languages</Text>
+        <View style={styles.sectionHeaderRow}>
+          <VectorIcon name="chatbubbles" size={20} color={COLORS.secondary} />
+          <Text style={styles.sectionTitle}>Languages</Text>
+        </View>
         <View style={styles.languagesContainer}>
           {(currentProvider.languagesKnown || []).map((language, index) => (
             <View key={index} style={styles.languageTag}>
+              <VectorIcon name="globe" size={12} color={COLORS.secondary} />
               <Text style={styles.languageText}>{language}</Text>
             </View>
           ))}
@@ -446,30 +542,35 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 
     return (
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Pricing Details</Text>
+        <View style={styles.sectionHeaderRow}>
+          <VectorIcon name="wallet" size={20} color="#10B981" />
+          <Text style={styles.sectionTitle}>Pricing Details</Text>
+        </View>
         <View style={styles.ratesContainer}>
           {/* Chat Pricing */}
           {currentProvider.consultationModes?.chat && (
-            <View style={styles.rateCard}>
+            <View style={[styles.rateCard, { borderLeftColor: '#2563EB', borderLeftWidth: 4 }]}>
               <View style={styles.rateHeader}>
                 <View
                   style={[
                     styles.rateIconContainer,
-                    { backgroundColor: '#2563EB' },
+                    { backgroundColor: '#DBEAFE' },
                   ]}
                 >
-                  <VectorIcon name="chatbubble" size={20} color="#FFFFFF" />
+                  <VectorIcon name="chatbubble" size={20} color="#2563EB" />
                 </View>
                 <View style={styles.rateInfo}>
-                  <Text style={styles.rateType}>Chat Consultation</Text>
+                  <Text style={styles.rateType}>💬 Chat Consultation</Text>
                   <Text style={styles.rateDescription}>
-                    Text-based conversation
+                    Text-based messaging
                   </Text>
                 </View>
               </View>
               <View style={styles.ratePricing}>
-                <Text style={styles.rateFree}>FREE</Text>
-                <Text style={styles.rateSubtext}>Always free</Text>
+                <View style={styles.freeTagLarge}>
+                  <Text style={styles.freeTagText}>FREE</Text>
+                </View>
+                <Text style={styles.rateSubtext}>Always free to chat</Text>
               </View>
             </View>
           )}
@@ -477,21 +578,21 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           {/* Audio/Video Pricing */}
           {(currentProvider.consultationModes?.audio ||
             currentProvider.consultationModes?.video) && (
-            <View style={styles.rateCard}>
+            <View style={[styles.rateCard, { borderLeftColor: '#7C3AED', borderLeftWidth: 4 }]}>
               <View style={styles.rateHeader}>
                 <View
                   style={[
                     styles.rateIconContainer,
-                    { backgroundColor: '#7C3AED' },
+                    { backgroundColor: '#EDE9FE' },
                   ]}
                 >
-                  <VectorIcon name="mic" size={16} color="#FFFFFF" />
-                  <VectorIcon name="videocam" size={16} color="#FFFFFF" />
+                  <VectorIcon name="mic" size={16} color="#7C3AED" />
+                  <VectorIcon name="videocam" size={16} color="#7C3AED" />
                 </View>
                 <View style={styles.rateInfo}>
-                  <Text style={styles.rateType}>Audio & Video Calls</Text>
+                  <Text style={styles.rateType}>📞 Audio & Video Calls</Text>
                   <Text style={styles.rateDescription}>
-                    Real-time voice and video consultation
+                    Real-time consultation
                   </Text>
                 </View>
               </View>
@@ -565,54 +666,42 @@ const ProviderProfileScreen = ({ route, navigation }) => {
     const rates = currentProvider.rates || {};
     const isAvailable = currentProvider.consultationStatus === 'available';
 
-    // Ensure consultation modes exist - default to all modes available
-    const consultationModes = currentProvider.consultationModes || {
-      chat: true,
-      audio: true,
-      video: true,
-    };
-
-    console.log('🔍 Rendering consultation buttons:', {
-      provider: currentProvider.fullName,
-      isAvailable,
-      consultationModes,
-      rates,
-    });
-
     return (
       <View style={styles.consultationButtons}>
-        <Text style={styles.consultationTitle}>Start Consultation</Text>
+        <Text style={styles.consultationTitle}>🚀 Start Consultation</Text>
 
         <View style={styles.buttonGrid}>
-          {/* Chat Button - Always enabled (even when offline) */}
+          {/* Chat Button - Always enabled */}
           <TouchableOpacity
-            style={[styles.consultationCard]}
+            style={[styles.consultationCard, styles.chatCard]}
             onPress={() => handleConsultationPress(CONSULTATION_TYPES.CHAT)}
-            disabled={false} // Chat is always enabled
           >
-            <VectorIcon
-              name="chatbubble"
-              size={16}
-              color="#2563EB" // Always blue for chat
-            />
-            <Text style={[styles.consultationCardTitle]}>Chat</Text>
-            <Text style={[styles.consultationCardPrice]}>FREE</Text>
+            <View style={styles.consultationIconBg}>
+              <VectorIcon name="chatbubble" size={20} color="#2563EB" />
+            </View>
+            <Text style={styles.consultationCardTitle}>Chat</Text>
+            <View style={styles.freeTag}>
+              <Text style={styles.freeTagText}>FREE</Text>
+            </View>
           </TouchableOpacity>
 
-          {/* Audio Button - Disabled when offline */}
+          {/* Audio Button */}
           <TouchableOpacity
             style={[
               styles.consultationCard,
+              styles.audioCard,
               !isAvailable && styles.disabledCard,
             ]}
             onPress={() => handleConsultationPress(CONSULTATION_TYPES.AUDIO)}
             disabled={!isAvailable}
           >
-            <VectorIcon
-              name="mic"
-              size={16}
-              color={isAvailable ? '#7C3AED' : '#9CA3AF'}
-            />
+            <View style={[styles.consultationIconBg, !isAvailable && styles.disabledIconBg]}>
+              <VectorIcon
+                name="mic"
+                size={20}
+                color={isAvailable ? '#7C3AED' : '#9CA3AF'}
+              />
+            </View>
             <Text
               style={[
                 styles.consultationCardTitle,
@@ -636,20 +725,23 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             </Text>
           </TouchableOpacity>
 
-          {/* Video Button - Disabled when offline */}
+          {/* Video Button */}
           <TouchableOpacity
             style={[
               styles.consultationCard,
+              styles.videoCard,
               !isAvailable && styles.disabledCard,
             ]}
             onPress={() => handleConsultationPress(CONSULTATION_TYPES.VIDEO)}
             disabled={!isAvailable}
           >
-            <VectorIcon
-              name="videocam"
-              size={16}
-              color={isAvailable ? '#DC2626' : '#9CA3AF'}
-            />
+            <View style={[styles.consultationIconBg, !isAvailable && styles.disabledIconBg]}>
+              <VectorIcon
+                name="videocam"
+                size={20}
+                color={isAvailable ? '#DC2626' : '#9CA3AF'}
+              />
+            </View>
             <Text
               style={[
                 styles.consultationCardTitle,
@@ -676,20 +768,18 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 
         {!isAvailable && (
           <View style={styles.unavailableNotice}>
-            <VectorIcon name="info" size={12} color={COLORS.warning} />
+            <VectorIcon name="information-circle" size={16} color={COLORS.warning} />
             <Text style={styles.unavailableText}>
-              Provider is currently {currentProvider.consultationStatus}. Audio
-              and video calls are unavailable, but you can still send messages.
+              Provider is {currentProvider.consultationStatus}. Audio and video calls unavailable, but you can still chat!
             </Text>
           </View>
         )}
 
         {isAvailable && (
           <View style={styles.tipContainer}>
-            <VectorIcon name="info" size={12} color={COLORS.primary} />
+            <VectorIcon name="bulb" size={16} color={COLORS.primary} />
             <Text style={styles.tipText}>
-              Start with a free chat to get to know {currentProvider.fullName}{' '}
-              before booking a paid consultation.
+              💡 Start with a free chat to get to know {currentProvider.fullName.split(' ')[0]} before booking a paid consultation.
             </Text>
           </View>
         )}
@@ -881,7 +971,15 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       </ScrollView>
 
       {renderConsultationButtons()}
-      {renderConsultationModal()}
+
+      {/* Call Request Modal (like SearchScreen) */}
+      <CallRequestModal
+        visible={showCallModal}
+        provider={currentProvider}
+        callType={selectedCallType}
+        onClose={handleCloseCallModal}
+        onCallStarted={handleCallStarted}
+      />
 
       {/* Alert */}
       {showAlert && (
@@ -912,7 +1010,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: '#F5F5F5',
   },
   header: {
     flexDirection: 'row',
@@ -920,11 +1018,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    backgroundColor: COLORS.surface,
-    elevation: 2,
+    backgroundColor: COLORS.primary,
+    elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.2,
     shadowRadius: 4,
   },
   backButton: {
@@ -932,11 +1030,17 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: FONT_SIZES.lg,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   shareButton: {
     padding: SPACING.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: BORDER_RADIUS.md,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   scrollView: {
     flex: 1,
@@ -944,83 +1048,136 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: SPACING.xl,
   },
-  providerInfo: {
+  // Enhanced Provider Info Card
+  providerInfoCard: {
     backgroundColor: COLORS.surface,
-    padding: SPACING.lg,
+    marginBottom: SPACING.md,
+    overflow: 'hidden',
+  },
+  coverBackground: {
+    height: 120,
+    backgroundColor: COLORS.primary,
+    position: 'relative',
+  },
+  coverGradient: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.1)',
+  },
+  avatarSection: {
     alignItems: 'center',
+    marginTop: -50,
+    marginBottom: SPACING.md,
   },
   avatarContainer: {
     position: 'relative',
     alignItems: 'center',
-    marginBottom: SPACING.md,
   },
   avatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     backgroundColor: '#F3F4F6',
+    borderWidth: 4,
+    borderColor: COLORS.surface,
   },
   avatarPlaceholder: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#F3F4F6',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: COLORS.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 4,
+    borderColor: COLORS.surface,
+  },
+  avatarPlaceholderText: {
+    fontSize: 36,
+    fontWeight: 'bold',
+    color: COLORS.primary,
   },
   verifiedBadge: {
     position: 'absolute',
-    bottom: 30,
-    right: 5,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: COLORS.success,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 3,
     borderColor: COLORS.surface,
   },
-  providerDetails: {
+  statusBadgeFloating: {
+    flexDirection: 'row',
     alignItems: 'center',
-    width: '100%',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: BORDER_RADIUS.xl,
+    marginTop: SPACING.sm,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  providerDetails: {
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.lg,
   },
   providerName: {
     fontSize: FONT_SIZES.xxl,
     fontWeight: 'bold',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
     textAlign: 'center',
+    marginBottom: SPACING.xs,
   },
   providerProfession: {
     fontSize: FONT_SIZES.md,
     color: COLORS.textSecondary,
-    marginBottom: SPACING.sm,
     textAlign: 'center',
+    marginBottom: SPACING.md,
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    marginBottom: SPACING.md,
+    gap: SPACING.md,
   },
   ratingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
   },
   starsContainer: {
     flexDirection: 'row',
-    marginRight: SPACING.sm,
+    marginRight: SPACING.xs,
     alignItems: 'center',
+    gap: 2,
   },
   ratingText: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginRight: SPACING.xs,
+  },
+  reviewCount: {
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
   },
   locationContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    gap: 4,
   },
   locationText: {
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
-    marginLeft: SPACING.xs,
   },
   statusBadge: {
     flexDirection: 'row',
@@ -1028,13 +1185,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: BORDER_RADIUS.lg,
-    marginBottom: SPACING.md,
+    alignSelf: 'center',
   },
   available: {
-    backgroundColor: COLORS.success + '20',
+    backgroundColor: '#D1FAE5',
   },
   unavailable: {
-    backgroundColor: COLORS.error + '20',
+    backgroundColor: '#FEE2E2',
   },
   statusDot: {
     width: 8,
@@ -1043,26 +1200,34 @@ const styles = StyleSheet.create({
     marginRight: SPACING.sm,
   },
   availableDot: {
-    backgroundColor: COLORS.success,
+    backgroundColor: '#10B981',
   },
   unavailableDot: {
-    backgroundColor: COLORS.error,
+    backgroundColor: '#EF4444',
   },
   statusText: {
     fontSize: FONT_SIZES.sm,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   availableText: {
-    color: COLORS.success,
+    color: '#10B981',
   },
   unavailableText: {
-    color: COLORS.error,
+    color: '#EF4444',
   },
   bioContainer: {
     backgroundColor: '#F9FAFB',
     borderRadius: BORDER_RADIUS.lg,
     padding: SPACING.md,
-    width: '100%',
+    marginTop: SPACING.md,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.primary,
+  },
+  bioLabel: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
   },
   bio: {
     fontSize: FONT_SIZES.sm,
@@ -1071,7 +1236,7 @@ const styles = StyleSheet.create({
   },
   section: {
     backgroundColor: COLORS.surface,
-    marginTop: SPACING.md,
+    marginBottom: SPACING.md,
     padding: SPACING.lg,
   },
   sectionHeader: {
@@ -1080,11 +1245,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.md,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+    gap: SPACING.sm,
+  },
   sectionTitle: {
     fontSize: FONT_SIZES.lg,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
   },
   seeAllText: {
     fontSize: FONT_SIZES.sm,
@@ -1094,14 +1264,16 @@ const styles = StyleSheet.create({
   skillsContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: SPACING.sm,
   },
   skillTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: COLORS.primary + '15',
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: BORDER_RADIUS.lg,
-    marginRight: SPACING.sm,
-    marginBottom: SPACING.sm,
+    gap: 4,
   },
   skillText: {
     fontSize: FONT_SIZES.sm,
@@ -1111,14 +1283,16 @@ const styles = StyleSheet.create({
   languagesContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: SPACING.sm,
   },
   languageTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: COLORS.secondary + '15',
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: BORDER_RADIUS.lg,
-    marginRight: SPACING.sm,
-    marginBottom: SPACING.sm,
+    gap: 4,
   },
   languageText: {
     fontSize: FONT_SIZES.sm,
@@ -1144,14 +1318,14 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
   },
   rateIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,
     flexDirection: 'row',
-    gap: 2,
+    gap: 4,
   },
   rateInfo: {
     flex: 1,
@@ -1174,14 +1348,27 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: COLORS.success,
   },
+  freeTagLarge: {
+    backgroundColor: '#10B981',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    borderRadius: BORDER_RADIUS.md,
+    marginBottom: SPACING.xs,
+  },
+  freeTagText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
   rateAmount: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
     color: COLORS.primary,
   },
   rateSubtext: {
     fontSize: FONT_SIZES.xs,
     color: COLORS.textSecondary,
+    marginTop: 2,
   },
   reviewItem: {
     backgroundColor: COLORS.background,
@@ -1219,55 +1406,94 @@ const styles = StyleSheet.create({
   },
   consultationButtons: {
     backgroundColor: COLORS.surface,
-    padding: SPACING.sm,
-    elevation: 4,
+    padding: SPACING.lg,
+    elevation: 8,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    borderTopLeftRadius: BORDER_RADIUS.xl,
+    borderTopRightRadius: BORDER_RADIUS.xl,
   },
   consultationTitle: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.md,
     fontWeight: 'bold',
     color: COLORS.textPrimary,
     textAlign: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.md,
   },
   buttonGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: SPACING.xs,
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+    marginBottom: SPACING.sm,
   },
   consultationCard: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.md,
-    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
     alignItems: 'center',
-    minWidth: 70,
-    elevation: 2,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  chatCard: {
+    borderColor: '#DBEAFE',
+    backgroundColor: '#F0F9FF',
+  },
+  audioCard: {
+    borderColor: '#EDE9FE',
+    backgroundColor: '#FAF5FF',
+  },
+  videoCard: {
+    borderColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
   },
   disabledCard: {
     backgroundColor: '#F3F4F6',
     opacity: 0.6,
+    borderColor: '#E5E7EB',
+  },
+  consultationIconBg: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.sm,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  disabledIconBg: {
+    backgroundColor: '#F9FAFB',
   },
   consultationCardTitle: {
-    fontSize: FONT_SIZES.xs,
+    fontSize: FONT_SIZES.sm,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginTop: SPACING.xs,
+    marginBottom: SPACING.xs,
     textAlign: 'center',
   },
   consultationCardPrice: {
-    fontSize: 10,
+    fontSize: FONT_SIZES.xs,
     color: COLORS.textSecondary,
-    marginTop: 2,
+    fontWeight: '500',
     textAlign: 'center',
+  },
+  freeTag: {
+    backgroundColor: '#10B981',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 2,
+    borderRadius: BORDER_RADIUS.sm,
   },
   disabledText: {
     color: '#9CA3AF',
@@ -1275,31 +1501,32 @@ const styles = StyleSheet.create({
   unavailableNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.warning + '20',
-    padding: SPACING.xs,
+    backgroundColor: '#FEF3C7',
+    padding: SPACING.sm,
     borderRadius: BORDER_RADIUS.md,
-    marginTop: SPACING.xs,
+    marginTop: SPACING.sm,
+    gap: SPACING.sm,
   },
   unavailableText: {
-    fontSize: 10,
-    color: COLORS.warning,
-    marginLeft: SPACING.xs,
+    fontSize: FONT_SIZES.xs,
+    color: '#92400E',
     flex: 1,
+    lineHeight: 16,
   },
   tipContainer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     backgroundColor: COLORS.primary + '10',
-    padding: SPACING.xs,
+    padding: SPACING.sm,
     borderRadius: BORDER_RADIUS.md,
-    marginTop: SPACING.xs,
+    marginTop: SPACING.sm,
+    gap: SPACING.sm,
   },
   tipText: {
-    fontSize: 10,
+    fontSize: FONT_SIZES.xs,
     color: COLORS.primary,
-    marginLeft: SPACING.xs,
     flex: 1,
-    lineHeight: 14,
+    lineHeight: 16,
   },
   modalOverlay: {
     flex: 1,

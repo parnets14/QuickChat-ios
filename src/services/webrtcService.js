@@ -132,6 +132,7 @@ try {
 import chatSocketService from './chatSocket';
 import networkService from './networkService';
 import audioRoutingService from './audioRoutingService';
+import api from './api'; // Import API module for billing calls
 
 class WebRTCService {
   constructor() {
@@ -2761,10 +2762,48 @@ class WebRTCService {
   }
 
   // End consultation like web app
-  endConsultation() {
+  async endConsultation() {
     console.log('📞 Ending consultation...');
 
-    // Send end consultation event to backend
+    // CRITICAL FIX: Call the billing API endpoint to calculate and process billing
+    if (this.consultationId) {
+      try {
+        console.log('💰 Calling billing API to process final billing...');
+        console.log('💰 Consultation ID:', this.consultationId);
+        
+        // Use the imported api module
+        const response = await api.post('/billing/end', {
+          consultationId: this.consultationId,
+        });
+        
+        console.log('✅ Billing API response:', response.data);
+        
+        // Check if billing was successful
+        if (response.data?.success) {
+          console.log('💰 BILLING PROCESSED SUCCESSFULLY:', {
+            consultationId: this.consultationId,
+            duration: response.data.data?.duration,
+            totalAmount: response.data.data?.totalAmount,
+            remainingBalance: response.data.data?.remainingBalance,
+          });
+        } else {
+          console.warn('⚠️ Billing API returned non-success response:', response.data);
+        }
+      } catch (error) {
+        console.error('❌ Error calling billing API:', error);
+        console.error('❌ Error details:', {
+          message: error.message,
+          response: error.response?.data,
+          status: error.response?.status,
+        });
+        console.error('   This means billing was NOT processed!');
+        // Continue with cleanup even if billing API fails
+      }
+    } else {
+      console.warn('⚠️ No consultation ID - skipping billing API call');
+    }
+
+    // Send end consultation event to backend via socket
     const socket = chatSocketService.getSocket();
     if (socket && socket.connected) {
       console.log('📤 Sending consultation:end event to backend');

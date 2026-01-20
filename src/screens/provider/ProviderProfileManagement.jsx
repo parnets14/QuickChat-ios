@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Alert,
   Modal,
   Switch,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
@@ -43,6 +44,11 @@ const ProviderProfileManagement = ({ navigation }) => {
   const [newSkill, setNewSkill] = useState('');
   const [newLanguage, setNewLanguage] = useState('');
   const [showDocumentModal, setShowDocumentModal] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [validationErrors, setValidationErrors] = useState({});
+  
+  // Animation values for success feedback
+  const successAnimation = useState(new Animated.Value(0))[0];
 
   // Provider profile data state
   const [profileData, setProfileData] = useState({
@@ -141,13 +147,26 @@ const ProviderProfileManagement = ({ navigation }) => {
   };
 
   const handleRateChange = (type, subType, value) => {
+    // FIXED: Use parseFloat instead of parseInt to preserve decimal values
+    // Also ensure minimum value of 0
+    const numericValue = parseFloat(value);
+    const finalValue = isNaN(numericValue) ? 0 : Math.max(0, numericValue);
+    
+    console.log('💰 Rate change:', {
+      type,
+      subType,
+      inputValue: value,
+      parsedValue: numericValue,
+      finalValue,
+    });
+    
     setProfileData(prev => ({
       ...prev,
       rates: {
         ...prev.rates,
         [type]: {
           ...prev.rates[type],
-          [subType]: parseInt(value) || 0,
+          [subType]: finalValue,
         },
       },
     }));
@@ -345,7 +364,65 @@ const ProviderProfileManagement = ({ navigation }) => {
     }));
   };
 
+  // Validate profile data before saving
+  const validateProfile = useCallback(() => {
+    const errors = {};
+
+    if (!profileData.fullName?.trim()) {
+      errors.fullName = 'Full name is required';
+    }
+
+    if (!profileData.profession?.trim()) {
+      errors.profession = 'Profession is required';
+    }
+
+    if (!profileData.bio?.trim()) {
+      errors.bio = 'Bio is required';
+    } else if (profileData.bio.trim().length < 50) {
+      errors.bio = 'Bio should be at least 50 characters';
+    }
+
+    if (profileData.skills.length === 0) {
+      errors.skills = 'Add at least one skill';
+    }
+
+    if (profileData.languagesKnown.length === 0) {
+      errors.languagesKnown = 'Add at least one language';
+    }
+
+    // Validate consultation modes - at least one should be enabled
+    const hasConsultationMode = Object.values(profileData.consultationModes).some(
+      mode => mode === true,
+    );
+    if (!hasConsultationMode) {
+      errors.consultationModes = 'Enable at least one consultation mode';
+    }
+
+    // Validate rates for enabled modes
+    if (
+      (profileData.consultationModes.audio ||
+        profileData.consultationModes.video) &&
+      profileData.rates.perMinute.audioVideo <= 0 &&
+      profileData.rates.perHour.audioVideo <= 0
+    ) {
+      errors.rates = 'Set rates for audio/video consultations';
+    }
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  }, [profileData]);
+
   const handleSaveProfile = async () => {
+    // Validate before saving
+    if (!validateProfile()) {
+      Alert.alert(
+        'Validation Error',
+        'Please fill in all required fields correctly.',
+        [{ text: 'OK' }],
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const accessToken = tokens?.accessToken;
@@ -481,6 +558,25 @@ const ProviderProfileManagement = ({ navigation }) => {
           availability: updatedUser.availability || prev.availability,
         }));
 
+        // Show success animation
+        setSaveSuccess(true);
+        Animated.sequence([
+          Animated.timing(successAnimation, {
+            toValue: 1,
+            duration: 300,
+            useNativeDriver: true,
+          }),
+          Animated.delay(2000),
+          Animated.timing(successAnimation, {
+            toValue: 0,
+            duration: 300,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          setSaveSuccess(false);
+          navigation.goBack();
+        });
+
         Alert.alert('Success', 'Provider profile updated successfully!', [
           { text: 'OK', onPress: () => navigation.goBack() },
         ]);
@@ -505,7 +601,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         style={styles.backButton}
         onPress={() => navigation.goBack()}
       >
-        <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+        <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
       </TouchableOpacity>
       <View style={styles.headerContent}>
         <Text style={styles.headerTitle}>Provider Profile</Text>
@@ -513,6 +609,20 @@ const ProviderProfileManagement = ({ navigation }) => {
           Manage your professional profile
         </Text>
       </View>
+      {/* Preview Profile Button */}
+      <TouchableOpacity
+        style={styles.previewButton}
+        onPress={() => {
+          if (user?._id) {
+            navigation.navigate('ProviderProfile', {
+              providerId: user._id,
+              provider: user,
+            });
+          }
+        }}
+      >
+        <VectorIcon name="eye" size={20} color="#FFFFFF" />
+      </TouchableOpacity>
     </View>
   );
 
@@ -566,41 +676,85 @@ const ProviderProfileManagement = ({ navigation }) => {
 
       {/* Full Name */}
       <View style={styles.inputContainer}>
-        <Text style={styles.inputLabel}>Full Name</Text>
+        <Text style={styles.inputLabel}>
+          Full Name <Text style={styles.required}>*</Text>
+        </Text>
         <TextInput
-          style={styles.textInput}
+          style={[
+            styles.textInput,
+            validationErrors.fullName && styles.inputError,
+          ]}
           value={profileData.fullName}
-          onChangeText={value => handleInputChange('fullName', value)}
+          onChangeText={value => {
+            handleInputChange('fullName', value);
+            if (validationErrors.fullName) {
+              setValidationErrors(prev => ({ ...prev, fullName: null }));
+            }
+          }}
           placeholder="Enter your full name"
           placeholderTextColor={COLORS.textSecondary}
         />
+        {validationErrors.fullName && (
+          <Text style={styles.errorText}>{validationErrors.fullName}</Text>
+        )}
       </View>
 
       {/* Profession */}
       <View style={styles.inputContainer}>
-        <Text style={styles.inputLabel}>Profession</Text>
+        <Text style={styles.inputLabel}>
+          Profession <Text style={styles.required}>*</Text>
+        </Text>
         <TextInput
-          style={styles.textInput}
+          style={[
+            styles.textInput,
+            validationErrors.profession && styles.inputError,
+          ]}
           value={profileData.profession}
-          onChangeText={value => handleInputChange('profession', value)}
+          onChangeText={value => {
+            handleInputChange('profession', value);
+            if (validationErrors.profession) {
+              setValidationErrors(prev => ({ ...prev, profession: null }));
+            }
+          }}
           placeholder="e.g., Software Developer, Doctor, Teacher"
           placeholderTextColor={COLORS.textSecondary}
         />
+        {validationErrors.profession && (
+          <Text style={styles.errorText}>{validationErrors.profession}</Text>
+        )}
       </View>
 
       {/* Bio */}
       <View style={styles.inputContainer}>
-        <Text style={styles.inputLabel}>Bio</Text>
+        <Text style={styles.inputLabel}>
+          Bio <Text style={styles.required}>*</Text>
+          <Text style={styles.charCount}>
+            {' '}
+            ({profileData.bio.length} characters)
+          </Text>
+        </Text>
         <TextInput
-          style={[styles.textInput, styles.textArea]}
+          style={[
+            styles.textInput,
+            styles.textArea,
+            validationErrors.bio && styles.inputError,
+          ]}
           value={profileData.bio}
-          onChangeText={value => handleInputChange('bio', value)}
-          placeholder="Tell clients about yourself and your expertise..."
+          onChangeText={value => {
+            handleInputChange('bio', value);
+            if (validationErrors.bio) {
+              setValidationErrors(prev => ({ ...prev, bio: null }));
+            }
+          }}
+          placeholder="Tell clients about yourself and your expertise... (minimum 50 characters)"
           placeholderTextColor={COLORS.textSecondary}
           multiline
           numberOfLines={4}
           textAlignVertical="top"
         />
+        {validationErrors.bio && (
+          <Text style={styles.errorText}>{validationErrors.bio}</Text>
+        )}
       </View>
 
       {/* Education */}
@@ -635,7 +789,9 @@ const ProviderProfileManagement = ({ navigation }) => {
   const renderSkills = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Skills & Expertise</Text>
+        <Text style={styles.sectionTitle}>
+          Skills & Expertise <Text style={styles.required}>*</Text>
+        </Text>
         <TouchableOpacity
           style={styles.addButton}
           onPress={() => setShowSkillModal(true)}
@@ -644,7 +800,12 @@ const ProviderProfileManagement = ({ navigation }) => {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.skillsContainer}>
+      <View
+        style={[
+          styles.skillsContainer,
+          validationErrors.skills && styles.containerError,
+        ]}
+      >
         {profileData.skills.map((skill, index) => (
           <View key={index} style={styles.skillTag}>
             <Text style={styles.skillText}>{skill}</Text>
@@ -657,16 +818,21 @@ const ProviderProfileManagement = ({ navigation }) => {
           </View>
         ))}
         {profileData.skills.length === 0 && (
-          <Text style={styles.emptyText}>No skills added yet</Text>
+          <Text style={styles.emptyText}>No skills added yet - tap + to add</Text>
         )}
       </View>
+      {validationErrors.skills && (
+        <Text style={styles.errorText}>{validationErrors.skills}</Text>
+      )}
     </View>
   );
 
   const renderLanguages = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Languages Known</Text>
+        <Text style={styles.sectionTitle}>
+          Languages Known <Text style={styles.required}>*</Text>
+        </Text>
         <TouchableOpacity
           style={styles.addButton}
           onPress={() => setShowLanguageModal(true)}
@@ -675,7 +841,12 @@ const ProviderProfileManagement = ({ navigation }) => {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.languagesContainer}>
+      <View
+        style={[
+          styles.languagesContainer,
+          validationErrors.languagesKnown && styles.containerError,
+        ]}
+      >
         {profileData.languagesKnown.map((language, index) => (
           <View key={index} style={styles.languageTag}>
             <Text style={styles.languageText}>{language}</Text>
@@ -688,18 +859,28 @@ const ProviderProfileManagement = ({ navigation }) => {
           </View>
         ))}
         {profileData.languagesKnown.length === 0 && (
-          <Text style={styles.emptyText}>No languages added yet</Text>
+          <Text style={styles.emptyText}>No languages added yet - tap + to add</Text>
         )}
       </View>
+      {validationErrors.languagesKnown && (
+        <Text style={styles.errorText}>{validationErrors.languagesKnown}</Text>
+      )}
     </View>
   );
 
   const renderConsultationModes = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Advise Modes</Text>
-      <Text style={styles.sectionDescription}>
-        Click cards to toggle on/off
+      <Text style={styles.sectionTitle}>
+        Advise Modes <Text style={styles.required}>*</Text>
       </Text>
+      <Text style={styles.sectionDescription}>
+        Click cards to toggle on/off (at least one required)
+      </Text>
+      {validationErrors.consultationModes && (
+        <Text style={styles.errorText}>
+          {validationErrors.consultationModes}
+        </Text>
+      )}
 
       <View style={styles.modeContainer}>
         {/* Chat Mode */}
@@ -1234,6 +1415,35 @@ const ProviderProfileManagement = ({ navigation }) => {
       </Modal>
 
       {loading && <LoadingSpinner overlay text="Saving profile..." />}
+
+      {/* Success Overlay */}
+      {saveSuccess && (
+        <Animated.View
+          style={[
+            styles.successOverlay,
+            {
+              opacity: successAnimation,
+              transform: [
+                {
+                  scale: successAnimation.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.8, 1],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.successContent}>
+            <VectorIcon
+              name="checkmark-circle"
+              size={64}
+              color="#10B981"
+            />
+            <Text style={styles.successText}>Profile Updated!</Text>
+          </View>
+        </Animated.View>
+      )}
     </SafeAreaView>
   );
 };
@@ -1241,15 +1451,15 @@ const ProviderProfileManagement = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF', // Force white background
+    backgroundColor: '#F5F5F5',
   },
   header: {
-    backgroundColor: '#FFFFFF', // Force white background
+    backgroundColor: COLORS.primary,
     padding: SPACING.lg,
-    elevation: 2,
+    elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.2,
     shadowRadius: 4,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1264,12 +1474,17 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
+    color: '#FFFFFF',
     marginBottom: SPACING.xs,
   },
   headerSubtitle: {
     fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
+    color: 'rgba(255, 255, 255, 0.9)',
+  },
+  previewButton: {
+    padding: SPACING.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderRadius: BORDER_RADIUS.md,
   },
   scrollView: {
     flex: 1,
@@ -1383,6 +1598,31 @@ const styles = StyleSheet.create({
   textArea: {
     height: 100,
     textAlignVertical: 'top',
+  },
+  inputError: {
+    borderColor: '#EF4444',
+    borderWidth: 2,
+  },
+  containerError: {
+    borderColor: '#EF4444',
+    borderWidth: 1,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.sm,
+  },
+  errorText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#EF4444',
+    marginTop: SPACING.xs,
+    marginLeft: SPACING.xs,
+  },
+  required: {
+    color: '#EF4444',
+    fontSize: FONT_SIZES.md,
+  },
+  charCount: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+    fontWeight: 'normal',
   },
   rateHint: {
     fontSize: FONT_SIZES.xs,
@@ -1710,6 +1950,35 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     marginHorizontal: SPACING.xs,
+  },
+  // Success Overlay
+  successOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  successContent: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.xl * 2,
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  successText: {
+    fontSize: FONT_SIZES.xl,
+    fontWeight: 'bold',
+    color: '#10B981',
+    marginTop: SPACING.lg,
   },
 });
 

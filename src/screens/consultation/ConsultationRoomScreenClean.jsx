@@ -27,6 +27,7 @@ import CustomAlert from '../../components/common/CustomAlert';
 import webrtcService from '../../services/webrtcService';
 import chatSocketService from '../../services/chatSocket';
 import billingService from '../../services/billingService';
+import api from '../../services/api';
 
 // Redux
 import { selectUser } from '../../store/slices/authSlice';
@@ -157,6 +158,28 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
 
       // Load consultation data
       // dispatch(getConsultation(consultationId));
+
+      // CRITICAL FIX: If provider is accepting a call, call the billing/accept API
+      if (isProvider && consultationId) {
+        try {
+          console.log('💰 Provider accepting call - calling billing/accept API...');
+          const response = await api.post('/billing/accept', {
+            consultationId,
+          });
+          console.log('✅ Billing accept API response:', response.data);
+          
+          if (response.data.success) {
+            console.log('💰 Billing started successfully:', {
+              billingStarted: response.data.data.billingStarted,
+              startTime: response.data.data.startTime,
+              bothSidesAccepted: response.data.data.bothSidesAccepted,
+            });
+          }
+        } catch (error) {
+          console.error('❌ Error calling billing/accept API:', error);
+          // Don't fail the call if billing API fails, but log it
+        }
+      }
 
       // Initialize WebRTC if needed - AUTO CONNECT
       if (callMode !== 'chat') {
@@ -552,11 +575,25 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     }
   }, [connectionState, navigation]);
 
-  const confirmEndCall = useCallback(() => {
+  const confirmEndCall = useCallback(async () => {
     console.log('🔚 Confirming end call...');
     
-    // End consultation via WebRTC service (which handles socket events)
-    webrtcService.endConsultation();
+    // Calculate call duration
+    const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+    const callWasEstablished = connectionState === 'connected' || callDuration > 5000;
+    
+    console.log('📊 Call end - rating decision:', {
+      callDuration,
+      callDurationSeconds: Math.floor(callDuration / 1000),
+      connectionState,
+      callWasEstablished,
+      consultationId,
+    });
+    
+    // CRITICAL FIX: Await the endConsultation call to ensure billing API is called
+    console.log('📞 Ending consultation via WebRTC service...');
+    await webrtcService.endConsultation();
+    console.log('✅ WebRTC endConsultation completed (billing should be processed)');
     
     // Also send via socket directly as backup
     const socket = chatSocketService.getSocket();
@@ -573,11 +610,34 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     cleanup();
     setShowEndModal(false);
     
-    // Navigate back with a small delay to ensure cleanup completes
-    setTimeout(() => {
-      navigation.goBack();
-    }, 100);
-  }, [consultationId, navigation, isProvider]);
+    // Navigate to rating screen if call was established
+    if (callWasEstablished && consultationId) {
+      console.log('✅ Navigating to rating screen - call was established');
+      
+      setTimeout(() => {
+        const participantName = isProvider ? clientName : providerName;
+        const participantId = isProvider ? route.params?.clientId : providerId;
+        
+        navigation.navigate('RatingScreen', {
+          consultationId,
+          participantName: participantName || 'User',
+          participantPhoto: null,
+          participantId,
+          consultationType: callMode,
+          isProvider,
+        });
+      }, 300);
+    } else {
+      console.log('❌ Not showing rating - call too short or not established');
+      // Navigate back for short calls
+      setTimeout(() => {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+        });
+      }, 100);
+    }
+  }, [consultationId, navigation, isProvider, callMode, connectionState, callStartTime, clientName, providerName, providerId, route.params]);
 
   const handleAddFunds = useCallback(() => {
     // Navigate to wallet/add funds screen
@@ -596,11 +656,51 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   }, []);
 
   const handleCallEndAlertClose = useCallback(() => {
+    console.log('🔔 Call end alert closed');
+    
     setShowCallEndAlert(false);
     setCallEndedBy('');
+    
+    // Calculate call duration
+    const callDuration = callStartTime ? Date.now() - callStartTime : 0;
+    const callWasEstablished = connectionState === 'connected' || callDuration > 5000;
+    
+    console.log('📊 Call ended by other party - rating decision:', {
+      callDuration,
+      callDurationSeconds: Math.floor(callDuration / 1000),
+      connectionState,
+      callWasEstablished,
+      consultationId,
+    });
+    
     cleanup();
-    navigation.goBack();
-  }, [navigation]);
+    
+    // Navigate to rating screen if call was established
+    if (callWasEstablished && consultationId) {
+      console.log('✅ Navigating to rating screen - call was established');
+      
+      setTimeout(() => {
+        const participantName = isProvider ? clientName : providerName;
+        const participantId = isProvider ? route.params?.clientId : providerId;
+        
+        navigation.navigate('RatingScreen', {
+          consultationId,
+          participantName: participantName || 'User',
+          participantPhoto: null,
+          participantId,
+          consultationType: callMode,
+          isProvider,
+        });
+      }, 300);
+    } else {
+      console.log('❌ Not showing rating - call too short or not established');
+      // Navigate back for short calls
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+      });
+    }
+  }, [navigation, callMode, connectionState, callStartTime, consultationId, isProvider, clientName, providerName, providerId, route.params]);
 
   if (isLoading) {
     return (

@@ -20,7 +20,9 @@ const CallEndedModal = ({
   icon = 'phone-hangup',
   iconColor = '#EF4444',
   showRatingButton = false,
+  showAddMoneyButton = false,
   onRateConsultation,
+  onAddMoney,
 }) => {
   const scaleAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -66,6 +68,17 @@ const CallEndedModal = ({
 
           {/* Buttons */}
           <View style={styles.buttonContainer}>
+            {showAddMoneyButton && (
+              <TouchableOpacity
+                style={[styles.button, styles.addMoneyButton]}
+                onPress={onAddMoney}
+                activeOpacity={0.8}
+              >
+                <Icon name="wallet-plus" size={20} color="#FFFFFF" />
+                <Text style={styles.addMoneyButtonText}>Add Money to Wallet</Text>
+              </TouchableOpacity>
+            )}
+
             {showRatingButton && (
               <TouchableOpacity
                 style={[styles.button, styles.ratingButton]}
@@ -80,19 +93,19 @@ const CallEndedModal = ({
             <TouchableOpacity
               style={[
                 styles.button,
-                showRatingButton ? styles.secondaryButton : styles.primaryButton,
+                (showRatingButton || showAddMoneyButton) ? styles.secondaryButton : styles.primaryButton,
               ]}
               onPress={onClose}
               activeOpacity={0.8}
             >
               <Text
                 style={
-                  showRatingButton
+                  (showRatingButton || showAddMoneyButton)
                     ? styles.secondaryButtonText
                     : styles.primaryButtonText
                 }
               >
-                {showRatingButton ? 'Close' : 'OK'}
+                {(showRatingButton || showAddMoneyButton) ? 'Close' : 'OK'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -173,6 +186,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#10B981',
   },
   ratingButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  addMoneyButton: {
+    backgroundColor: '#F59E0B',
+  },
+  addMoneyButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',

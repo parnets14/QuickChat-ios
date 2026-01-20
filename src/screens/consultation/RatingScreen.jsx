@@ -7,8 +7,9 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Alert,
   ActivityIndicator,
+  Modal,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
@@ -23,8 +24,14 @@ import { submitRating } from '../../store/actions/consultationActions';
 import Button from '../../components/common/Button';
 
 const RatingScreen = ({ route, navigation }) => {
-  const { consultationId, providerName, providerPhoto, consultationType } =
-    route.params;
+  const { 
+    consultationId, 
+    participantName, // Can be provider or client name
+    participantPhoto, 
+    participantId,
+    consultationType,
+    isProvider = false, // Who is doing the rating
+  } = route.params;
   const dispatch = useDispatch();
 
   const [rating, setRating] = useState(0);
@@ -33,6 +40,10 @@ const RatingScreen = ({ route, navigation }) => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const scaleAnim = useState(new Animated.Value(0))[0];
 
   // Match web app predefined tags exactly
   const predefinedTags = [
@@ -67,12 +78,18 @@ const RatingScreen = ({ route, navigation }) => {
     );
   };
 
+  const handleSkip = () => {
+    // Navigate back to main tab navigator and then to Search screen
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+    });
+  };
+
   const handleSubmit = async () => {
     if (rating === 0) {
-      Alert.alert(
-        'Rating Required',
-        'Please select a rating before submitting.',
-      );
+      setErrorMessage('Please select a rating before submitting.');
+      setShowErrorModal(true);
       return;
     }
 
@@ -87,34 +104,44 @@ const RatingScreen = ({ route, navigation }) => {
             review: review.trim(),
             tags: selectedTags,
             isAnonymous,
+            ratedBy: isProvider ? 'provider' : 'client', // Who is rating
+            ratedUserId: participantId, // Who is being rated
           },
         }),
       ).unwrap();
 
-      Alert.alert(
-        'Thank You!',
-        'Your rating has been submitted successfully.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // Navigate back to main tab navigator and then to Search screen
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
-              });
-            },
-          },
-        ],
-      );
+      // Show success modal
+      setShowSuccessModal(true);
+      
+      // Animate modal
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        tension: 50,
+        friction: 7,
+        useNativeDriver: true,
+      }).start();
+
     } catch (error) {
-      Alert.alert(
-        'Error',
-        error || 'Failed to submit rating. Please try again.',
-      );
+      setErrorMessage(error || 'Failed to submit rating. Please try again.');
+      setShowErrorModal(true);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSuccessClose = () => {
+    setShowSuccessModal(false);
+    scaleAnim.setValue(0);
+    // Navigate back to main tab navigator and then to Search screen
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+    });
+  };
+
+  const handleErrorClose = () => {
+    setShowErrorModal(false);
+    scaleAnim.setValue(0);
   };
 
   return (
@@ -132,16 +159,16 @@ const RatingScreen = ({ route, navigation }) => {
           </View>
         </View>
 
-        {/* Provider Info - Match web design exactly */}
+        {/* Participant Info - Match web design exactly */}
         <View style={styles.providerSection}>
           <View style={styles.providerAvatar}>
             <Text style={styles.providerInitial}>
-              {providerName?.charAt(0).toUpperCase() || 'P'}
+              {participantName?.charAt(0).toUpperCase() || 'U'}
             </Text>
           </View>
-          <Text style={styles.providerName}>{providerName || 'Provider'}</Text>
+          <Text style={styles.providerName}>{participantName || 'User'}</Text>
           <Text style={styles.providerService}>
-            {consultationType || 'consultation'}
+            {isProvider ? 'Client' : 'Provider'} • {consultationType || 'consultation'}
           </Text>
         </View>
 
@@ -253,7 +280,7 @@ const RatingScreen = ({ route, navigation }) => {
           </View>
         )}
 
-        {/* Submit Button - Match web design exactly */}
+        {/* Submit and Skip Buttons */}
         <View style={styles.submitSection}>
           <Button
             title={
@@ -278,8 +305,97 @@ const RatingScreen = ({ route, navigation }) => {
               (rating === 0 || loading) && styles.disabledButton,
             ]}
           />
+          
+          {/* Skip Button */}
+          <TouchableOpacity
+            style={styles.skipButton}
+            onPress={handleSkip}
+            disabled={loading}
+          >
+            <Text style={styles.skipText}>Skip for now</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Success Modal */}
+      <Modal
+        visible={showSuccessModal}
+        transparent
+        animationType="fade"
+        onRequestClose={handleSuccessClose}
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View
+            style={[
+              styles.modalContainer,
+              {
+                transform: [{ scale: scaleAnim }],
+              },
+            ]}
+          >
+            {/* Success Icon */}
+            <View style={styles.successIconContainer}>
+              <VectorIcon name="checkmark-circle" size={64} color="#10B981" />
+            </View>
+
+            {/* Title */}
+            <Text style={styles.modalTitle}>Thank You!</Text>
+
+            {/* Message */}
+            <Text style={styles.modalMessage}>
+              Your rating has been submitted successfully.
+            </Text>
+
+            {/* OK Button */}
+            <TouchableOpacity
+              style={styles.modalButton}
+              onPress={handleSuccessClose}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.modalButtonText}>OK</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </Modal>
+
+      {/* Error Modal */}
+      <Modal
+        visible={showErrorModal}
+        transparent
+        animationType="fade"
+        onRequestClose={handleErrorClose}
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View
+            style={[
+              styles.modalContainer,
+              {
+                transform: [{ scale: scaleAnim }],
+              },
+            ]}
+          >
+            {/* Error Icon */}
+            <View style={styles.errorIconContainer}>
+              <VectorIcon name="close-circle" size={64} color="#EF4444" />
+            </View>
+
+            {/* Title */}
+            <Text style={styles.modalTitle}>Error</Text>
+
+            {/* Message */}
+            <Text style={styles.modalMessage}>{errorMessage}</Text>
+
+            {/* OK Button */}
+            <TouchableOpacity
+              style={[styles.modalButton, styles.errorButton]}
+              onPress={handleErrorClose}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.modalButtonText}>OK</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -458,6 +574,17 @@ const styles = StyleSheet.create({
   disabledButton: {
     backgroundColor: '#D1D5DB',
   },
+  skipButton: {
+    marginTop: SPACING.md,
+    paddingVertical: SPACING.sm,
+    alignItems: 'center',
+  },
+  skipText: {
+    color: COLORS.textSecondary,
+    fontSize: FONT_SIZES.md,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
+  },
   loadingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -479,6 +606,65 @@ const styles = StyleSheet.create({
     color: COLORS.surface,
     fontSize: FONT_SIZES.md,
     fontWeight: '500',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 32,
+    width: '85%',
+    maxWidth: 400,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 10,
+    },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  successIconContainer: {
+    marginBottom: 16,
+  },
+  errorIconContainer: {
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#1F2937',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  modalMessage: {
+    fontSize: 16,
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 24,
+  },
+  modalButton: {
+    backgroundColor: '#10B981',
+    paddingVertical: 14,
+    paddingHorizontal: 48,
+    borderRadius: 12,
+    width: '100%',
+    alignItems: 'center',
+  },
+  errorButton: {
+    backgroundColor: '#EF4444',
+  },
+  modalButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
 

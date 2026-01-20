@@ -144,9 +144,21 @@ class IncomingCallService {
       this.handleIncomingCall(callData);
     });
 
-    // Listen for call cancellation
+    // Listen for call cancellation (multiple event names for compatibility)
     socket.on('consultation:call-cancelled', data => {
-      console.log('📞 Call cancelled:', data);
+      console.log('📞 Call cancelled (call-cancelled):', data);
+      this.handleCallCancelled(data);
+    });
+
+    // Listen for auto-cancellation (when caller cancels before answer)
+    socket.on('consultation:auto-cancelled', data => {
+      console.log('📞 Call auto-cancelled (caller side):', data);
+      this.handleCallCancelled(data);
+    });
+
+    // Listen for cancellation (when receiver gets notified of cancellation)
+    socket.on('consultation:cancelled', data => {
+      console.log('📞 Call cancelled (receiver side):', data);
       this.handleCallCancelled(data);
     });
 
@@ -324,7 +336,7 @@ class IncomingCallService {
       this.currentCall &&
       this.currentCall.consultationId === data.consultationId
     ) {
-      console.log('📞 Current call was cancelled');
+      console.log('📞 Current call was cancelled', data);
       
       // CRITICAL FIX: Stop ringtone and vibration when call is cancelled
       try {
@@ -336,6 +348,7 @@ class IncomingCallService {
       }
       
       this.currentCall = null;
+      // Pass the cancellation data to listeners
       this.emit('call_cancelled', data);
     }
   }
@@ -346,7 +359,7 @@ class IncomingCallService {
       this.currentCall &&
       this.currentCall.consultationId === data.consultationId
     ) {
-      console.log('📞 Current call timed out');
+      console.log('📞 Current call timed out', data);
       
       // CRITICAL FIX: Stop ringtone and vibration when call times out
       try {
@@ -358,6 +371,7 @@ class IncomingCallService {
       }
       
       this.currentCall = null;
+      // Pass the timeout data to listeners
       this.emit('call_timeout', data);
     }
   }
@@ -633,6 +647,8 @@ class IncomingCallService {
       socket.off('consultation:incoming-call');
       socket.off('consultation:ring');
       socket.off('consultation:call-cancelled');
+      socket.off('consultation:auto-cancelled');
+      socket.off('consultation:cancelled');
       socket.off('consultation:call-timeout');
       socket.off('consultation:call-accepted');
       socket.off('consultation:call-rejected');

@@ -167,6 +167,16 @@ const SearchScreen = ({ route, navigation }) => {
     };
   }, []);
 
+  // Refresh providers when screen comes into focus (after rating, etc.)
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      console.log('🔄 Search screen focused - refreshing providers');
+      fetchProviders();
+    });
+
+    return unsubscribe;
+  }, [navigation, fetchProviders]);
+
   useEffect(() => {
     if (category || quickChat) {
       fetchProviders();
@@ -275,13 +285,7 @@ const SearchScreen = ({ route, navigation }) => {
       if (mode === 'chat') {
         // Chat: Navigate directly to chat without availability check (like web version)
         // Chat should work even when provider is offline - messages will be delivered when they come online
-        console.log('🔍 DEBUG - Starting direct chat with provider:', {
-          providerId: provider._id,
-          providerName: provider.fullName || provider.name,
-          userIsProvider: currentUser?.isServiceProvider || false,
-          userIsGuest: isGuest,
-          userName: currentUser?.fullName || currentUser?.name || 'User',
-        });
+
 
         navigation.navigate('ChatRoom', {
           providerId: provider._id,
@@ -310,12 +314,12 @@ const SearchScreen = ({ route, navigation }) => {
           provider.rates?.[mode] ??
           0;
 
-        console.log('💰 Provider rate for', mode, ':', providerRate);
+       
 
         // Check wallet balance for paid calls (like web app)
         if (providerRate > 0) {
           try {
-            console.log('💰 Checking wallet balance for paid call...');
+           
 
             let userWallet = 0;
             if (isGuest) {
@@ -340,12 +344,7 @@ const SearchScreen = ({ route, navigation }) => {
               console.log('Could not check free trial eligibility');
             }
 
-            console.log('💰 Wallet and trial check:', {
-              userWallet,
-              providerRate,
-              isFirstTime,
-              canAfford: userWallet >= providerRate || isFirstTime,
-            });
+        
 
             // If not first time and insufficient funds, show error
             if (!isFirstTime && userWallet < providerRate) {

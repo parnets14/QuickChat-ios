@@ -25,6 +25,7 @@ import VectorIcon from '../../components/common/VectorIcon';
 import MessageBubble from '../../components/chat/MessageBubble';
 import ChatInput from '../../components/chat/ChatInput';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import CallRequestModal from '../../components/call/CallRequestModal';
 import {
   getChatHistory,
   markMessagesAsRead,
@@ -68,6 +69,10 @@ const ChatRoomScreen = () => {
   const [isTyping, setIsTyping] = useState(false);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
   const [isOnline, setIsOnline] = useState(false); // Dynamic online status
+
+  // Call modal state (like SearchScreen)
+  const [showCallModal, setShowCallModal] = useState(false);
+  const [selectedCallType, setSelectedCallType] = useState(null);
 
   useEffect(() => {
     // Set current chat and load history
@@ -568,36 +573,9 @@ const ChatRoomScreen = () => {
 
       console.log(`📞 Initiating ${type} call with provider:`, providerId);
       
-      // Show loading
-      Alert.alert(
-        'Starting Call',
-        `Connecting to ${name}...`,
-        [],
-        { cancelable: false }
-      );
-
-      // Import the createConsultation action
-      const { createConsultation } = require('../../store/actions/consultationActions');
-      
-      // Create consultation
-      const consultation = await dispatch(
-        createConsultation({
-          providerId: providerId,
-          type: type, // 'audio' or 'video'
-          paymentCompleted: false, // Will be handled by billing
-        }),
-      ).unwrap();
-
-      console.log('✅ Consultation created:', consultation._id);
-
-      // Navigate to consultation room with the consultation ID
-      navigation.navigate('ConsultationRoom', {
-        consultationId: consultation._id,
-        providerId: providerId,
-        providerName: name,
-        consultationType: type,
-        isInitiator: true,
-      });
+      // Show call modal like SearchScreen
+      setSelectedCallType(type);
+      setShowCallModal(true);
     } catch (error) {
       console.error('❌ Error initiating call:', error);
       Alert.alert(
@@ -606,6 +584,20 @@ const ChatRoomScreen = () => {
         [{ text: 'OK' }],
       );
     }
+  };
+
+  const handleCallStarted = consultationParams => {
+    // Close modal
+    setShowCallModal(false);
+    setSelectedCallType(null);
+
+    // Navigate to consultation room
+    navigation.navigate('ConsultationRoom', consultationParams);
+  };
+
+  const handleCloseCallModal = () => {
+    setShowCallModal(false);
+    setSelectedCallType(null);
   };
 
   return (
@@ -767,6 +759,32 @@ const ChatRoomScreen = () => {
         {/* Input Area */}
         <ChatInput onSendMessage={handleSendMessage} onTyping={handleTyping} />
       </KeyboardAvoidingView>
+
+      {/* Call Request Modal (like SearchScreen) */}
+      <CallRequestModal
+        visible={showCallModal}
+        provider={{
+          _id: providerId,
+          fullName: name,
+          name: name,
+          // Add consultation modes to ensure call buttons work
+          consultationModes: {
+            audio: true,
+            video: true,
+          },
+          // Add default rates (will be fetched from API in modal)
+          rates: {
+            perMinute: {
+              audioVideo: 3,
+              audio: 3,
+              video: 3,
+            },
+          },
+        }}
+        callType={selectedCallType}
+        onClose={handleCloseCallModal}
+        onCallStarted={handleCallStarted}
+      />
     </SafeAreaView>
   );
 };
