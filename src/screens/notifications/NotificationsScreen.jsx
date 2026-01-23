@@ -23,8 +23,10 @@ import { selectTokens } from '../../store/slices/authSlice';
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import notificationService from '../../services/notificationService';
+import { useTranslation } from 'react-i18next';
 
 const NotificationsScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const tokens = useSelector(selectTokens);
 
   const [notifications, setNotifications] = useState([]);
@@ -441,7 +443,7 @@ const NotificationsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#2196F3" />
+      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
 
       {renderHeader()}
 
@@ -496,7 +498,7 @@ const styles = StyleSheet.create({
 
   // Header
   header: {
-    backgroundColor: '#2196F3',
+    backgroundColor: '#0866FF',
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     flexDirection: 'row',

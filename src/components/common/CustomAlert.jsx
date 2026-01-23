@@ -8,6 +8,7 @@ import {
   Animated,
   Dimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from './VectorIcon';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 
@@ -19,9 +20,10 @@ const CustomAlert = ({
   message,
   icon = 'call-end',
   iconColor = COLORS.error,
-  buttonText = 'OK',
+  buttonText,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -94,7 +96,7 @@ const CustomAlert = ({
             onPress={onClose}
             activeOpacity={0.8}
           >
-            <Text style={styles.buttonText}>{buttonText}</Text>
+            <Text style={styles.buttonText}>{buttonText || t('common.ok')}</Text>
           </TouchableOpacity>
         </Animated.View>
       </Animated.View>

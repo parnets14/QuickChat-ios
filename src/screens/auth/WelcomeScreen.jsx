@@ -24,8 +24,10 @@ import Input from '../../components/common/Input';
 import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
 import NetworkTest from '../../components/debug/NetworkTest';
+import { useTranslation } from 'react-i18next';
 
 const WelcomeScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);

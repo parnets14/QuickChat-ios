@@ -396,13 +396,15 @@ class ChatSocketService {
         userId,
       });
       
-      // Use chat:join for chat rooms (more reliable for chat-only conversations)
-      // The backend will handle both consultation and chat rooms
+      // CRITICAL FIX: Use chat:join with the correct chatId
+      // The backend expects chatId to be the consultation/chat ID
       this.socket.emit('chat:join', {
-        chatId: consultationId,
+        chatId: consultationId, // This should be the chat._id from the database
         providerId,
         userId,
       });
+      
+      console.log(`💬 Joined chat room: chat:${consultationId}`);
       
       // Also emit consultation:join for backward compatibility with consultation rooms
       this.socket.emit('consultation:join', {

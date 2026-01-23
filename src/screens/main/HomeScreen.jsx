@@ -20,6 +20,7 @@ import { getWalletBalance } from '../../store/actions/walletActions';
 import { selectProviders, selectProviderLoading } from '../../store/slices/providerSlice';
 import { selectBalance } from '../../store/slices/walletSlice';
 import { selectUser } from '../../store/slices/authSlice';
+import { useTranslation } from 'react-i18next';
 
 // Import components
 import Button from '../../components/common/Button';
@@ -29,6 +30,7 @@ import ProviderCard from '../../components/provider/ProviderCard';
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const HomeScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const providers = useSelector(selectProviders);
   const providerLoading = useSelector(selectProviderLoading);
@@ -90,51 +92,51 @@ const HomeScreen = ({ navigation }) => {
   const serviceCategories = [
     { 
       id: 1, 
-      name: 'Legal Advice', 
+      name: t('home.legalAdvice'), 
       icon: '⚖️', 
       gradient: COLORS.gradients.primary,
       count: '2.5K+',
-      description: 'Expert legal consultation'
+      description: t('home.expertLegalConsultation')
     },
     { 
       id: 2, 
-      name: 'Career Guidance', 
+      name: t('home.careerGuidance'), 
       icon: '💼', 
       gradient: COLORS.gradients.secondary,
       count: '1.8K+',
-      description: 'Professional career advice'
+      description: t('home.professionalCareerAdvice')
     },
     { 
       id: 3, 
-      name: 'Health & Wellness', 
+      name: t('home.healthWellness'), 
       icon: '❤️', 
       gradient: COLORS.gradients.health,
       count: '4.1K+',
-      description: 'Medical consultations'
+      description: t('home.medicalConsultations')
     },
     { 
       id: 4, 
-      name: 'Tech Support', 
+      name: t('home.techSupport'), 
       icon: '💻', 
       gradient: COLORS.gradients.cool,
       count: '2.9K+',
-      description: 'Technical assistance'
+      description: t('home.technicalAssistance')
     },
     { 
       id: 5, 
-      name: 'Financial Planning', 
+      name: t('home.financialPlanning'), 
       icon: '💰', 
       gradient: COLORS.gradients.warm,
       count: '3.2K+',
-      description: 'Money management'
+      description: t('home.moneyManagement')
     },
     { 
       id: 6, 
-      name: 'Education', 
+      name: t('home.education'), 
       icon: '📚', 
       gradient: COLORS.gradients.premium,
       count: '3.7K+',
-      description: 'Learning support'
+      description: t('home.learningSupport')
     },
   ];
 
@@ -142,24 +144,24 @@ const HomeScreen = ({ navigation }) => {
   const quickActions = [
     { 
       id: 1, 
-      title: 'Instant Chat', 
-      subtitle: 'Connect now', 
+      title: t('home.instantChat'), 
+      subtitle: t('home.connectNow'), 
       icon: '💬', 
       color: COLORS.primary,
       action: () => navigation.navigate('Search') 
     },
     { 
       id: 2, 
-      title: 'Video Call', 
-      subtitle: 'Face to face', 
+      title: t('home.videoCall'), 
+      subtitle: t('home.faceToFace'), 
       icon: '📹', 
       color: COLORS.secondary,
       action: () => navigation.navigate('Search', { mode: 'video' }) 
     },
     { 
       id: 3, 
-      title: 'Voice Call', 
-      subtitle: 'Audio only', 
+      title: t('home.voiceCall'), 
+      subtitle: t('home.audioOnly'), 
       icon: '📞', 
       color: COLORS.accent,
       action: () => navigation.navigate('Search', { mode: 'audio' }) 
@@ -220,14 +222,14 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.welcomeContainer}>
           <View style={styles.greetingBadge}>
             <Text style={styles.greetingEmoji}>👋</Text>
-            <Text style={styles.greetingText}>Good Morning</Text>
+            <Text style={styles.greetingText}>{t('home.goodMorning')}</Text>
           </View>
           
           <Text style={styles.welcomeTitle}>
-            Hello, {user?.fullName?.split(' ')[0] || 'User'}!
+            {t('home.hello')}, {user?.fullName?.split(' ')[0] || t('home.user')}!
           </Text>
           <Text style={styles.welcomeSubtitle}>
-            How can we help you today?
+            {t('home.howCanWeHelp')}
           </Text>
         </View>
 
@@ -235,15 +237,15 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.quickStatsRow}>
           <View style={styles.quickStat}>
             <Text style={styles.quickStatValue}>₹{stats.walletBalance.toLocaleString()}</Text>
-            <Text style={styles.quickStatLabel}>Wallet</Text>
+            <Text style={styles.quickStatLabel}>{t('home.wallet')}</Text>
           </View>
           <View style={styles.quickStat}>
             <Text style={styles.quickStatValue}>{stats.totalConsultations}</Text>
-            <Text style={styles.quickStatLabel}>Chats</Text>
+            <Text style={styles.quickStatLabel}>{t('home.chats')}</Text>
           </View>
           <View style={styles.quickStat}>
             <Text style={styles.quickStatValue}>{stats.rating}⭐</Text>
-            <Text style={styles.quickStatLabel}>Rating</Text>
+            <Text style={styles.quickStatLabel}>{t('home.rating')}</Text>
           </View>
         </View>
       </View>
@@ -258,7 +260,7 @@ const HomeScreen = ({ navigation }) => {
 
   const renderQuickActions = () => (
     <View style={styles.quickActionsSection}>
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <Text style={styles.sectionTitle}>{t('home.quickActions')}</Text>
       <View style={styles.quickActionsGrid}>
         {quickActions.map((action, index) => (
           <TouchableOpacity
@@ -280,7 +282,7 @@ const HomeScreen = ({ navigation }) => {
 
   const renderAsymmetricStats = () => (
     <View style={styles.asymmetricStatsSection}>
-      <Text style={styles.sectionTitle}>Your Progress</Text>
+      <Text style={styles.sectionTitle}>{t('home.yourProgress')}</Text>
       
       {/* Asymmetric Layout */}
       <View style={styles.asymmetricContainer}>
@@ -289,13 +291,13 @@ const HomeScreen = ({ navigation }) => {
           <View style={styles.featuredStatHeader}>
             <Text style={styles.featuredStatEmoji}>🎯</Text>
             <View style={styles.featuredStatBadge}>
-              <Text style={styles.featuredStatBadgeText}>This Month</Text>
+              <Text style={styles.featuredStatBadgeText}>{t('home.thisMonth')}</Text>
             </View>
           </View>
           <Text style={styles.featuredStatValue}>₹{stats.savedAmount.toLocaleString()}</Text>
-          <Text style={styles.featuredStatLabel}>Money Saved</Text>
+          <Text style={styles.featuredStatLabel}>{t('home.moneySaved')}</Text>
           <Text style={styles.featuredStatDescription}>
-            Compared to traditional consultation fees
+            {t('home.comparedToTraditional')}
           </Text>
           <View style={styles.featuredStatProgress}>
             <View style={[styles.progressBar, { width: '78%' }]} />
@@ -307,21 +309,21 @@ const HomeScreen = ({ navigation }) => {
           <View style={styles.smallStatCard}>
             <Text style={styles.smallStatEmoji}>📈</Text>
             <Text style={styles.smallStatValue}>{stats.completionRate}%</Text>
-            <Text style={styles.smallStatLabel}>Success Rate</Text>
+            <Text style={styles.smallStatLabel}>{t('home.successRate')}</Text>
           </View>
           
           <View style={styles.smallStatCard}>
             <Text style={styles.smallStatEmoji}>⚡</Text>
             <Text style={styles.smallStatValue}>2.3m</Text>
-            <Text style={styles.smallStatLabel}>Avg Response</Text>
+            <Text style={styles.smallStatLabel}>{t('home.avgResponse')}</Text>
           </View>
           
           <View style={[styles.smallStatCard, styles.wideStatCard]}>
             <View style={styles.wideStatContent}>
               <Text style={styles.smallStatEmoji}>🏆</Text>
               <View>
-                <Text style={styles.smallStatValue}>Top 5%</Text>
-                <Text style={styles.smallStatLabel}>User Ranking</Text>
+                <Text style={styles.smallStatValue}>{t('home.topPercent')}</Text>
+                <Text style={styles.smallStatLabel}>{t('home.userRanking')}</Text>
               </View>
             </View>
           </View>
@@ -333,9 +335,9 @@ const HomeScreen = ({ navigation }) => {
   const renderModernCategories = () => (
     <View style={styles.categoriesSection}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Popular Services</Text>
+        <Text style={styles.sectionTitle}>{t('home.popularServices')}</Text>
         <TouchableOpacity onPress={handleSearchPress} style={styles.seeAllButton}>
-          <Text style={styles.seeAllText}>View All</Text>
+          <Text style={styles.seeAllText}>{t('home.viewAll')}</Text>
           <Text style={styles.seeAllArrow}>→</Text>
         </TouchableOpacity>
       </View>
@@ -364,7 +366,7 @@ const HomeScreen = ({ navigation }) => {
                 <Text style={styles.categoryDescription}>{category.description}</Text>
                 <View style={styles.categoryStats}>
                   <Text style={styles.categoryCount}>{category.count}</Text>
-                  <Text style={styles.categoryStatsLabel}>experts</Text>
+                  <Text style={styles.categoryStatsLabel}>{t('home.experts')}</Text>
                 </View>
               </View>
             </View>
@@ -380,15 +382,15 @@ const HomeScreen = ({ navigation }) => {
     return (
       <View style={styles.expertsSection}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Top Experts</Text>
+          <Text style={styles.sectionTitle}>{t('home.topExperts')}</Text>
           <TouchableOpacity onPress={handleSearchPress} style={styles.seeAllButton}>
-            <Text style={styles.seeAllText}>View All</Text>
+            <Text style={styles.seeAllText}>{t('home.viewAll')}</Text>
             <Text style={styles.seeAllArrow}>→</Text>
           </TouchableOpacity>
         </View>
 
         {providerLoading && (providersList?.length || 0) === 0 ? (
-          <LoadingSpinner text="Loading experts..." />
+          <LoadingSpinner text={t('home.loadingExperts')} />
         ) : (
           <FlatList
             data={(providersList || []).slice(0, 3)}
@@ -408,7 +410,7 @@ const HomeScreen = ({ navigation }) => {
 
         {(providersList?.length || 0) > 0 && (
           <Button
-            title="Explore All Experts"
+            title={t('home.exploreAllExperts')}
             onPress={handleSearchPress}
             style={styles.exploreButton}
           />

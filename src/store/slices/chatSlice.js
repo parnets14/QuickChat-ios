@@ -16,6 +16,7 @@ const initialState = {
     otherUserTyping: false,
   },
   loading: false,
+  conversationsLoading: false, // Separate loading for conversations
   error: null,
   socket: null,
 };
@@ -96,27 +97,43 @@ const chatSlice = createSlice({
     clearError: state => {
       state.error = null;
     },
+    updateConversationOnlineStatus: (state, action) => {
+      const { userId, isOnline } = action.payload;
+      const conversation = state.conversations.find(
+        conv => conv.otherUser?._id === userId || conv.otherUser?.id === userId
+      );
+      if (conversation) {
+        conversation.otherUser.isOnline = isOnline;
+        console.log(`✅ Updated conversation online status for ${userId}: ${isOnline}`);
+      }
+    },
   },
   extraReducers: builder => {
-    // Get conversations
+    // Get conversations - use separate loading state to avoid blocking chat UI
     builder
       .addCase(getConversations.pending, state => {
-        state.loading = true;
+        // Only show loading on initial load (when conversations array is empty)
+        if (state.conversations.length === 0) {
+          state.conversationsLoading = true;
+        }
         state.error = null;
       })
       .addCase(getConversations.fulfilled, (state, action) => {
-        state.loading = false;
+        state.conversationsLoading = false;
         state.conversations = action.payload;
       })
       .addCase(getConversations.rejected, (state, action) => {
-        state.loading = false;
+        state.conversationsLoading = false;
         state.error = action.payload;
       });
 
-    // Get chat history
+    // Get chat history - only show loading on initial load
     builder
       .addCase(getChatHistory.pending, state => {
-        state.loading = true;
+        // Only show loading if no messages exist yet (initial load)
+        if (state.currentChat.messages.length === 0) {
+          state.loading = true;
+        }
         state.error = null;
       })
       .addCase(getChatHistory.fulfilled, (state, action) => {
@@ -189,6 +206,7 @@ export const {
   updateMessageStatus,
   setError,
   clearError,
+  updateConversationOnlineStatus,
 } = chatSlice.actions;
 
 // Selectors

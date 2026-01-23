@@ -29,6 +29,7 @@ import StatusToggle from '../../components/common/StatusToggle';
 import VerificationStatus from '../../components/common/VerificationStatus';
 import { API_BASE_URL } from '../../config/api';
 import { apiService } from '../../services/api';
+import { useTranslation } from 'react-i18next';
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -90,6 +91,7 @@ const CircularProgress = ({
 };
 
 const DashboardScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const user = useSelector(selectUser);
   const tokens = useSelector(selectTokens);
   const isGuest = useSelector(state => state.auth.isGuest);
@@ -122,7 +124,7 @@ const DashboardScreen = ({ navigation }) => {
   if (isGuest) {
     return (
       <SafeAreaView style={styles.container}>
-        <LoadingSpinner text="Redirecting..." />
+        <LoadingSpinner text={t('dashboard.redirecting')} />
       </SafeAreaView>
     );
   }
@@ -264,9 +266,9 @@ const DashboardScreen = ({ navigation }) => {
       </TouchableOpacity>
 
       <View style={styles.headerContent}>
-        <Text style={styles.headerTitle}>Dashboard</Text>
+        <Text style={styles.headerTitle}>{t('dashboard.dashboard')}</Text>
         <Text style={styles.headerSubtitle}>
-          Welcome back, {user?.fullName || 'User'}!
+          {t('dashboard.welcomeBack')}, {user?.fullName || t('dashboard.user')}!
         </Text>
       </View>
 
@@ -307,12 +309,10 @@ const DashboardScreen = ({ navigation }) => {
           <Text style={styles.milestoneEmoji}>🎉</Text>
           <View style={styles.milestoneText}>
             <Text style={styles.milestoneTitle}>
-              Incredible! You're active both as provider ({providerCount}) and
-              user ({clientCount})! 🚀
+              {t('dashboard.milestoneTitle', { providerCount, clientCount })}
             </Text>
             <Text style={styles.milestoneSubtitle}>
-              You're making the most of our platform - both giving and receiving
-              help! 🤝
+              {t('dashboard.milestoneSubtitle')}
             </Text>
           </View>
         </View>
@@ -322,10 +322,9 @@ const DashboardScreen = ({ navigation }) => {
 
   const renderRoleToggle = () => (
     <View style={styles.roleToggleCard}>
-      <Text style={styles.roleToggleTitle}>Dashboard View</Text>
+      <Text style={styles.roleToggleTitle}>{t('dashboard.dashboardView')}</Text>
       <Text style={styles.roleToggleSubtitle}>
-        Switch between your activities as a provider (giving consultations) and
-        user (taking consultations)
+        {t('dashboard.switchActivities')}
       </Text>
 
       <View style={styles.roleToggleButtons}>
@@ -343,7 +342,7 @@ const DashboardScreen = ({ navigation }) => {
               activeRole === 'provider' && styles.roleButtonTextActive,
             ]}
           >
-            Provider
+            {t('dashboard.provider')}
           </Text>
         </TouchableOpacity>
 
@@ -361,7 +360,7 @@ const DashboardScreen = ({ navigation }) => {
               activeRole === 'both' && styles.roleButtonTextActive,
             ]}
           >
-            Both
+            {t('dashboard.both')}
           </Text>
         </TouchableOpacity>
 
@@ -379,7 +378,7 @@ const DashboardScreen = ({ navigation }) => {
               activeRole === 'user' && styles.roleButtonTextActive,
             ]}
           >
-            User
+            {t('dashboard.user')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -396,17 +395,17 @@ const DashboardScreen = ({ navigation }) => {
         ? [
             {
               icon: 'trending-up',
-              label: 'Provider Earnings',
+              label: t('dashboard.providerEarnings'),
               value: formatCurrency(stats.totalEarnings),
               percentage: Math.min((stats.totalEarnings / 10000) * 100, 100),
               color: '#3B82F6',
               bgColor: '#EBF8FF',
-              badge: 'Provider',
+              badge: t('dashboard.provider'),
               change: '+12%',
             },
             {
               icon: 'people',
-              label: 'Consultations Given',
+              label: t('dashboard.consultationsGiven'),
               value: stats.providerConsultationCount || 0,
               percentage: Math.min(
                 (stats.providerConsultationCount / 50) * 100,
@@ -414,25 +413,25 @@ const DashboardScreen = ({ navigation }) => {
               ),
               color: '#10B981',
               bgColor: '#F0FDF4',
-              badge: 'Provider',
+              badge: t('dashboard.provider'),
             },
             {
               icon: 'star',
-              label: 'Provider Rating',
+              label: t('dashboard.providerRating'),
               value: `${(ratingSummary.average || 0).toFixed(1)}/5`,
               percentage: ((ratingSummary.average || 0) / 5) * 100,
               color: '#F59E0B',
               bgColor: '#FFFBEB',
-              badge: 'Provider',
+              badge: t('dashboard.provider'),
             },
             {
               icon: 'eye',
-              label: 'Profile Views',
+              label: t('dashboard.profileViews'),
               value: (stats.profileViews || 0).toLocaleString(),
               percentage: Math.min((stats.profileViews / 1000) * 100, 100),
               color: '#14B8A6',
               bgColor: '#F0FDFA',
-              badge: 'Provider',
+              badge: t('dashboard.provider'),
             },
           ]
         : []),
@@ -442,26 +441,26 @@ const DashboardScreen = ({ navigation }) => {
         ? [
             {
               icon: 'wallet',
-              label: 'Wallet Balance',
+              label: t('dashboard.walletBalance'),
               value: formatCurrency(stats.walletBalance),
               percentage: Math.min((stats.walletBalance / 5000) * 100, 100),
               color: '#6366F1',
               bgColor: '#EEF2FF',
-              badge: 'User',
+              badge: t('dashboard.user'),
             },
             {
               icon: 'trending-up',
-              label: 'Total Spent',
+              label: t('dashboard.totalSpent'),
               value: formatCurrency(stats.totalSpent),
               percentage: Math.min((stats.totalSpent / 1000) * 100, 100),
               color: '#EC4899',
               bgColor: '#FDF2F8',
-              badge: 'User',
+              badge: t('dashboard.user'),
               change: '+18%',
             },
             {
               icon: 'calendar',
-              label: 'Consultations Taken',
+              label: t('dashboard.consultationsTaken'),
               value: stats.clientConsultationCount || 0,
               percentage: Math.min(
                 (stats.clientConsultationCount / 30) * 100,
@@ -469,16 +468,16 @@ const DashboardScreen = ({ navigation }) => {
               ),
               color: '#8B5CF6',
               bgColor: '#F5F3FF',
-              badge: 'User',
+              badge: t('dashboard.user'),
             },
             {
               icon: 'notifications',
-              label: 'Notifications',
-              value: `${stats.notifications || 0} New`,
+              label: t('dashboard.notifications'),
+              value: `${stats.notifications || 0} ${t('dashboard.new')}`,
               percentage: Math.min((stats.notifications / 50) * 100, 100),
               color: '#EF4444',
               bgColor: '#FEF2F2',
-              badge: 'User',
+              badge: t('dashboard.user'),
             },
           ]
         : []),
@@ -530,22 +529,22 @@ const DashboardScreen = ({ navigation }) => {
 
     const metricsData = [
       {
-        label: 'Consultation Rate',
+        label: t('dashboard.consultationRate'),
         value: metrics.consultationRate || 0,
         color: '#3B82F6',
       },
       {
-        label: 'Client Satisfaction',
+        label: t('dashboard.clientSatisfaction'),
         value: metrics.clientSatisfaction || 0,
         color: '#6366F1',
       },
       {
-        label: 'Response Time',
+        label: t('dashboard.responseTime'),
         value: metrics.responseTime || 0,
         color: '#10B981',
       },
       {
-        label: 'Profile Completion',
+        label: t('dashboard.profileCompletion'),
         value: metrics.profileCompletion || 0,
         color: '#F59E0B',
       },
@@ -554,7 +553,7 @@ const DashboardScreen = ({ navigation }) => {
     return (
       <View style={styles.performanceCard}>
         <View style={styles.performanceHeader}>
-          <Text style={styles.performanceTitle}>Performance Metrics</Text>
+          <Text style={styles.performanceTitle}>{t('dashboard.performanceMetrics')}</Text>
           <VectorIcon name="analytics" size={20} color="#3B82F6" />
         </View>
 
@@ -587,22 +586,22 @@ const DashboardScreen = ({ navigation }) => {
     const providerActions = [
       {
         icon: 'person',
-        title: 'Manage Profile',
-        subtitle: 'Update skills & availability',
+        title: t('dashboard.manageProfile'),
+        subtitle: t('dashboard.updateSkillsAvailability'),
         color: '#3B82F6',
         onPress: () => navigation.navigate('ProviderProfileManagement'),
       },
       {
         icon: 'wallet',
-        title: 'Withdraw Funds',
-        subtitle: 'Request withdrawal',
+        title: t('dashboard.withdrawFunds'),
+        subtitle: t('dashboard.requestWithdrawal'),
         color: '#10B981',
         onPress: () => navigation.navigate('EarningsScreen'),
       },
       {
         icon: 'document',
-        title: 'Upload Documents',
-        subtitle: 'Add certificates',
+        title: t('dashboard.uploadDocuments'),
+        subtitle: t('dashboard.addCertificates'),
         color: '#6366F1',
         onPress: () => navigation.navigate('DocumentManagement'),
       },
@@ -611,22 +610,22 @@ const DashboardScreen = ({ navigation }) => {
     const userActions = [
       {
         icon: 'search',
-        title: 'Find Experts',
-        subtitle: 'Browse consultants',
+        title: t('dashboard.findExperts'),
+        subtitle: t('dashboard.browseConsultants'),
         color: '#8B5CF6',
         onPress: () => navigation.navigate('Tabs', { screen: 'Search' }),
       },
       {
         icon: 'add',
-        title: 'Recharge Wallet',
-        subtitle: 'Add funds to wallet',
+        title: t('dashboard.rechargeWallet'),
+        subtitle: t('dashboard.addFundsToWallet'),
         color: '#EC4899',
         onPress: () => navigation.navigate('Wallet'),
       },
       {
         icon: 'time',
-        title: 'My Consultations',
-        subtitle: 'View consultation history',
+        title: t('dashboard.myConsultations'),
+        subtitle: t('dashboard.viewConsultationHistory'),
         color: '#14B8A6',
         onPress: () => navigation.navigate('Consultations'),
       },
@@ -641,7 +640,7 @@ const DashboardScreen = ({ navigation }) => {
 
     return (
       <View style={styles.quickActionsCard}>
-        <Text style={styles.quickActionsTitle}>Quick Actions</Text>
+        <Text style={styles.quickActionsTitle}>{t('dashboard.quickActions')}</Text>
         <View style={styles.quickActionsGrid}>
           {actions.map((action, index) => (
             <TouchableOpacity
@@ -685,11 +684,11 @@ const DashboardScreen = ({ navigation }) => {
         {consultations.length > 0 && (
           <View style={styles.activityCard}>
             <View style={styles.activityHeader}>
-              <Text style={styles.activityTitle}>Recent Consultations</Text>
+              <Text style={styles.activityTitle}>{t('dashboard.recentConsultations')}</Text>
               <TouchableOpacity
                 onPress={() => navigation.navigate('Consultations')}
               >
-                <Text style={styles.viewAllText}>View All</Text>
+                <Text style={styles.viewAllText}>{t('dashboard.viewAll')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -794,14 +793,14 @@ const DashboardScreen = ({ navigation }) => {
   if (loading && !refreshing) {
     return (
       <SafeAreaView style={styles.container}>
-        <LoadingSpinner text="Loading dashboard..." />
+        <LoadingSpinner text={t('dashboard.loadingDashboard')} />
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#2196F3" />
+      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
 
       {renderHeader()}
 
@@ -853,7 +852,7 @@ const styles = StyleSheet.create({
 
   // Header Styles (Mobile-optimized)
   header: {
-    backgroundColor: '#2196F3',
+    backgroundColor: '#0866FF',
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     flexDirection: 'row',

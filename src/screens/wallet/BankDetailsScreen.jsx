@@ -21,8 +21,10 @@ import { apiService } from '../../services/api';
 import VectorIcon from '../../components/common/VectorIcon';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 
 const BankDetailsScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const user = useSelector(selectUser);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);

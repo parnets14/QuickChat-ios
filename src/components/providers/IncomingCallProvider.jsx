@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { Modal, Animated } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import IncomingCallScreen from '../call/IncomingCallScreen';
 import CallCutModal from '../call/CallCutModal';
 import incomingCallService from '../../services/incomingCallService';
@@ -11,6 +12,7 @@ import {
 } from '../../store/slices/authSlice';
 
 const IncomingCallProvider = ({ children }) => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const isGuest = useSelector(selectIsGuest);
@@ -206,7 +208,7 @@ const IncomingCallProvider = ({ children }) => {
         {showIncomingCall && callData && (
           <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
             <IncomingCallScreen
-              callerName={callData.fromName || callData.clientName || 'Unknown Caller'}
+              callerName={callData.fromName || callData.clientName || t('provider.unknownCaller')}
               callType={callData.callType || callData.type || 'video'}
               onAccept={handleAcceptCall}
               onReject={handleRejectCall}

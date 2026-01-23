@@ -24,8 +24,10 @@ import api from '../../services/api';
 // Import components
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 
 const GuestWalletScreen = ({ navigation, route }) => {
+  const { t } = useTranslation();
   const [walletBalance, setWalletBalance] = useState(0);
   const [activeTab, setActiveTab] = useState(route.params?.tab || 'overview');
   const [refreshing, setRefreshing] = useState(false);

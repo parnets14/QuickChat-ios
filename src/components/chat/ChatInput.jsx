@@ -9,10 +9,12 @@ import {
   Text,
   ScrollView,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { SPACING, FONT_SIZES } from '../../config/constants';
 import VectorIcon from '../common/VectorIcon';
 
 const ChatInput = ({ onSendMessage, onTyping }) => {
+  const { t } = useTranslation();
   const [message, setMessage] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const textInputRef = useRef(null);
@@ -94,7 +96,7 @@ const ChatInput = ({ onSendMessage, onTyping }) => {
         <TextInput
           ref={textInputRef}
           style={styles.textInput}
-          placeholder="Type a message..."
+          placeholder={t('chat.typeMessage')}
           placeholderTextColor="#666666"
           value={message}
           onChangeText={handleTextChange}

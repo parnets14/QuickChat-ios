@@ -11,6 +11,7 @@ import {
   Vibration,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import ringtoneService from '../../services/ringtoneService';
 import {
@@ -29,6 +30,7 @@ const IncomingCallModal = ({
   onReject,
   onIgnore,
 }) => {
+  const { t } = useTranslation();
   const [countdown, setCountdown] = useState(60);
   const [isRinging, setIsRinging] = useState(false);
 
@@ -256,7 +258,7 @@ const IncomingCallModal = ({
           ]}
         >
           <VectorIcon name="call" size={24} color={COLORS.surface} />
-          <Text style={styles.ringText}>Incoming Call</Text>
+          <Text style={styles.ringText}>{t('callComponents.incomingCall')}</Text>
         </Animated.View>
 
         {/* Main call modal */}
@@ -271,10 +273,10 @@ const IncomingCallModal = ({
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.headerText}>
-              Incoming {callType === 'video' ? 'Video' : 'Audio'} Call
+              {t('callComponents.incoming')} {callType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}
             </Text>
             <Text style={styles.countdownText}>
-              Auto-reject in {countdown}s
+              {t('callComponents.autoRejectIn', { seconds: countdown })}
             </Text>
           </View>
 
@@ -317,19 +319,19 @@ const IncomingCallModal = ({
                 color={COLORS.textSecondary}
               />
               <Text style={styles.callType}>
-                {callType === 'video' ? 'Video Call' : 'Audio Call'}
+                {callType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}
               </Text>
               {amount > 0 && (
                 <>
                   <Text style={styles.separator}>•</Text>
-                  <Text style={styles.rate}>₹{amount}/min</Text>
+                  <Text style={styles.rate}>₹{amount}/{t('callComponents.min')}</Text>
                 </>
               )}
             </View>
 
             {amount === 0 && (
               <View style={styles.freeCallBadge}>
-                <Text style={styles.freeCallText}>FREE CALL</Text>
+                <Text style={styles.freeCallText}>{t('callComponents.freeCall')}</Text>
               </View>
             )}
           </View>
@@ -383,17 +385,17 @@ const IncomingCallModal = ({
 
           {/* Button Labels */}
           <View style={styles.buttonLabels}>
-            <Text style={styles.buttonLabel}>Decline</Text>
-            <Text style={styles.buttonLabel}>Ignore</Text>
-            <Text style={styles.buttonLabel}>Accept</Text>
+            <Text style={styles.buttonLabel}>{t('callComponents.decline')}</Text>
+            <Text style={styles.buttonLabel}>{t('callComponents.ignore')}</Text>
+            <Text style={styles.buttonLabel}>{t('callComponents.accept')}</Text>
           </View>
 
           {/* Quick Info */}
           <View style={styles.quickInfo}>
             <Text style={styles.quickInfoText}>
               {amount > 0
-                ? `This call will be charged at ₹${amount} per minute`
-                : 'This is a free consultation call'}
+                ? t('callComponents.chargedAtRate', { rate: amount })
+                : t('callComponents.freeConsultation')}
             </Text>
           </View>
         </Animated.View>

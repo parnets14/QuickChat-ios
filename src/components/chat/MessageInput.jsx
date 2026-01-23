@@ -8,6 +8,7 @@ import {
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import {
   COLORS,
@@ -22,7 +23,7 @@ const MessageInput = ({
   onSend,
   onTypingStart,
   onTypingStop,
-  placeholder = 'Type a message...',
+  placeholder,
   disabled = false,
   showAttachButton = true,
   showCameraButton = true,
@@ -30,6 +31,7 @@ const MessageInput = ({
   onCameraPress,
   maxLength = 1000,
 }) => {
+  const { t } = useTranslation();
   const [isFocused, setIsFocused] = useState(false);
   const [inputHeight, setInputHeight] = useState(40);
   const inputRef = useRef(null);
@@ -133,7 +135,7 @@ const MessageInput = ({
             style={[styles.textInput, { height: inputHeight }]}
             value={value}
             onChangeText={onChangeText}
-            placeholder={placeholder}
+            placeholder={placeholder || t('chat.typeMessage')}
             placeholderTextColor={COLORS.textSecondary}
             multiline
             textAlignVertical="top"

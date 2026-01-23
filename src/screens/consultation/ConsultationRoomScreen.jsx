@@ -62,10 +62,12 @@ import webrtcService from '../../services/webrtcService';
 import chatSocketService from '../../services/chatSocket';
 import networkService from '../../services/networkService';
 import { selectUser } from '../../store/slices/authSlice';
+import { useTranslation } from 'react-i18next';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const ConsultationRoomScreen = ({ route, navigation }) => {
+  const { t } = useTranslation();
   const {
     consultationId,
     providerId,
@@ -199,6 +201,39 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     initWebRTCWhenReady();
   }, [activeConsultationId, callMode]);
 
+  // CRITICAL FIX: Request permissions upfront before call starts
+  useEffect(() => {
+    const requestPermissionsUpfront = async () => {
+      // Only request permissions for audio/video calls
+      if (callMode === 'video' || callMode === 'audio') {
+        console.log('🔐 Requesting permissions upfront before call starts...');
+        try {
+          const granted = await webrtcService.requestPermissions(callMode);
+          if (granted) {
+            console.log('✅ Permissions granted upfront - call will connect smoothly');
+          } else {
+            console.log('❌ Permissions denied - showing error');
+            showNotification(
+              'Camera/microphone permissions required. Please enable in app settings.',
+              'error',
+            );
+            // Navigate back if permissions denied
+            setTimeout(() => {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
+              });
+            }, 2000);
+          }
+        } catch (error) {
+          console.error('❌ Error requesting permissions upfront:', error);
+        }
+      }
+    };
+
+    requestPermissionsUpfront();
+  }, [callMode]);
+
   // Initialize consultation and setup like web app
   useEffect(() => {
     initializeConsultation();
@@ -268,9 +303,9 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   const setupBackHandler = useCallback(() => {
     const backAction = () => {
       if (callState === 'connecting' || callState === 'connected') {
-        Alert.alert('End Call', 'Are you sure you want to end this call?', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'End Call', onPress: handleEndConsultation },
+        Alert.alert(t('consultation.endCall'), t('consultation.confirmEndCall'), [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('consultation.endCall'), onPress: handleEndConsultation },
         ]);
         return true;
       }
@@ -358,14 +393,21 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         }
       }
 
-      // Connect to socket FIRST and wait for connection
+      // CRITICAL FIX: Connect to socket FIRST and wait for full connection
+      console.log('🔌 Connecting to socket...');
       await chatSocketService.connect();
 
-      // Wait for socket to be fully connected before proceeding
+      // CRITICAL FIX: Wait for socket to be fully connected with timeout
       const waitForSocketConnection = () => {
         return new Promise((resolve, reject) => {
+          const startTime = Date.now();
           const checkConnection = () => {
             if (chatSocketService.isSocketConnected()) {
+              console.log('✅ Socket connected successfully');
+              resolve();
+            } else if (Date.now() - startTime > 10000) {
+              // 10 second timeout
+              console.log('⚠️ Socket connection timeout - proceeding anyway');
               resolve();
             } else {
               setTimeout(checkConnection, 100);
@@ -376,6 +418,9 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       };
 
       await waitForSocketConnection();
+
+      // CRITICAL FIX: Small delay to ensure socket is fully ready
+      await new Promise(resolve => setTimeout(resolve, 500));
 
       // Setup socket listeners after connection is established
       setupSocketListeners();
@@ -408,8 +453,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           }
         } catch (error) {
           Alert.alert(
-            'Error',
-            'Failed to start consultation. Please try again.',
+            t('common.error'),
+            t('consultation.failedToStartConsultation'),
           );
           navigation.reset({
             index: 0,
@@ -424,7 +469,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         await dispatch(getConsultation(consultationIdToUse));
       }
     } catch (error) {
-      Alert.alert('Error', 'Failed to initialize consultation');
+      Alert.alert(t('common.error'), t('consultation.failedToInitialize'));
       navigation.reset({
         index: 0,
         routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
@@ -665,7 +710,6 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           });
         }, 3000);
       }
-    });
     });
 
     // Call request events (like web app)
@@ -1094,23 +1138,39 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         return;
       }
 
+      // CRITICAL FIX: Verify permissions before initializing
+      console.log('🔐 Verifying permissions before WebRTC initialization...');
+      const hasPermissions = await webrtcService.checkPermissions(callMode);
+      if (!hasPermissions) {
+        console.log('🔐 Permissions not granted, requesting now...');
+        const granted = await webrtcService.requestPermissions(callMode);
+        if (!granted) {
+          showNotification(
+            'Camera/microphone permissions required. Please enable in app settings.',
+            'error',
+          );
+          return;
+        }
+      }
+      console.log('✅ Permissions verified - proceeding with WebRTC initialization');
+
       // Don't set connecting if already connected
       if (connectionState !== 'connected') {
         setIsConnecting(true);
       }
 
-      // START CONNECTION TIMEOUT - 1 MINUTE
-      console.log('📞 MOBILE: Starting 1-minute connection timeout...');
+      // START CONNECTION TIMEOUT - 2 MINUTES (increased for first-time app opens)
+      console.log('📞 MOBILE: Starting 2-minute connection timeout...');
       connectionTimeoutRef.current = setTimeout(() => {
         if (connectionState !== 'connected' && isConnecting) {
-          console.log('⏰ MOBILE: Call connection timeout after 1 minute');
+          console.log('⏰ MOBILE: Call connection timeout after 2 minutes');
 
           // Clear connecting state
           setIsConnecting(false);
 
           // Show timeout notification
           showNotification(
-            'Call connection timeout - unable to connect within 1 minute',
+            'Call connection timeout - unable to connect within 2 minutes',
             'error',
           );
 
@@ -1125,7 +1185,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
             });
           }, 2000);
         }
-      }, 60000); // 1 minute timeout
+      }, 120000); // 2 minutes timeout (increased from 1 minute)
 
       // CRITICAL FIX: Determine correct role based on call direction
       // For incoming calls (web-to-mobile), mobile should be answerer (isInitiator = false)
@@ -1238,7 +1298,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           });
         }
       } catch (error) {
-        Alert.alert('Error', 'Failed to start conversation. Please try again.');
+        Alert.alert(t('common.error'), t('consultation.failedToStartConversation'));
         return;
       }
     }
@@ -1725,7 +1785,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       }
     } catch (error) {
       console.error('❌ Error ending consultation:', error);
-      Alert.alert('Error', 'Failed to end consultation');
+      Alert.alert(t('common.error'), t('consultation.failedToEnd'));
       // Navigate to SearchScreen even on error
       navigation.reset({
         index: 0,
@@ -1791,8 +1851,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       setCurrentCost(cost);
       // Check balance warning
       if (billingInfo?.balance && cost > billingInfo.balance * 0.9) {
-        Alert.alert('Low Balance', 'Your wallet balance is running low.', [
-          { text: 'OK' },
+        Alert.alert(t('consultation.lowBalance'), t('consultation.lowBalanceMessage'), [
+          { text: t('common.ok') },
         ]);
       }
     }, 1000);
@@ -1899,8 +1959,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
           onPress={() => {
             if (callState === 'connecting' || callState === 'connected') {
               Alert.alert(
-                'End Call',
-                'Are you sure you want to end this call?',
+                t('consultation.endCall'),
+                t('consultation.confirmEndCall'),
                 [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'End Call', onPress: handleEndConsultation },
@@ -2016,7 +2076,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
             {/* Self label */}
             <View style={styles.selfLabel}>
-              <Text style={styles.selfLabelText}>You</Text>
+              <Text style={styles.selfLabelText}>{t('consultation.you')}</Text>
             </View>
 
             {/* Video off state */}
@@ -2027,7 +2087,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                   size={20}
                   color={COLORS.surface}
                 />
-                <Text style={styles.videoOffText}>Camera Off</Text>
+                <Text style={styles.videoOffText}>{t('consultation.cameraOff')}</Text>
               </View>
             )}
           </View>
@@ -2037,7 +2097,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         {isConnecting && (
           <View style={styles.connectionOverlay}>
             <ActivityIndicator size="large" color={COLORS.surface} />
-            <Text style={styles.connectionText}>Connecting...</Text>
+            <Text style={styles.connectionText}>{t('consultation.connecting')}...</Text>
           </View>
         )}
 
@@ -2169,7 +2229,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
               }
             >
               <VectorIcon name="call-end" size={24} color={COLORS.surface} />
-              <Text style={styles.cancelCallText}>Cancel Call</Text>
+              <Text style={styles.cancelCallText}>{t('consultation.cancelCall')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -2186,7 +2246,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
             ) : (
               <>
                 <VectorIcon name="call" size={24} color={COLORS.surface} />
-                <Text style={styles.controlButtonText}>Start Call</Text>
+                <Text style={styles.controlButtonText}>{t('consultation.startCall')}</Text>
               </>
             )}
           </TouchableOpacity>
@@ -2222,7 +2282,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                   size={24}
                   color={COLORS.surface}
                 />
-                <Text style={styles.controlButtonLabel}>Video</Text>
+                <Text style={styles.controlButtonLabel}>{t('consultation.video')}</Text>
               </TouchableOpacity>
             )}
 
@@ -2240,7 +2300,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                 size={24}
                 color={COLORS.surface}
               />
-              <Text style={styles.controlButtonLabel}>Mic</Text>
+              <Text style={styles.controlButtonLabel}>{t('consultation.mic')}</Text>
             </TouchableOpacity>
 
             {/* Chat Toggle (show message count if messages exist) - matches web app */}
@@ -2258,7 +2318,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                   size={22}
                   color={COLORS.surface}
                 />
-                <Text style={styles.controlButtonLabel}>Chat</Text>
+                <Text style={styles.controlButtonLabel}>{t('consultation.chat')}</Text>
                 {messages.length > 0 && (
                   <View style={styles.chatBadge}>
                     <Text style={styles.chatBadgeText}>
@@ -2276,7 +2336,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                 onPress={handleFlipCamera}
               >
                 <VectorIcon name="refresh" size={20} color={COLORS.surface} />
-                <Text style={styles.controlButtonLabel}>Flip</Text>
+                <Text style={styles.controlButtonLabel}>{t('consultation.flip')}</Text>
               </TouchableOpacity>
             )}
 
@@ -2286,7 +2346,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
               onPress={handleEndConsultation}
             >
               <VectorIcon name="call-end" size={24} color={COLORS.surface} />
-              <Text style={styles.controlButtonLabel}>End</Text>
+              <Text style={styles.controlButtonLabel}>{t('consultation.end')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -2319,7 +2379,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       <View style={styles.messageInputContainer}>
         {partnerTyping && (
           <View style={styles.typingIndicator}>
-            <Text style={styles.typingText}>Partner is typing...</Text>
+            <Text style={styles.typingText}>{t('consultation.partnerTyping')}</Text>
           </View>
         )}
 
@@ -2366,7 +2426,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
             onPress={() => setShowMinimizedChat(false)}
           >
             <VectorIcon name="close" size={20} color={COLORS.textSecondary} />
-            <Text style={styles.closeChatText}>Close Chat</Text>
+            <Text style={styles.closeChatText}>{t('consultation.closeChat')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -2406,23 +2466,22 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <VectorIcon name="check-circle" size={64} color={COLORS.success} />
-          <Text style={styles.modalTitle}>Consultation Ended</Text>
+          <Text style={styles.modalTitle}>{t('consultation.consultationEnded')}</Text>
           <Text style={styles.modalMessage}>
-            Thank you for using QuickChat. Your consultation has been completed
-            successfully.
+            {t('consultation.thankYouMessage')}
           </Text>
 
           {(timeElapsed > 0 || currentCost > 0) && (
             <View style={styles.summaryContainer}>
               <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Duration:</Text>
+                <Text style={styles.summaryLabel}>{t('consultation.duration')}:</Text>
                 <Text style={styles.summaryValue}>
                   {formatTime(timeElapsed)}
                 </Text>
               </View>
               {currentCost > 0 && (
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Total Cost:</Text>
+                  <Text style={styles.summaryLabel}>{t('consultation.totalCost')}:</Text>
                   <Text style={styles.summaryValue}>₹{currentCost}</Text>
                 </View>
               )}
@@ -2484,24 +2543,24 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <VectorIcon name="wallet" size={64} color={COLORS.warning} />
-          <Text style={styles.modalTitle}>Insufficient Wallet Balance</Text>
+          <Text style={styles.modalTitle}>{t('consultation.insufficientBalance')}</Text>
           <Text style={styles.modalSubtitle}>
-            You need at least ₹{perMinuteRate} for 1 minute consultation
+            {t('consultation.insufficientBalanceMessage', { rate: perMinuteRate })}
           </Text>
 
           <View style={styles.balanceInfo}>
-            <Text style={styles.balanceLabel}>Current Balance:</Text>
+            <Text style={styles.balanceLabel}>{t('consultation.currentBalance')}:</Text>
             <Text style={styles.balanceAmount}>₹{walletBalance}</Text>
           </View>
 
           <View style={styles.balanceInfo}>
-            <Text style={styles.balanceLabel}>Required:</Text>
+            <Text style={styles.balanceLabel}>{t('consultation.required')}:</Text>
             <Text style={styles.balanceAmount}>₹{perMinuteRate}</Text>
           </View>
 
           <View style={styles.balanceInfo}>
-            <Text style={styles.balanceLabel}>Max Talk Time:</Text>
-            <Text style={styles.balanceAmount}>{maxCallTime} minutes</Text>
+            <Text style={styles.balanceLabel}>{t('consultation.maxTalkTime')}:</Text>
+            <Text style={styles.balanceAmount}>{maxCallTime} {t('consultation.minutes')}</Text>
           </View>
 
           <View style={styles.modalButtons}>
@@ -2513,7 +2572,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                 navigation.navigate('Wallet');
               }}
             >
-              <Text style={styles.addMoneyButtonText}>Add Money</Text>
+              <Text style={styles.addMoneyButtonText}>{t('consultation.addMoney')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -2526,7 +2585,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
                 });
               }}
             >
-              <Text style={styles.cancelButtonText}>Cancel</Text>
+              <Text style={styles.cancelButtonText}>{t('common.cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -2828,7 +2887,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#667eea', // Gradient-like background
+    backgroundColor: '#0866FF', // Gradient-like background
   },
   avatarPlaceholder: {
     width: 120,

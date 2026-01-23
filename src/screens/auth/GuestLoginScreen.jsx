@@ -25,8 +25,10 @@ import InlineAlert from '../../components/common/InlineAlert';
 import Alert from '../../components/common/Alert';
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 
 const GuestLoginScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);

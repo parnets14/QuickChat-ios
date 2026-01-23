@@ -10,6 +10,7 @@ import {
   Animated,
   Dimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 
@@ -22,6 +23,7 @@ const CallReviewModal = ({
   participantName,
   isProvider = false,
 }) => {
+  const { t } = useTranslation();
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [hoveredStar, setHoveredStar] = useState(0);
@@ -81,9 +83,9 @@ const CallReviewModal = ({
               <View style={styles.iconContainer}>
                 <VectorIcon name="star" size={40} color={COLORS.warning} />
               </View>
-              <Text style={styles.title}>Rate Your Call</Text>
+              <Text style={styles.title}>{t('callComponents.rateYourCall')}</Text>
               <Text style={styles.subtitle}>
-                How was your call with {participantName}?
+                {t('callComponents.howWasYourCall', { name: participantName })}
               </Text>
             </View>
 
@@ -110,22 +112,22 @@ const CallReviewModal = ({
             {/* Rating Text */}
             {rating > 0 && (
               <Text style={styles.ratingText}>
-                {rating === 1 && 'Poor'}
-                {rating === 2 && 'Fair'}
-                {rating === 3 && 'Good'}
-                {rating === 4 && 'Very Good'}
-                {rating === 5 && 'Excellent'}
+                {rating === 1 && t('callComponents.poor')}
+                {rating === 2 && t('callComponents.fair')}
+                {rating === 3 && t('callComponents.good')}
+                {rating === 4 && t('callComponents.veryGood')}
+                {rating === 5 && t('callComponents.excellent')}
               </Text>
             )}
 
             {/* Review Input */}
             <View style={styles.reviewContainer}>
               <Text style={styles.reviewLabel}>
-                Share your experience (optional)
+                {t('callComponents.shareExperience')}
               </Text>
               <TextInput
                 style={styles.reviewInput}
-                placeholder="Tell us about your call experience..."
+                placeholder={t('callComponents.tellUsAboutCall')}
                 placeholderTextColor={COLORS.textSecondary}
                 multiline
                 numberOfLines={4}
@@ -151,7 +153,7 @@ const CallReviewModal = ({
                   size={20} 
                   color={COLORS.textLight} 
                 />
-                <Text style={styles.submitButtonText}>Submit Review</Text>
+                <Text style={styles.submitButtonText}>{t('callComponents.submitReview')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -159,7 +161,7 @@ const CallReviewModal = ({
                 onPress={handleSkip}
                 activeOpacity={0.8}
               >
-                <Text style={styles.skipButtonText}>Skip for Now</Text>
+                <Text style={styles.skipButtonText}>{t('callComponents.skipForNow')}</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>

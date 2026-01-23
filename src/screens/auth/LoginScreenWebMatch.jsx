@@ -31,8 +31,10 @@ import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
+import { useTranslation } from 'react-i18next';
 
 const LoginScreenWebMatch = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);

@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import {
   COLORS,
   SPACING,
@@ -15,6 +16,7 @@ const ProviderCard = ({
   onConsultationPress,
   style = {},
 }) => {
+  const { t } = useTranslation();
   // Helper function to get rating value
   const getRatingValue = () => {
     if (typeof provider.rating === 'number') {
@@ -94,7 +96,7 @@ const ProviderCard = ({
             isAvailable ? styles.availableText : styles.unavailableText,
           ]}
         >
-          {isAvailable ? 'Available' : provider.consultationStatus || 'Offline'}
+          {isAvailable ? t('provider.available') : provider.consultationStatus || t('provider.offline')}
         </Text>
       </View>
     );
@@ -195,7 +197,7 @@ const ProviderCard = ({
         {/* Skills */}
         {provider.skills && provider.skills.length > 0 && (
           <View style={styles.infoSection}>
-            <Text style={styles.infoLabel}>Skills</Text>
+            <Text style={styles.infoLabel}>{t('provider.skills')}</Text>
             <View style={styles.tagsContainer}>
               {provider.skills.slice(0, 2).map((skill, index) => (
                 <View key={index} style={styles.skillTag}>
@@ -216,7 +218,7 @@ const ProviderCard = ({
         {/* Languages */}
         {provider.languagesKnown && provider.languagesKnown.length > 0 && (
           <View style={styles.infoSection}>
-            <Text style={styles.infoLabel}>Languages</Text>
+            <Text style={styles.infoLabel}>{t('provider.languages')}</Text>
             <View style={styles.tagsContainer}>
               {provider.languagesKnown.slice(0, 2).map((language, index) => (
                 <View key={index} style={styles.languageTag}>
@@ -239,8 +241,8 @@ const ProviderCard = ({
       <View style={styles.pricingRow}>
         <View style={styles.priceItem}>
           <VectorIcon name="chatbubble" size={14} color="#2563EB" />
-          <Text style={styles.priceLabel}>Chat</Text>
-          <Text style={styles.priceValue}>FREE</Text>
+          <Text style={styles.priceLabel}>{t('provider.chat')}</Text>
+          <Text style={styles.priceValue}>{t('provider.free')}</Text>
         </View>
 
         {(provider.consultationModes?.audio ||
@@ -250,7 +252,7 @@ const ProviderCard = ({
               <VectorIcon name="mic" size={12} color="#7C3AED" />
               <VectorIcon name="videocam" size={12} color="#DC2626" />
             </View>
-            <Text style={styles.priceLabel}>Audio & Video</Text>
+            <Text style={styles.priceLabel}>{t('provider.audioAndVideo')}</Text>
             <Text style={styles.priceValue}>
               ₹
               {provider.rates?.perMinute?.audioVideo ??
@@ -258,7 +260,7 @@ const ProviderCard = ({
                 provider.rates?.audio ??
                 provider.rates?.video ??
                 50}
-              /min
+              {t('provider.perMin')}
             </Text>
           </View>
         )}
@@ -287,7 +289,7 @@ const ProviderCard = ({
                 !isAvailable && styles.disabledText,
               ]}
             >
-              Chat
+              {t('provider.chat')}
             </Text>
           </TouchableOpacity>
         )}
@@ -313,7 +315,7 @@ const ProviderCard = ({
                 !isAvailable && styles.disabledText,
               ]}
             >
-              Audio
+              {t('provider.audio')}
             </Text>
           </TouchableOpacity>
         )}
@@ -339,7 +341,7 @@ const ProviderCard = ({
                 !isAvailable && styles.disabledText,
               ]}
             >
-              Video
+              {t('provider.video')}
             </Text>
           </TouchableOpacity>
         )}

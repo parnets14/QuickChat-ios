@@ -22,8 +22,10 @@ import api from '../../services/api';
 // Import components
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 
 const GuestChatsScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const { user, guest } = useSelector(state => state.auth);
   const isGuest = useSelector(state => state.auth.isGuest);
   const [chats, setChats] = useState([]);

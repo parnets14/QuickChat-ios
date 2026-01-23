@@ -25,8 +25,10 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
 import api from '../../services/api';
 import { API_BASE_URL } from '../../config/api';
+import { useTranslation } from 'react-i18next';
 
 const EarningsManagement = ({ navigation }) => {
+  const { t } = useTranslation();
   const user = useSelector(selectUser);
   const tokens = useSelector(selectTokens);
   const [loading, setLoading] = useState(true);
@@ -68,8 +70,8 @@ const EarningsManagement = ({ navigation }) => {
       const accessToken = getAccessToken();
       if (!accessToken) {
         Alert.alert(
-          'Authentication Required',
-          'Please log in to view earnings data',
+          t('earnings.authRequired'),
+          t('earnings.pleaseLogin'),
         );
         navigation.goBack();
         return;
@@ -82,7 +84,7 @@ const EarningsManagement = ({ navigation }) => {
       ]);
     } catch (error) {
       console.error('Error loading earnings data:', error);
-      Alert.alert('Error', 'Failed to load earnings data');
+      Alert.alert(t('common.error'), t('earnings.failedToLoad'));
     } finally {
       setLoading(false);
     }
@@ -167,18 +169,18 @@ const EarningsManagement = ({ navigation }) => {
         !bankDetails.ifscCode ||
         !bankDetails.accountHolderName
       ) {
-        Alert.alert('Error', 'Please fill all required fields');
+        Alert.alert(t('common.error'), t('earnings.fillAllFields'));
         return;
       }
 
       const response = await api.put('/users/bank-details', bankDetails);
       if (response.data.success) {
-        Alert.alert('Success', 'Bank details saved successfully!');
+        Alert.alert(t('common.success'), t('earnings.bankDetailsSaved'));
         setShowBankDetailsModal(false);
       } else {
         Alert.alert(
-          'Error',
-          response.data.message || 'Failed to save bank details',
+          t('common.error'),
+          response.data.message || t('earnings.failedToSaveBankDetails'),
         );
       }
     } catch (error) {
@@ -186,24 +188,24 @@ const EarningsManagement = ({ navigation }) => {
       const errorMessage =
         error.response?.data?.message ||
         error.message ||
-        'Failed to save bank details';
-      Alert.alert('Error', errorMessage);
+        t('earnings.failedToSaveBankDetails');
+      Alert.alert(t('common.error'), errorMessage);
     }
   };
 
   const handleAddMoney = () => {
     Alert.alert(
-      'Add Money',
-      'This feature will redirect you to payment gateway to add money to your wallet.',
+      t('earnings.addMoney'),
+      t('earnings.addMoneyDescription'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Continue',
+          text: t('common.continue'),
           onPress: () => {
             // TODO: Implement payment gateway integration
             Alert.alert(
-              'Coming Soon',
-              'Payment gateway integration will be available soon!',
+              t('common.comingSoon'),
+              t('earnings.paymentGatewayComingSoon'),
             );
           },
         },
@@ -214,8 +216,8 @@ const EarningsManagement = ({ navigation }) => {
   const handleWithdraw = async () => {
     if (earningsData.walletBalance <= 0) {
       Alert.alert(
-        'Insufficient Balance',
-        'You need to have money in your wallet to withdraw.',
+        t('earnings.insufficientBalance'),
+        t('earnings.needMoneyToWithdraw'),
       );
       return;
     }
@@ -227,12 +229,12 @@ const EarningsManagement = ({ navigation }) => {
       !bankDetails.accountHolderName
     ) {
       Alert.alert(
-        'Bank Details Required',
-        'Please add your bank details first to process withdrawals.',
+        t('earnings.bankDetailsRequired'),
+        t('earnings.addBankDetailsFirst'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: 'Add Bank Details',
+            text: t('earnings.addBankDetails'),
             onPress: () => setShowBankDetailsModal(true),
           },
         ],
@@ -241,23 +243,23 @@ const EarningsManagement = ({ navigation }) => {
     }
 
     Alert.prompt(
-      'Withdraw Money',
-      `Available balance: ₹${earningsData.walletBalance.toLocaleString()}\n\nEnter amount to withdraw:`,
+      t('earnings.withdrawMoney'),
+      `${t('earnings.availableBalance')}: ₹${earningsData.walletBalance.toLocaleString()}\n\n${t('earnings.enterAmountToWithdraw')}:`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Withdraw',
+          text: t('earnings.withdraw'),
           onPress: async amount => {
             const withdrawAmount = parseFloat(amount);
             if (isNaN(withdrawAmount) || withdrawAmount <= 0) {
-              Alert.alert('Invalid Amount', 'Please enter a valid amount');
+              Alert.alert(t('earnings.invalidAmount'), t('earnings.enterValidAmount'));
               return;
             }
 
             if (withdrawAmount > earningsData.walletBalance) {
               Alert.alert(
-                'Insufficient Balance',
-                'Withdrawal amount cannot exceed wallet balance',
+                t('earnings.insufficientBalance'),
+                t('earnings.withdrawalExceedsBalance'),
               );
               return;
             }
@@ -284,18 +286,18 @@ const EarningsManagement = ({ navigation }) => {
               const result = await response.json();
               if (result.success) {
                 Alert.alert(
-                  'Success',
-                  'Withdrawal request submitted successfully!',
+                  t('common.success'),
+                  t('earnings.withdrawalRequestSubmitted'),
                 );
                 await loadEarningsData(); // Refresh data
               } else {
-                throw new Error(result.message || 'Withdrawal failed');
+                throw new Error(result.message || t('earnings.withdrawalFailed'));
               }
             } catch (error) {
               console.error('Error requesting withdrawal:', error);
               Alert.alert(
-                'Error',
-                error.message || 'Failed to process withdrawal request',
+                t('common.error'),
+                error.message || t('earnings.failedToProcessWithdrawal'),
               );
             } finally {
               setLoading(false);
@@ -366,9 +368,9 @@ const EarningsManagement = ({ navigation }) => {
         <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
       </TouchableOpacity>
       <View style={styles.headerContent}>
-        <Text style={styles.headerTitle}>Earnings & Wallet</Text>
+        <Text style={styles.headerTitle}>{t('earnings.title')}</Text>
         <Text style={styles.headerSubtitle}>
-          Track your income and manage wallet
+          {t('earnings.subtitle')}
         </Text>
       </View>
     </View>
@@ -376,7 +378,7 @@ const EarningsManagement = ({ navigation }) => {
 
   const renderEarningsOverview = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Earnings Overview</Text>
+      <Text style={styles.sectionTitle}>{t('earnings.overview')}</Text>
 
       <View style={styles.overviewGrid}>
         <View style={[styles.overviewCard, styles.primaryCard]}>
@@ -384,7 +386,7 @@ const EarningsManagement = ({ navigation }) => {
           <Text style={styles.overviewAmount}>
             {formatCurrency(earningsData.walletBalance)}
           </Text>
-          <Text style={styles.overviewLabel}>Wallet Balance</Text>
+          <Text style={styles.overviewLabel}>{t('earnings.walletBalance')}</Text>
         </View>
 
         <View style={styles.overviewCard}>
@@ -392,7 +394,7 @@ const EarningsManagement = ({ navigation }) => {
           <Text style={styles.overviewAmountSecondary}>
             {formatCurrency(earningsData.totalEarnings)}
           </Text>
-          <Text style={styles.overviewLabelSecondary}>Total Earnings</Text>
+          <Text style={styles.overviewLabelSecondary}>{t('earnings.totalEarnings')}</Text>
         </View>
 
         <View style={styles.overviewCard}>
@@ -400,7 +402,7 @@ const EarningsManagement = ({ navigation }) => {
           <Text style={styles.overviewAmountSecondary}>
             {formatCurrency(earningsData.thisMonth)}
           </Text>
-          <Text style={styles.overviewLabelSecondary}>This Month</Text>
+          <Text style={styles.overviewLabelSecondary}>{t('earnings.thisMonth')}</Text>
         </View>
 
         <View style={styles.overviewCard}>
@@ -408,19 +410,19 @@ const EarningsManagement = ({ navigation }) => {
           <Text style={styles.overviewAmountSecondary}>
             {formatCurrency(earningsData.withdrawn)}
           </Text>
-          <Text style={styles.overviewLabelSecondary}>Withdrawn</Text>
+          <Text style={styles.overviewLabelSecondary}>{t('earnings.withdrawn')}</Text>
         </View>
       </View>
 
       {/* Net Earnings Summary */}
       <View style={styles.netEarningsCard}>
         <View style={styles.netEarningsHeader}>
-          <Text style={styles.netEarningsTitle}>Net Business Summary</Text>
+          <Text style={styles.netEarningsTitle}>{t('earnings.netBusinessSummary')}</Text>
           <VectorIcon name="analytics" size={20} color={COLORS.primary} />
         </View>
         <View style={styles.netEarningsContent}>
           <View style={styles.netEarningsItem}>
-            <Text style={styles.netEarningsLabel}>Net Earnings (All Time)</Text>
+            <Text style={styles.netEarningsLabel}>{t('earnings.netEarningsAllTime')}</Text>
             <Text
               style={[
                 styles.netEarningsValue,
@@ -436,7 +438,7 @@ const EarningsManagement = ({ navigation }) => {
             </Text>
           </View>
           <View style={styles.netEarningsItem}>
-            <Text style={styles.netEarningsLabel}>Net This Month</Text>
+            <Text style={styles.netEarningsLabel}>{t('earnings.netThisMonth')}</Text>
             <Text
               style={[
                 styles.netEarningsValue,
@@ -458,12 +460,12 @@ const EarningsManagement = ({ navigation }) => {
 
   const renderQuickActions = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <Text style={styles.sectionTitle}>{t('earnings.quickActions')}</Text>
 
       <View style={styles.actionGrid}>
         <TouchableOpacity style={styles.actionButton} onPress={handleAddMoney}>
           <VectorIcon name="add" size={20} color="#FFFFFF" />
-          <Text style={styles.actionButtonText}>Add Money</Text>
+          <Text style={styles.actionButtonText}>{t('earnings.addMoney')}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -472,7 +474,7 @@ const EarningsManagement = ({ navigation }) => {
           disabled={earningsData.walletBalance <= 0}
         >
           <VectorIcon name="download" size={20} color="#FFFFFF" />
-          <Text style={styles.actionButtonText}>Withdraw</Text>
+          <Text style={styles.actionButtonText}>{t('earnings.withdraw')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -481,10 +483,10 @@ const EarningsManagement = ({ navigation }) => {
   const renderBankDetails = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Bank Details</Text>
+        <Text style={styles.sectionTitle}>{t('earnings.bankDetails')}</Text>
         <TouchableOpacity onPress={() => setShowBankDetailsModal(true)}>
           <Text style={styles.viewAllText}>
-            {bankDetails.accountNumber ? 'Edit' : 'Add'}
+            {bankDetails.accountNumber ? t('common.edit') : t('common.add')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -492,24 +494,24 @@ const EarningsManagement = ({ navigation }) => {
       {bankDetails.accountNumber ? (
         <View style={styles.bankDetailsCard}>
           <View style={styles.bankDetailItem}>
-            <Text style={styles.bankDetailLabel}>Account Holder</Text>
+            <Text style={styles.bankDetailLabel}>{t('earnings.accountHolder')}</Text>
             <Text style={styles.bankDetailValue}>
               {bankDetails.accountHolderName}
             </Text>
           </View>
           <View style={styles.bankDetailItem}>
-            <Text style={styles.bankDetailLabel}>Account Number</Text>
+            <Text style={styles.bankDetailLabel}>{t('earnings.accountNumber')}</Text>
             <Text style={styles.bankDetailValue}>
               ****{bankDetails.accountNumber.slice(-4)}
             </Text>
           </View>
           <View style={styles.bankDetailItem}>
-            <Text style={styles.bankDetailLabel}>IFSC Code</Text>
+            <Text style={styles.bankDetailLabel}>{t('earnings.ifscCode')}</Text>
             <Text style={styles.bankDetailValue}>{bankDetails.ifscCode}</Text>
           </View>
           {bankDetails.bankName && (
             <View style={styles.bankDetailItem}>
-              <Text style={styles.bankDetailLabel}>Bank Name</Text>
+              <Text style={styles.bankDetailLabel}>{t('earnings.bankName')}</Text>
               <Text style={styles.bankDetailValue}>{bankDetails.bankName}</Text>
             </View>
           )}
@@ -517,12 +519,12 @@ const EarningsManagement = ({ navigation }) => {
       ) : (
         <View style={styles.emptyState}>
           <VectorIcon name="card" size={48} color={COLORS.textSecondary} />
-          <Text style={styles.emptyStateTitle}>No bank details added</Text>
+          <Text style={styles.emptyStateTitle}>{t('earnings.noBankDetails')}</Text>
           <Text style={styles.emptyStateText}>
-            Add your bank details to process withdrawals
+            {t('earnings.addBankDetailsDescription')}
           </Text>
           <Button
-            title="Add Bank Details"
+            title={t('earnings.addBankDetails')}
             onPress={() => setShowBankDetailsModal(true)}
             style={styles.addBankButton}
           />
@@ -541,7 +543,7 @@ const EarningsManagement = ({ navigation }) => {
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Bank Details</Text>
+            <Text style={styles.modalTitle}>{t('earnings.bankDetails')}</Text>
             <TouchableOpacity
               onPress={() => setShowBankDetailsModal(false)}
               style={styles.closeButton}
@@ -552,34 +554,34 @@ const EarningsManagement = ({ navigation }) => {
 
           <ScrollView style={styles.modalBody}>
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>Account Holder Name *</Text>
+              <Text style={styles.inputLabel}>{t('earnings.accountHolderName')} *</Text>
               <TextInput
                 style={styles.textInput}
                 value={bankDetails.accountHolderName}
                 onChangeText={text =>
                   setBankDetails({ ...bankDetails, accountHolderName: text })
                 }
-                placeholder="Enter account holder name"
+                placeholder={t('earnings.enterAccountHolderName')}
                 placeholderTextColor={COLORS.textSecondary}
               />
             </View>
 
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>Account Number *</Text>
+              <Text style={styles.inputLabel}>{t('earnings.accountNumber')} *</Text>
               <TextInput
                 style={styles.textInput}
                 value={bankDetails.accountNumber}
                 onChangeText={text =>
                   setBankDetails({ ...bankDetails, accountNumber: text })
                 }
-                placeholder="Enter account number"
+                placeholder={t('earnings.enterAccountNumber')}
                 placeholderTextColor={COLORS.textSecondary}
                 keyboardType="numeric"
               />
             </View>
 
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>IFSC Code *</Text>
+              <Text style={styles.inputLabel}>{t('earnings.ifscCode')} *</Text>
               <TextInput
                 style={styles.textInput}
                 value={bankDetails.ifscCode}
@@ -589,21 +591,21 @@ const EarningsManagement = ({ navigation }) => {
                     ifscCode: text.toUpperCase(),
                   })
                 }
-                placeholder="Enter IFSC code"
+                placeholder={t('earnings.enterIfscCode')}
                 placeholderTextColor={COLORS.textSecondary}
                 autoCapitalize="characters"
               />
             </View>
 
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>Bank Name (Optional)</Text>
+              <Text style={styles.inputLabel}>{t('earnings.bankNameOptional')}</Text>
               <TextInput
                 style={styles.textInput}
                 value={bankDetails.bankName}
                 onChangeText={text =>
                   setBankDetails({ ...bankDetails, bankName: text })
                 }
-                placeholder="Enter bank name"
+                placeholder={t('earnings.enterBankName')}
                 placeholderTextColor={COLORS.textSecondary}
               />
             </View>
@@ -611,13 +613,13 @@ const EarningsManagement = ({ navigation }) => {
 
           <View style={styles.modalFooter}>
             <Button
-              title="Cancel"
+              title={t('common.cancel')}
               onPress={() => setShowBankDetailsModal(false)}
               variant="outline"
               style={styles.modalButton}
             />
             <Button
-              title="Save"
+              title={t('common.save')}
               onPress={handleSaveBankDetails}
               style={styles.modalButton}
             />
@@ -630,26 +632,26 @@ const EarningsManagement = ({ navigation }) => {
   const renderRecentTransactions = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Recent Transactions</Text>
+        <Text style={styles.sectionTitle}>{t('earnings.recentTransactions')}</Text>
         <TouchableOpacity
           onPress={() => {
             // TODO: Navigate to full transaction history
             Alert.alert(
-              'Coming Soon',
-              'Full transaction history will be available soon!',
+              t('common.comingSoon'),
+              t('earnings.fullTransactionHistoryComingSoon'),
             );
           }}
         >
-          <Text style={styles.viewAllText}>View All</Text>
+          <Text style={styles.viewAllText}>{t('common.viewAll')}</Text>
         </TouchableOpacity>
       </View>
 
       {!transactions || transactions.length === 0 ? (
         <View style={styles.emptyState}>
           <VectorIcon name="receipt" size={48} color={COLORS.textSecondary} />
-          <Text style={styles.emptyStateTitle}>No transactions yet</Text>
+          <Text style={styles.emptyStateTitle}>{t('earnings.noTransactions')}</Text>
           <Text style={styles.emptyStateText}>
-            Your transaction history will appear here
+            {t('earnings.transactionHistoryWillAppear')}
           </Text>
         </View>
       ) : (
@@ -674,12 +676,12 @@ const EarningsManagement = ({ navigation }) => {
 
               <View style={styles.transactionInfo}>
                 <Text style={styles.transactionTitle}>
-                  {transaction.description || transaction.type || 'Transaction'}
+                  {transaction.description || transaction.type || t('earnings.transaction')}
                 </Text>
                 <Text style={styles.transactionDate}>
                   {transaction.createdAt
                     ? formatDate(transaction.createdAt)
-                    : 'Unknown date'}
+                    : t('earnings.unknownDate')}
                 </Text>
               </View>
 
@@ -711,7 +713,7 @@ const EarningsManagement = ({ navigation }) => {
   if (loading && !refreshing) {
     return (
       <SafeAreaView style={styles.container}>
-        <LoadingSpinner text="Loading earnings data..." />
+        <LoadingSpinner text={t('earnings.loadingEarningsData')} />
       </SafeAreaView>
     );
   }
@@ -737,7 +739,7 @@ const EarningsManagement = ({ navigation }) => {
       </ScrollView>
 
       {renderBankDetailsModal()}
-      {loading && <LoadingSpinner overlay text="Processing..." />}
+      {loading && <LoadingSpinner overlay text={t('common.processing')} />}
     </SafeAreaView>
   );
 };

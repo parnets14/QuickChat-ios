@@ -171,22 +171,20 @@ const VideoCallOverlay = ({
               />
             </TouchableOpacity>
             
-            {/* Switch Camera Button */}
-            {!isVideoOff && (
-              <TouchableOpacity
-                style={styles.controlButton}
-                onPress={() => {
-                  console.log('🔄 Switch camera pressed');
-                  onSwitchCamera && onSwitchCamera();
-                }}
-              >
-                <Icon
-                  name="flip-camera-ios"
-                  size={28}
-                  color={COLORS.surface}
-                />
-              </TouchableOpacity>
-            )}
+            {/* Switch Camera Button - Front/Back */}
+            <TouchableOpacity
+              style={styles.controlButton}
+              onPress={() => {
+                console.log('🔄 Switch camera pressed');
+                onSwitchCamera && onSwitchCamera();
+              }}
+            >
+              <Icon
+                name="flip-camera-ios"
+                size={28}
+                color={COLORS.surface}
+              />
+            </TouchableOpacity>
             
             {/* End Call Button */}
             <TouchableOpacity

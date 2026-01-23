@@ -3,6 +3,7 @@ import { View, StyleSheet, Animated, Easing } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../components/common/VectorIcon';
 
 // Import tab screens (we'll create these next)
@@ -23,6 +24,7 @@ import DocumentManagement from '../screens/documents/DocumentManagement';
 import EarningsManagement from '../screens/earnings/EarningsManagement';
 import ReviewsScreen from '../screens/reviews/ReviewsScreen';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
+import SettingsScreen from '../screens/settings/SettingsScreen';
 
 // Import guest screens
 import GuestDashboardScreen from '../screens/guest/GuestDashboardScreen';
@@ -95,6 +97,7 @@ const AnimatedCenterButton = () => {
 
 // Guest Tab Navigator (different from regular users)
 const GuestTabNavigator = () => {
+  const { t } = useTranslation();
   console.log('🔍 GUEST TABS: GuestTabNavigator is rendering');
 
   return (
@@ -108,22 +111,23 @@ const GuestTabNavigator = () => {
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
           borderTopColor: '#E4E6EB',
-          paddingBottom: 8,
+          paddingBottom: 10,
           paddingTop: 8,
-          height: 70,
-          elevation: 8,
+          height: 72,
+          elevation: 10,
           shadowColor: '#000',
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 8,
+          shadowOffset: { width: 0, height: -3 },
+          shadowOpacity: 0.12,
+          shadowRadius: 10,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-          marginTop: 4,
+          fontSize: 13,
+          fontWeight: '700',
+          marginTop: 5,
+          letterSpacing: 0.3,
         },
         tabBarIconStyle: {
-          marginTop: 4,
+          marginTop: 5,
         },
       }}
     >
@@ -131,11 +135,11 @@ const GuestTabNavigator = () => {
         name="GuestChats"
         component={GuestChatsScreen}
         options={{
-          tabBarLabel: 'Chats',
+          tabBarLabel: t('chat.chats'),
           tabBarIcon: ({ focused, color }) => (
             <VectorIcon
               name="chatbubbles"
-              size={24}
+              size={26}
               color={color}
               filled={focused}
             />
@@ -162,11 +166,11 @@ const GuestTabNavigator = () => {
         name="Profile"
         component={ProfileScreen}
         options={{
-          tabBarLabel: 'Profile',
+          tabBarLabel: t('profile.profile'),
           tabBarIcon: ({ focused, color }) => (
             <VectorIcon
               name="person"
-              size={24}
+              size={26}
               color={color}
               filled={focused}
             />
@@ -182,6 +186,7 @@ const GuestTabNavigator = () => {
 
 // Tab Navigator
 const TabNavigator = () => {
+  const { t } = useTranslation();
   const isGuest = useSelector(selectIsGuest);
   const conversations = useSelector(selectConversations);
 
@@ -202,22 +207,23 @@ const TabNavigator = () => {
           backgroundColor: '#FFFFFF', // Clean white tab bar
           borderTopWidth: 1,
           borderTopColor: '#E4E6EB', // Light border
-          paddingBottom: 8,
+          paddingBottom: 10,
           paddingTop: 8,
-          height: 70, // Slightly taller for better touch targets
-          elevation: 8,
+          height: 72, // Slightly taller for better touch targets
+          elevation: 10,
           shadowColor: '#000',
-          shadowOffset: { width: 0, height: -2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 8,
+          shadowOffset: { width: 0, height: -3 },
+          shadowOpacity: 0.12,
+          shadowRadius: 10,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
-          marginTop: 4,
+          fontSize: 13,
+          fontWeight: '700',
+          marginTop: 5,
+          letterSpacing: 0.3,
         },
         tabBarIconStyle: {
-          marginTop: 4,
+          marginTop: 5,
         },
       }}
     >
@@ -226,23 +232,23 @@ const TabNavigator = () => {
           name="Chat"
           component={ChatScreen}
           options={{
-            tabBarLabel: 'Chats',
+            tabBarLabel: t('chat.chats'),
             tabBarBadge: totalUnreadCount > 0 ? totalUnreadCount : undefined,
             tabBarBadgeStyle: {
               backgroundColor: '#F44336',
               color: '#FFFFFF',
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: 'bold',
-              minWidth: 18,
-              height: 18,
-              borderRadius: 9,
-              lineHeight: 18,
+              minWidth: 20,
+              height: 20,
+              borderRadius: 10,
+              lineHeight: 20,
               textAlign: 'center',
             },
             tabBarIcon: ({ focused, color }) => (
               <VectorIcon
                 name="chatbubble"
-                size={24}
+                size={26}
                 color={color}
                 filled={focused}
               />
@@ -256,11 +262,11 @@ const TabNavigator = () => {
           name="GuestChats"
           component={GuestChatsScreen}
           options={{
-            tabBarLabel: 'Chats',
+            tabBarLabel: t('chat.chats'),
             tabBarIcon: ({ focused, color }) => (
               <VectorIcon
                 name="chatbubble"
-                size={24}
+                size={26}
                 color={color}
                 filled={focused}
               />
@@ -282,11 +288,11 @@ const TabNavigator = () => {
         name="Profile"
         component={ProfileScreen}
         options={{
-          tabBarLabel: 'Profile',
+          tabBarLabel: t('profile.profile'),
           tabBarIcon: ({ focused, color }) => (
             <VectorIcon
               name="person"
-              size={24}
+              size={26}
               color={color}
               filled={focused}
             />
@@ -364,8 +370,7 @@ const MainNavigator = ({ route }) => {
         }}
       />
 
-      {/* Main screens - HomeScreenWebMatch removed to prevent confusion */}
-
+   
       <Stack.Screen
         name="Consultations"
         component={ConsultationsScreen}
@@ -426,6 +431,14 @@ const MainNavigator = ({ route }) => {
       <Stack.Screen
         name="NotificationsScreen"
         component={NotificationsScreen}
+        options={{
+          cardStyle: { backgroundColor: '#F5F5F5' },
+        }}
+      />
+
+      <Stack.Screen
+        name="Settings"
+        component={SettingsScreen}
         options={{
           cardStyle: { backgroundColor: '#F5F5F5' },
         }}
@@ -494,38 +507,38 @@ const MainNavigator = ({ route }) => {
 
 const styles = StyleSheet.create({
   centerTabButton: {
-    top: -20,
+    top: -22,
     justifyContent: 'center',
     alignItems: 'center',
-    width: 80,
-    height: 80,
+    width: 85,
+    height: 85,
   },
   centerTabButtonOuter: {
     position: 'absolute',
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#2196F3',
+    width: 85,
+    height: 85,
+    borderRadius: 42.5,
+    backgroundColor: '#0866FF',
   },
   centerTabButtonMiddle: {
     position: 'absolute',
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: 'rgba(33, 150, 243, 0.3)',
+    width: 74,
+    height: 74,
+    borderRadius: 37,
+    backgroundColor: 'rgba(33, 150, 243, 0.35)',
   },
   centerTabButtonInner: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#2196F3',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#0866FF',
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    elevation: 12,
+    shadowColor: '#0866FF',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
   },
 });
 

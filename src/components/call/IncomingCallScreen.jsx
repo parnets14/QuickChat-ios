@@ -8,6 +8,7 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import { COLORS, SPACING, FONT_SIZES } from '../../config/constants';
 
@@ -17,6 +18,7 @@ const IncomingCallScreen = ({
   onAccept,
   onReject,
 }) => {
+  const { t } = useTranslation();
   const [pulseAnim] = useState(new Animated.Value(1));
   const [ringingDots, setRingingDots] = useState('.');
 
@@ -69,7 +71,7 @@ const IncomingCallScreen = ({
           </Animated.View>
           <Text style={styles.callerName}>{callerName}</Text>
           <Text style={styles.callTypeText}>
-            Incoming {callType === 'video' ? 'Video' : 'Audio'} Call{ringingDots}
+            {t('callComponents.incoming')} {callType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}{ringingDots}
           </Text>
         </View>
       </View>
@@ -86,7 +88,7 @@ const IncomingCallScreen = ({
             <View style={[styles.actionIconCircle, styles.rejectButton]}>
               <VectorIcon name="call-end" size={32} color={COLORS.textLight} />
             </View>
-            <Text style={styles.actionLabel}>Decline</Text>
+            <Text style={styles.actionLabel}>{t('callComponents.decline')}</Text>
           </TouchableOpacity>
 
           {/* Accept Button */}
@@ -98,7 +100,7 @@ const IncomingCallScreen = ({
             <View style={[styles.actionIconCircle, styles.acceptButton]}>
               <VectorIcon name="call" size={32} color={COLORS.textLight} />
             </View>
-            <Text style={styles.actionLabel}>Accept</Text>
+            <Text style={styles.actionLabel}>{t('callComponents.accept')}</Text>
           </TouchableOpacity>
         </View>
       </View>

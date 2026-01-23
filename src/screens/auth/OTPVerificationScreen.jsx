@@ -35,8 +35,10 @@ import {
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Alert from '../../components/common/Alert';
+import { useTranslation } from 'react-i18next';
 
 const OTPVerificationScreen = ({ route, navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);

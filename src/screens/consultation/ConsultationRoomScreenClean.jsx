@@ -39,8 +39,10 @@ import {
 
 // Constants
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import { useTranslation } from 'react-i18next';
 
 const ConsultationRoomScreenClean = ({ route, navigation }) => {
+  const { t } = useTranslation();
   const {
     consultationId,
     providerId,
@@ -318,7 +320,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       // Show connection status via toast
       switch (state) {
         case 'connecting':
-          showToast('Connecting...', 'info');
+          showToast(t('consultation.connecting'), 'info');
           
           // CRITICAL FIX: If stuck in connecting for too long, try creating offer
           setTimeout(() => {
@@ -338,16 +340,16 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           }, 20000); // 20 seconds
           break;
         case 'connected':
-          showToast('Call connected successfully', 'info');
+          showToast(t('consultation.callConnected'), 'info');
           if (!callStartTime) {
             setCallStartTime(Date.now());
           }
           break;
         case 'disconnected':
-          showToast('Call disconnected', 'error');
+          showToast(t('consultation.callDisconnected'), 'error');
           break;
         case 'failed':
-          showToast('Connection failed', 'error');
+          showToast(t('consultation.connectionFailed'), 'error');
           break;
       }
     };
@@ -417,18 +419,18 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     socket.on('consultation:connection-lost', (data) => {
       console.log('📞 Connection lost:', data);
       Alert.alert(
-        'Connection Lost',
-        'The connection to the consultation has been lost. Please check your internet connection.',
+        t('consultation.connectionLost'),
+        t('consultation.connectionLostMessage'),
         [
           {
-            text: 'Retry',
+            text: t('consultation.retry'),
             onPress: () => {
               // Attempt to reconnect
               initializeConsultation();
             },
           },
           {
-            text: 'End Call',
+            text: t('consultation.endCall'),
             onPress: () => {
               confirmEndCall();
             },
@@ -446,11 +448,11 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     socket.on('billing:terminated', (data) => {
       console.log('💰 Call terminated due to billing:', data);
       Alert.alert(
-        'Call Ended',
-        'The call has been ended due to insufficient funds.',
+        t('consultation.callEnded'),
+        t('consultation.callEndedInsufficientFunds'),
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => {
               cleanup();
               navigation.goBack();
@@ -540,26 +542,38 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     setIsVideoOff(!enabled);
   }, [isVideoOff]);
 
+  // Switch camera handler
+  const handleSwitchCamera = useCallback(async () => {
+    try {
+      console.log('🔄 Switching camera...');
+      await webrtcService.switchCamera();
+      showToast(t('consultation.cameraSwitched'), 'info');
+    } catch (error) {
+      console.error('Failed to switch camera:', error);
+      showToast(t('consultation.cameraSwitchFailed'), 'error');
+    }
+  }, []);
+
   // ADDED: Speaker toggle handler
   const handleToggleSpeaker = useCallback(async () => {
     try {
       const newSpeakerState = await webrtcService.toggleSpeaker();
       setIsSpeakerOn(newSpeakerState);
-      showToast(newSpeakerState ? 'Speaker ON' : 'Earpiece ON', 'info');
+      showToast(newSpeakerState ? t('consultation.speakerOn') : t('consultation.earpiece'), 'info');
     } catch (error) {
       console.error('Failed to toggle speaker:', error);
-      showToast('Failed to toggle speaker', 'error');
+      showToast(t('consultation.speakerToggleFailed'), 'error');
     }
   }, []);
 
   const handleUpgradeToVideo = useCallback(async () => {
     try {
-      showToast('Upgrading to video...', 'info');
+      showToast(t('consultation.upgradingToVideo'), 'info');
       await webrtcService.upgradeToVideo();
       setCallMode('video');
-      showToast('Upgraded to video call', 'info');
+      showToast(t('consultation.upgradedToVideo'), 'info');
     } catch (error) {
-      showToast('Could not upgrade to video call', 'error');
+      showToast(t('consultation.upgradeToVideoFailed'), 'error');
     }
   }, []);
 
@@ -707,9 +721,9 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
         <View style={styles.loadingContainer}>
-          <LoadingSpinner overlay text="Connecting to call..." />
+          <LoadingSpinner overlay text={t('consultation.connectingToCall')} />
           <Text style={styles.loadingText}>
-            {callMode === 'video' ? 'Preparing video call...' : 'Preparing audio call...'}
+            {callMode === 'video' ? t('consultation.preparingVideoCall') : t('consultation.preparingAudioCall')}
           </Text>
         </View>
       </SafeAreaView>
@@ -740,6 +754,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           isSpeakerOn={isSpeakerOn}
           onToggleMute={handleToggleMute}
           onToggleVideo={handleToggleVideo}
+          onSwitchCamera={handleSwitchCamera}
           onToggleSpeaker={handleToggleSpeaker}
           onEndCall={handleEndCall}
           onMinimize={handleMinimizeCall}
@@ -818,20 +833,20 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>End Call?</Text>
+            <Text style={styles.modalTitle}>{t('consultation.endCallTitle')}</Text>
             <Text style={styles.modalMessage}>
-              Are you sure you want to end this consultation?
+              {t('consultation.endCallMessage')}
             </Text>
 
             <View style={styles.modalActions}>
               <Button
-                title="Cancel"
+                title={t('common.cancel')}
                 onPress={() => setShowEndModal(false)}
                 variant="outline"
                 style={styles.modalButton}
               />
               <Button
-                title="End Call"
+                title={t('consultation.endCall')}
                 onPress={confirmEndCall}
                 variant="primary"
                 style={styles.modalButton}
@@ -844,11 +859,11 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       {/* Call Ended Alert */}
       <CustomAlert
         visible={showCallEndAlert}
-        title="Call Ended"
-        message={`The call has been ended by ${callEndedBy}`}
+        title={t('consultation.callEnded')}
+        message={t('consultation.callEndedBy', { name: callEndedBy })}
         icon="call-end"
         iconColor={COLORS.error}
-        buttonText="OK"
+        buttonText={t('common.ok')}
         onClose={handleCallEndAlertClose}
       />
     </SafeAreaView>

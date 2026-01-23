@@ -131,11 +131,11 @@ const BillingInfo = ({
         ]}
       >
         <View style={styles.header}>
-          <VectorIcon name="trending-up" size={20} color={COLORS.success} />
-          <Text style={styles.headerText}>Earnings</Text>
+          <VectorIcon name="call" size={20} color={COLORS.success} />
+          <Text style={styles.headerText}>Audio Call</Text>
         </View>
 
-        <View style={styles.content}>
+        {/* <View style={styles.content}>
           <View style={styles.earningsRow}>
             <Text style={styles.label}>Current Call</Text>
             <Text style={[styles.value, styles.earningsValue]}>
@@ -154,7 +154,7 @@ const BillingInfo = ({
             <Text style={styles.label}>Duration</Text>
             <Text style={styles.value}>{formatDuration(safeCallDuration)}</Text>
           </View>
-        </View>
+        </View> */}
       </Animated.View>
     );
   }
@@ -173,15 +173,13 @@ const BillingInfo = ({
           style={{ transform: [{ scale: isLowBalance ? pulseAnim : 1 }] }}
         >
           <View style={styles.header}>
-            <VectorIcon name="wallet" size={20} color={getBalanceColor()} />
-            <Text style={styles.headerText}>Wallet Balance</Text>
-            {isVeryLowBalance && (
-              <VectorIcon name="warning" size={16} color={COLORS.error} />
-            )}
+            <VectorIcon name="call" size={20} color={getBalanceColor()} />
+            <Text style={styles.headerText}>Audio Call</Text>
+           
           </View>
         </Animated.View>
 
-        <View style={styles.content}>
+        {/* <View style={styles.content}>
           <View style={styles.balanceRow}>
             <Text style={[styles.balanceText, { color: getBalanceColor() }]}>
               {formatCurrency(safeWalletBalance)}
@@ -231,7 +229,7 @@ const BillingInfo = ({
               </Text>
             </View>
           )}
-        </View>
+        </View> */}
       </Animated.View>
 
       {/* Insufficient Funds Modal */}
@@ -303,7 +301,7 @@ const styles = StyleSheet.create({
   headerText: {
     fontSize: FONT_SIZES.md,
     fontWeight: '600',
-    color: COLORS.textPrimary,
+    color: 'white',
     marginLeft: SPACING.xs,
     flex: 1,
   },

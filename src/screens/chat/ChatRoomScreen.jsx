@@ -45,8 +45,10 @@ import {
   selectIsGuest,
 } from '../../store/slices/authSlice';
 import chatSocketService from '../../services/chatSocket';
+import { useTranslation } from 'react-i18next';
 
 const ChatRoomScreen = () => {
+  const { t } = useTranslation();
   const route = useRoute();
   const navigation = useNavigation();
   const dispatch = useDispatch();
@@ -68,32 +70,89 @@ const ChatRoomScreen = () => {
   // Local state for typing indicators and online status
   const [isTyping, setIsTyping] = useState(false);
   const [otherUserTyping, setOtherUserTyping] = useState(false);
-  const [isOnline, setIsOnline] = useState(false); // Dynamic online status
+  const [isOnline, setIsOnline] = useState(false); // Start with offline, will be updated
+  const [initialLoad, setInitialLoad] = useState(true); // Track initial load to prevent double loading
 
   // Call modal state (like SearchScreen)
   const [showCallModal, setShowCallModal] = useState(false);
   const [selectedCallType, setSelectedCallType] = useState(null);
+  const [isBlocked, setIsBlocked] = useState(false); // Track if user is blocked
+  const [isBlockedByMe, setIsBlockedByMe] = useState(false); // Track if I blocked them
+  const [isBlockedByThem, setIsBlockedByThem] = useState(false); // Track if they blocked me
 
   useEffect(() => {
-    // Set current chat and load history
-    const chatId = consultationId || conversationId;
-    dispatch(setCurrentChat({ providerId, chatId }));
-    dispatch(getChatHistory({ providerId, consultationId: chatId }));
+    // CRITICAL FIX: Create or get chat first before joining socket room
+    const initializeChat = async () => {
+      try {
+        let chatId = consultationId || conversationId;
+        
+        // If no chatId provided (e.g., from SearchScreen), create or get chat
+        if (!chatId && providerId) {
+          console.log('📱 No chatId provided, creating or getting chat with provider:', providerId);
+          
+          const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+          if (!token) {
+            console.log('⚠️ No auth token, cannot create chat');
+            return;
+          }
 
-    // Check initial online status from API
-    checkUserOnlineStatus();
-    
-    // Initialize socket connection after checking status
-    initializeSocket();
+          const { accessToken } = JSON.parse(token);
+          const response = await fetch(
+            `${API_CONFIG.BASE_URL}/chat/create`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ providerId }),
+            },
+          );
+
+          const data = await response.json();
+          if (data.success && data.data.chat) {
+            chatId = data.data.chat._id;
+            console.log('✅ Chat created/retrieved:', chatId);
+          } else {
+            console.log('⚠️ Failed to create/get chat:', data.message);
+          }
+        }
+        
+        if (!chatId) {
+          console.log('⚠️ No chatId available, cannot proceed');
+          return;
+        }
+        
+        // Set current chat and load history
+        dispatch(setCurrentChat({ providerId, chatId }));
+        await dispatch(getChatHistory({ providerId, consultationId: chatId }));
+        setInitialLoad(false); // Mark initial load as complete
+
+        // Check initial online status from API
+        checkUserOnlineStatus();
+        
+        // Check if user is blocked
+        checkBlockStatus();
+        
+        // Initialize socket connection after checking status
+        initializeSocket(chatId);
+      } catch (error) {
+        console.error('❌ Error initializing chat:', error);
+      }
+    };
+
+    initializeChat();
 
     return () => {
       // Mark messages as read when leaving chat
+      const chatId = consultationId || conversationId || currentChat.chatId;
       if (chatId && messages.length > 0) {
         const messageIds = messages.map(msg => msg._id).filter(id => id);
         dispatch(markMessagesAsRead({ consultationId: chatId, messageIds }));
       }
 
-      // Refresh conversations list to update unread counts
+      // Refresh conversations list when leaving chat to update unread counts
+      // This is the right time to refresh, not during active chat
       dispatch(getConversations());
 
       // Cleanup socket when leaving chat
@@ -106,11 +165,11 @@ const ChatRoomScreen = () => {
   const checkUserOnlineStatus = async () => {
     try {
       // Fetch the actual provider status from the API
-      console.log('📱 Checking provider online status from API...');
+      console.log('📱 ChatRoom: Checking provider online status from API for:', providerId);
       
       const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
       if (!token) {
-        console.log('⚠️ No auth token, cannot check online status');
+        console.log('⚠️ ChatRoom: No auth token, cannot check online status');
         setIsOnline(false);
         return;
       }
@@ -128,13 +187,18 @@ const ChatRoomScreen = () => {
       );
 
       const data = await response.json();
+      console.log('📱 ChatRoom: API response for provider status:', data);
+      
       if (data.success && data.data) {
         const providerData = data.data;
+        // CRITICAL FIX: Properly check online status
+        // User is online only if BOTH isOnline is true AND consultationStatus is not 'offline'
         const providerIsOnline =
-          providerData.consultationStatus !== 'offline' &&
-          providerData.isOnline === true;
+          providerData.isOnline === true &&
+          providerData.consultationStatus !== 'offline';
         
-        console.log('📱 Provider online status from API:', {
+        console.log('📱 ChatRoom: Provider online status from API:', {
+          providerId: providerId,
           isOnline: providerData.isOnline,
           consultationStatus: providerData.consultationStatus,
           finalStatus: providerIsOnline,
@@ -142,39 +206,97 @@ const ChatRoomScreen = () => {
         
         setIsOnline(providerIsOnline);
       } else {
-        console.log('⚠️ Failed to fetch provider status, defaulting to offline');
+        console.log('⚠️ ChatRoom: Failed to fetch provider status, defaulting to offline');
         setIsOnline(false);
       }
     } catch (error) {
-      console.error('❌ Error checking online status:', error);
+      console.error('❌ ChatRoom: Error checking online status:', error);
       setIsOnline(false);
     }
   };
 
-  // Mark messages as read when messages are loaded
-  useEffect(() => {
-    const chatId = consultationId || conversationId;
-    if (chatId && messages.length > 0) {
-      const messageIds = messages.map(msg => msg._id).filter(id => id);
-      if (messageIds.length > 0) {
-        console.log('📖 Marking messages as read:', messageIds.length);
-        dispatch(markMessagesAsRead({ consultationId: chatId, messageIds }));
+  const checkBlockStatus = async () => {
+    try {
+      console.log('🚫 ChatRoom: Checking block status with provider:', providerId);
+      
+      const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      if (!token) {
+        console.log('⚠️ ChatRoom: No auth token, cannot check block status');
+        return;
+      }
 
-        // Refresh conversations list after a short delay to update unread counts
-        setTimeout(() => {
-          dispatch(getConversations());
-        }, 1000);
+      const { accessToken } = JSON.parse(token);
+      const response = await fetch(
+        `${API_CONFIG.BASE_URL}/users/block/check/${providerId}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+        },
+      );
+
+      const data = await response.json();
+      console.log('🚫 ChatRoom: Block status response:', data);
+      
+      if (data.success && data.data) {
+        setIsBlocked(data.data.isBlocked);
+        setIsBlockedByMe(data.data.isBlockedByMe);
+        setIsBlockedByThem(data.data.isBlockedByThem);
+        console.log('🚫 ChatRoom: Block status:', {
+          isBlocked: data.data.isBlocked,
+          isBlockedByMe: data.data.isBlockedByMe,
+          isBlockedByThem: data.data.isBlockedByThem,
+        });
+      }
+    } catch (error) {
+      console.error('❌ ChatRoom: Error checking block status:', error);
+    }
+  };
+
+  // Mark messages as read when messages are loaded or updated
+  useEffect(() => {
+    const chatId = consultationId || conversationId || currentChat.chatId;
+    if (chatId && messages.length > 0) {
+      // Get unread messages (messages from other user that are not read)
+      const currentUserId = currentUser?.id || currentUser?._id;
+      const unreadMessages = messages.filter(msg => {
+        const senderId = msg.sender?._id || msg.sender?.id || msg.sender;
+        return senderId !== currentUserId && msg.status !== 'read';
+      });
+      
+      if (unreadMessages.length > 0) {
+        const messageIds = unreadMessages.map(msg => msg._id).filter(id => id);
+        
+        if (messageIds.length > 0) {
+          console.log('📖 Auto-marking messages as read (user is viewing chat):', messageIds.length);
+          
+          // Mark as read via REST API
+          dispatch(markMessagesAsRead({ consultationId: chatId, messageIds }));
+
+          // CRITICAL: Also emit via socket for immediate real-time blue tick update
+          if (chatSocketService.socket && chatSocketService.socket.connected) {
+            chatSocketService.socket.emit('chat:markAsRead', {
+              chatId,
+              messageIds,
+            });
+            console.log('📖 Emitted read status via socket for immediate blue tick');
+          }
+
+          // DON'T refresh conversations here - it causes loading spinner
+          // Conversations will be refreshed when user goes back to chat list
+        }
       }
     }
-  }, [messages.length, consultationId, conversationId, dispatch]);
+  }, [messages, consultationId, conversationId, currentChat.chatId, currentUser, dispatch]);
 
-  const initializeSocket = async () => {
+  const initializeSocket = async (chatId) => {
     try {
       console.log('🔌 Initializing socket connection for chat...');
       await chatSocketService.connect();
 
       // Join consultation room instead of chat room
-      const chatId = consultationId || conversationId || currentChat.chatId;
       if (chatId) {
         console.log('🚪 Joining consultation room:', chatId);
         chatSocketService.joinConsultation(
@@ -186,6 +308,14 @@ const ChatRoomScreen = () => {
         // Listen for consultation messages
         console.log('👂 Setting up message listener...');
         chatSocketService.on('consultation:message', handleIncomingMessage);
+        
+        // Listen for message status updates (delivered/read)
+        chatSocketService.on('consultation:messageStatus', ({ messageId, status }) => {
+          console.log('📖 Message status update:', messageId, status);
+          dispatch(
+            updateMessage({ messageId, updates: { status } }),
+          );
+        });
         
         // Listen for message read status updates
         chatSocketService.on(
@@ -201,18 +331,34 @@ const ChatRoomScreen = () => {
         // Listen for typing indicators like web version
         chatSocketService.on(
           'chat:typing',
-          ({ isTyping: typing, userId: typingUserId }) => {
-            if (typingUserId !== (currentUser?.id || currentUser?._id)) {
-              // Only show typing from the other user
-              console.log('⌨️ Other user typing:', typing);
+          (data) => {
+            console.log('⌨️ ChatRoom: Received chat:typing event:', data);
+            
+            const { isTyping: typing, userId: typingUserId } = data;
+            const currentUserId = currentUser?.id || currentUser?._id;
+            
+            console.log('⌨️ ChatRoom: Typing event details:', {
+              typingUserId,
+              currentUserId,
+              providerId,
+              isTyping: typing,
+              shouldShow: typingUserId !== currentUserId && typingUserId === providerId,
+            });
+            
+            // Show typing if it's from the provider (not from current user)
+            if (typingUserId === providerId) {
+              console.log('⌨️ ChatRoom: Setting other user typing:', typing);
               setOtherUserTyping(typing);
 
               // Clear typing indicator after 3 seconds of inactivity
               if (typing) {
                 setTimeout(() => {
+                  console.log('⌨️ ChatRoom: Clearing typing indicator (timeout)');
                   setOtherUserTyping(false);
                 }, 3000);
               }
+            } else {
+              console.log('⌨️ ChatRoom: Ignoring typing event (not from provider)');
             }
           },
         );
@@ -221,10 +367,17 @@ const ChatRoomScreen = () => {
         chatSocketService.on(
           'user:statusChange',
           ({ userId, isOnline: userOnline }) => {
+            console.log('📱 ChatRoom: Received user:statusChange event:', {
+              userId,
+              providerId,
+              isOnline: userOnline,
+              matches: userId === providerId,
+            });
+            
             if (userId === providerId) {
               console.log(
-                '📱 Provider status changed:',
-                userOnline ? 'online' : 'offline',
+                '📱 ChatRoom: Provider status changed via user:statusChange:',
+                userOnline ? 'ONLINE' : 'OFFLINE',
               );
 
               // Update local online status
@@ -253,8 +406,14 @@ const ChatRoomScreen = () => {
 
         // Listen for user online/offline events (for real-time status)
         chatSocketService.on('user:online', ({ userId: onlineUserId }) => {
+          console.log('📱 ChatRoom: Received user:online event:', {
+            userId: onlineUserId,
+            providerId,
+            matches: onlineUserId === providerId,
+          });
+          
           if (onlineUserId === providerId) {
-            console.log('📱 Provider came online:', onlineUserId);
+            console.log('📱 ChatRoom: Provider came online via user:online:', onlineUserId);
             setIsOnline(true);
 
             // Update sent messages to delivered when user comes online
@@ -275,8 +434,14 @@ const ChatRoomScreen = () => {
         });
 
         chatSocketService.on('user:offline', ({ userId: offlineUserId }) => {
+          console.log('📱 ChatRoom: Received user:offline event:', {
+            userId: offlineUserId,
+            providerId,
+            matches: offlineUserId === providerId,
+          });
+          
           if (offlineUserId === providerId) {
-            console.log('📱 Provider went offline:', offlineUserId);
+            console.log('📱 ChatRoom: Provider went offline via user:offline:', offlineUserId);
             setIsOnline(false);
           }
         });
@@ -295,13 +460,23 @@ const ChatRoomScreen = () => {
         
         // Listen for status response when we request it
         chatSocketService.on('user:statusResponse', ({ userId: responseUserId, isOnline: responseOnline, consultationStatus }) => {
+          console.log('📱 ChatRoom: Received user:statusResponse event:', {
+            userId: responseUserId,
+            providerId,
+            isOnline: responseOnline,
+            consultationStatus,
+            matches: responseUserId === providerId,
+          });
+          
           if (responseUserId === providerId) {
-            console.log('📱 Received provider status response:', {
+            console.log('📱 ChatRoom: Received provider status response:', {
               userId: responseUserId,
               isOnline: responseOnline,
               consultationStatus,
             });
-            const providerIsOnline = responseOnline && consultationStatus !== 'offline';
+            // CRITICAL FIX: User is online only if BOTH conditions are true
+            const providerIsOnline = responseOnline === true && consultationStatus !== 'offline';
+            console.log('📱 ChatRoom: Final online status from socket:', providerIsOnline);
             setIsOnline(providerIsOnline);
           }
         });
@@ -323,9 +498,9 @@ const ChatRoomScreen = () => {
       console.error('❌ Failed to initialize socket:', error);
       // Chat will still work without socket, just no real-time features
       Alert.alert(
-        'Connection Issue',
-        'Real-time messaging may not work properly. Messages will still be delivered.',
-        [{ text: 'OK' }],
+        t('chat.connectionIssue'),
+        t('chat.connectionIssueMessage'),
+        [{ text: t('common.ok') }],
       );
     }
   };
@@ -349,7 +524,9 @@ const ChatRoomScreen = () => {
         senderName: messageData.senderName || name || 'Unknown',
         senderAvatar: messageData.senderAvatar || null, // Include sender avatar
         timestamp: messageData.timestamp,
-        status: 'delivered',
+        // CRITICAL FIX: Use the status from the message, don't override to 'delivered'
+        // Backend will set correct status based on whether receiver is in room
+        status: messageData.status || 'sent',
       };
 
       // Enhanced duplicate detection
@@ -369,8 +546,26 @@ const ChatRoomScreen = () => {
       });
 
       if (!existingMessage) {
-        console.log('✅ Adding new message to chat');
+        console.log('✅ Adding new message to chat with status:', message.status);
         dispatch(addMessage(message));
+        
+        // CRITICAL FIX: Only mark as read if user is actively viewing the chat
+        // This will trigger the blue tick for the sender
+        const chatId = consultationId || conversationId || currentChat.chatId;
+        if (chatId && message._id) {
+          console.log('📖 Auto-marking incoming message as read (user is viewing chat)');
+          
+          // Mark as read via socket for immediate blue tick
+          setTimeout(() => {
+            if (chatSocketService.socket && chatSocketService.socket.connected) {
+              chatSocketService.socket.emit('chat:markAsRead', {
+                chatId,
+                messageIds: [message._id],
+              });
+              console.log('📖 Emitted read status for incoming message');
+            }
+          }, 300); // Small delay to ensure message is rendered
+        }
         
         // Auto-scroll to bottom when new message arrives
         setTimeout(() => {
@@ -413,6 +608,11 @@ const ChatRoomScreen = () => {
     console.log('📤 Adding message optimistically:', tempMessage);
     dispatch(addMessage(tempMessage));
     console.log('✅ Message dispatched to Redux');
+
+    // Auto-scroll to bottom immediately
+    setTimeout(() => {
+      flatListRef.current?.scrollToEnd({ animated: true });
+    }, 100);
 
     try {
       // Get authentication token (works for both regular and guest users)
@@ -461,23 +661,29 @@ const ChatRoomScreen = () => {
       if (messageData.success) {
         console.log('✅ Message sent via new chat API');
 
-        // Update status to sent
-        dispatch(
-          updateMessage({ messageId: tempId, updates: { status: 'sent' } }),
-        );
-
-        // Only update to delivered if other user is actually online at the time of sending
-        if (isOnline) {
-          setTimeout(() => {
-            dispatch(
-              updateMessage({
-                messageId: tempId,
-                updates: { status: 'delivered' },
-              }),
-            );
-          }, 500);
+        // Update the temp message with the real message ID from server
+        const realMessageId = messageData.data?.chatMessage?._id;
+        if (realMessageId) {
+          // Replace temp message with real message
+          dispatch(
+            updateMessage({ 
+              messageId: tempId, 
+              updates: { 
+                _id: realMessageId,
+                status: 'sent' 
+              } 
+            }),
+          );
+          console.log('✅ Updated temp message with real ID:', realMessageId);
+        } else {
+          // Just update status if no real ID
+          dispatch(
+            updateMessage({ messageId: tempId, updates: { status: 'sent' } }),
+          );
         }
-        // If user is offline, message stays as 'sent' (single tick)
+
+        // The backend will automatically update to 'delivered' if receiver is in room
+        // No need to manually update here - wait for socket event
       } else {
         throw new Error(messageData.message || 'Failed to send message');
       }
@@ -488,28 +694,26 @@ const ChatRoomScreen = () => {
         updateMessage({ messageId: tempId, updates: { status: 'failed' } }),
       );
     }
-
-    // Auto-scroll to bottom
-    setTimeout(() => {
-      flatListRef.current?.scrollToEnd({ animated: true });
-    }, 100);
   };
 
   // Typing handler like web version
   const handleTyping = value => {
     if (chatSocketService.socket && chatSocketService.socket.connected) {
-      const chatId = consultationId || conversationId;
+      const chatId = consultationId || conversationId || currentChat.chatId;
 
       if (value.trim() && !isTyping) {
         setIsTyping(true);
+        console.log('⌨️ Emitting typing indicator: true');
         chatSocketService.socket.emit('chat:typing', {
           chatId,
           isTyping: true,
           userId: currentUser?.id || currentUser?._id,
         });
 
+        // Auto-stop typing after 3 seconds
         setTimeout(() => {
           setIsTyping(false);
+          console.log('⌨️ Emitting typing indicator: false (timeout)');
           chatSocketService.socket.emit('chat:typing', {
             chatId,
             isTyping: false,
@@ -518,6 +722,7 @@ const ChatRoomScreen = () => {
         }, 3000);
       } else if (!value.trim() && isTyping) {
         setIsTyping(false);
+        console.log('⌨️ Emitting typing indicator: false (empty)');
         chatSocketService.socket.emit('chat:typing', {
           chatId,
           isTyping: false,
@@ -564,9 +769,9 @@ const ChatRoomScreen = () => {
       // Check if provider is online
       if (!isOnline) {
         Alert.alert(
-          'Provider Offline',
-          `${name} is currently offline. Please try again later.`,
-          [{ text: 'OK' }],
+          t('chat.providerOffline'),
+          t('chat.providerOfflineMessage', { name }),
+          [{ text: t('common.ok') }],
         );
         return;
       }
@@ -579,9 +784,9 @@ const ChatRoomScreen = () => {
     } catch (error) {
       console.error('❌ Error initiating call:', error);
       Alert.alert(
-        'Call Failed',
-        error?.message || 'Unable to start the call. Please try again.',
-        [{ text: 'OK' }],
+        t('chat.callFailed'),
+        error?.message || t('chat.callFailedMessage'),
+        [{ text: t('common.ok') }],
       );
     }
   };
@@ -598,6 +803,176 @@ const ChatRoomScreen = () => {
   const handleCloseCallModal = () => {
     setShowCallModal(false);
     setSelectedCallType(null);
+  };
+
+  const handleBlockUser = async () => {
+    Alert.alert(
+      t('chat.blockUser'),
+      t('chat.blockUserConfirm', { name }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('chat.block'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+              if (!token) {
+                Alert.alert(t('common.error'), t('auth.authenticationRequired'));
+                return;
+              }
+
+              const { accessToken } = JSON.parse(token);
+              const response = await fetch(
+                `${API_CONFIG.BASE_URL}/users/block/${providerId}`,
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    reason: 'Blocked from chat',
+                  }),
+                },
+              );
+
+              const data = await response.json();
+
+              if (data.success) {
+                setIsBlocked(true);
+                setIsBlockedByMe(true);
+                setIsBlockedByThem(false);
+                Alert.alert(
+                  t('chat.userBlocked'),
+                  t('chat.userBlockedMessage', { name }),
+                  [
+                    {
+                      text: t('common.ok'),
+                      onPress: () => navigation.goBack(),
+                    },
+                  ],
+                );
+              } else {
+                Alert.alert(t('common.error'), data.message || t('chat.blockFailed'));
+              }
+            } catch (error) {
+              console.error('Error blocking user:', error);
+              Alert.alert(t('common.error'), t('chat.blockFailedRetry'));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleUnblockUser = async () => {
+    Alert.alert(
+      t('chat.unblockUser'),
+      t('chat.unblockUserConfirm', { name }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('chat.unblock'),
+          onPress: async () => {
+            try {
+              const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+              if (!token) {
+                Alert.alert(t('common.error'), t('auth.authenticationRequired'));
+                return;
+              }
+
+              const { accessToken } = JSON.parse(token);
+              const response = await fetch(
+                `${API_CONFIG.BASE_URL}/users/block/${providerId}`,
+                {
+                  method: 'DELETE',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                },
+              );
+
+              const data = await response.json();
+
+              if (data.success) {
+                setIsBlocked(false);
+                setIsBlockedByMe(false);
+                setIsBlockedByThem(false);
+                Alert.alert(
+                  t('chat.userUnblocked'),
+                  t('chat.userUnblockedMessage', { name }),
+                );
+              } else {
+                Alert.alert(t('common.error'), data.message || t('chat.unblockFailed'));
+              }
+            } catch (error) {
+              console.error('Error unblocking user:', error);
+              Alert.alert(t('common.error'), t('chat.unblockFailedRetry'));
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleReportUser = () => {
+    Alert.prompt(
+      t('chat.reportUser'),
+      t('chat.reportUserReason', { name }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.submit'),
+          onPress: async (reason) => {
+            if (!reason || !reason.trim()) {
+              Alert.alert(t('common.error'), t('chat.provideReportReason'));
+              return;
+            }
+
+            try {
+              const token = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+              if (!token) {
+                Alert.alert(t('common.error'), t('auth.authenticationRequired'));
+                return;
+              }
+
+              const { accessToken } = JSON.parse(token);
+              const response = await fetch(
+                `${API_CONFIG.BASE_URL}/users/report/${providerId}`,
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    reason: reason.trim(),
+                    description: `Reported from chat with ${name}`,
+                  }),
+                },
+              );
+
+              const data = await response.json();
+
+              if (data.success) {
+                Alert.alert(
+                  t('chat.reportSubmitted'),
+                  t('chat.reportSubmittedMessage'),
+                );
+              } else {
+                Alert.alert(t('common.error'), data.message || t('chat.reportFailed'));
+              }
+            } catch (error) {
+              console.error('Error reporting user:', error);
+              Alert.alert(t('common.error'), t('chat.reportFailedRetry'));
+            }
+          },
+        },
+      ],
+      'plain-text',
+    );
   };
 
   return (
@@ -657,11 +1032,17 @@ const ChatRoomScreen = () => {
               ]}
             >
               <Text style={styles.headerAvatarText}>{name.charAt(0)}</Text>
-              {/* Online indicator */}
+              {/* Online/Blocked indicator */}
               <View
                 style={[
                   styles.onlineIndicator,
-                  { backgroundColor: isOnline ? '#4CAF50' : '#9E9E9E' },
+                  { 
+                    backgroundColor: isBlocked 
+                      ? '#FF6B6B' // Red for blocked
+                      : isOnline 
+                        ? '#4CAF50' // Green for online
+                        : '#9E9E9E' // Gray for offline
+                  },
                 ]}
               />
             </View>
@@ -670,9 +1051,13 @@ const ChatRoomScreen = () => {
               <Text style={styles.headerName} numberOfLines={1}>
                 {name}
               </Text>
-              {otherUserTyping ? (
+              {isBlocked ? (
+                <Text style={[styles.headerStatus, { color: '#FF6B6B' }]}>
+                  {t('search.blocked')}
+                </Text>
+              ) : otherUserTyping ? (
                 <Text style={[styles.headerStatus, { color: '#4CAF50' }]}>
-                  typing...
+                  {t('chat.typing')}
                 </Text>
               ) : (
                 <Text
@@ -681,7 +1066,7 @@ const ChatRoomScreen = () => {
                     { color: isOnline ? '#4CAF50' : 'rgba(255, 255, 255, 0.6)' },
                   ]}
                 >
-                  {isOnline ? 'Online' : 'Last seen recently'}
+                  {isOnline ? t('chat.online') : t('chat.lastSeenRecently')}
                 </Text>
               )}
             </View>
@@ -691,32 +1076,73 @@ const ChatRoomScreen = () => {
             <TouchableOpacity
               style={styles.headerButton}
               onPress={() => handleCallPress('audio')}
+              disabled={isBlocked}
             >
-              <VectorIcon name="call" size={22} color="#FFFFFF" />
+              <VectorIcon 
+                name="call" 
+                size={22} 
+                color={isBlocked ? 'rgba(255, 255, 255, 0.3)' : '#FFFFFF'} 
+              />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.headerButton}
               onPress={() => handleCallPress('video')}
+              disabled={isBlocked}
             >
-              <VectorIcon name="videocam" size={22} color="#FFFFFF" />
+              <VectorIcon 
+                name="videocam" 
+                size={22} 
+                color={isBlocked ? 'rgba(255, 255, 255, 0.3)' : '#FFFFFF'} 
+              />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.headerButton}
               onPress={() => {
-                // Show more options menu
-                Alert.alert('More Options', 'Choose an action', [
-                  {
-                    text: 'View Profile',
-                    onPress: () =>
-                      navigation.navigate('ProviderProfile', { providerId }),
-                  },
-                  {
-                    text: 'Block User',
-                    onPress: () => console.log('Block user'),
-                  },
-                  { text: 'Report', onPress: () => console.log('Report user') },
-                  { text: 'Cancel', style: 'cancel' },
-                ]);
+                // Show different options based on block status
+                if (isBlockedByMe) {
+                  // If I blocked them, show unblock as primary action
+                  Alert.alert(t('chat.userBlocked'), t('chat.youBlockedUser', { name }), [
+                    {
+                      text: t('chat.unblock'),
+                      onPress: () => handleUnblockUser(),
+                    },
+                    {
+                      text: t('chat.viewProfile'),
+                      onPress: () =>
+                        navigation.navigate('ProviderProfile', { providerId }),
+                    },
+                    { text: t('common.cancel'), style: 'cancel' },
+                  ]);
+                } else if (isBlockedByThem) {
+                  // If they blocked me, show limited options
+                  Alert.alert(t('chat.userUnavailable'), t('chat.userUnavailableMessage', { name }), [
+                    {
+                      text: t('chat.viewProfile'),
+                      onPress: () =>
+                        navigation.navigate('ProviderProfile', { providerId }),
+                    },
+                    { text: t('common.ok'), style: 'cancel' },
+                  ]);
+                } else {
+                  // Normal options menu
+                  Alert.alert(t('chat.moreOptions'), t('chat.chooseAction'), [
+                    {
+                      text: t('chat.viewProfile'),
+                      onPress: () =>
+                        navigation.navigate('ProviderProfile', { providerId }),
+                    },
+                    {
+                      text: t('chat.blockUser'),
+                      onPress: () => handleBlockUser(),
+                      style: 'destructive',
+                    },
+                    { 
+                      text: t('chat.report'), 
+                      onPress: () => handleReportUser(),
+                    },
+                    { text: t('common.cancel'), style: 'cancel' },
+                  ]);
+                }
               }}
             >
               <VectorIcon name="ellipsis-vertical" size={20} color="#FFFFFF" />
@@ -725,9 +1151,9 @@ const ChatRoomScreen = () => {
         </View>
 
         {/* Messages */}
-        {loading ? (
+        {loading && initialLoad ? (
           <View style={styles.loadingContainer}>
-            <LoadingSpinner text="Loading messages..." />
+            <LoadingSpinner text={t('chat.loadingMessages')} />
           </View>
         ) : (
           <View style={styles.messagesContainer}>
@@ -748,16 +1174,39 @@ const ChatRoomScreen = () => {
             />
 
             {/* Typing indicator like web version */}
-            {otherUserTyping && (
+            {otherUserTyping && !isBlocked && (
               <View style={styles.typingIndicator}>
-                <Text style={styles.typingText}>{name} is typing...</Text>
+                <Text style={styles.typingText}>{t('chat.userTyping', { name })}</Text>
               </View>
             )}
           </View>
         )}
 
-        {/* Input Area */}
-        <ChatInput onSendMessage={handleSendMessage} onTyping={handleTyping} />
+        {/* Blocked message bar at bottom - replaces input */}
+        {isBlocked ? (
+          <View style={styles.blockedBar}>
+            <View style={styles.blockedBarContent}>
+              <VectorIcon name="ban" size={20} color="#FF6B6B" />
+              <Text style={styles.blockedBarText}>
+                {isBlockedByMe 
+                  ? t('chat.youBlockedUserCantSend', { name })
+                  : t('chat.userBlockedYouCantSend', { name })
+                }
+              </Text>
+            </View>
+            {/* Only show unblock button if I blocked them */}
+            {isBlockedByMe && (
+              <TouchableOpacity
+                style={styles.unblockButton}
+                onPress={handleUnblockUser}
+              >
+                <Text style={styles.unblockButtonText}>{t('chat.unblock')}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <ChatInput onSendMessage={handleSendMessage} onTyping={handleTyping} />
+        )}
       </KeyboardAvoidingView>
 
       {/* Call Request Modal (like SearchScreen) */}
@@ -919,6 +1368,39 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#666666',
     fontStyle: 'italic',
+  },
+  blockedBar: {
+    backgroundColor: '#FFF5F5',
+    borderTopWidth: 1,
+    borderTopColor: '#FFE0E0',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  blockedBarContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 12,
+  },
+  blockedBarText: {
+    fontSize: 14,
+    color: '#666666',
+    marginLeft: 8,
+    flex: 1,
+  },
+  unblockButton: {
+    backgroundColor: '#075e54',
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  unblockButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
   },
 });
 

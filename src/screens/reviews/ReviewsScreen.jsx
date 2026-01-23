@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,22 +7,21 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
 import {
   COLORS,
   SPACING,
-  FONT_SIZES,
-  BORDER_RADIUS,
 } from '../../config/constants';
 import { selectUser, selectTokens } from '../../store/slices/authSlice';
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { API_BASE_URL } from '../../config/api';
+import { useTranslation } from 'react-i18next';
 
 const ReviewsScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const user = useSelector(selectUser);
   const tokens = useSelector(selectTokens);
   const [loading, setLoading] = useState(true);
@@ -196,9 +195,9 @@ const ReviewsScreen = ({ navigation }) => {
         <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
       </TouchableOpacity>
       <View style={styles.headerContent}>
-        <Text style={styles.headerTitle}>Reviews & Ratings</Text>
+        <Text style={styles.headerTitle}>{t('reviews.title')}</Text>
         <Text style={styles.headerSubtitle}>
-          See what clients say about your service
+          {t('reviews.subtitle')}
         </Text>
       </View>
     </View>
@@ -206,7 +205,7 @@ const ReviewsScreen = ({ navigation }) => {
 
   const renderReviewStats = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Overall Rating</Text>
+      <Text style={styles.sectionTitle}>{t('reviews.overallRating')}</Text>
 
       <View style={styles.statsContainer}>
         <View style={styles.averageRatingContainer}>
@@ -217,7 +216,7 @@ const ReviewsScreen = ({ navigation }) => {
             {renderStars(Math.round(reviewStats.averageRating))}
           </View>
           <Text style={styles.totalReviews}>
-            Based on {reviewStats.totalReviews} reviews
+            {t('reviews.basedOn', { count: reviewStats.totalReviews })}
           </Text>
         </View>
 
@@ -254,14 +253,14 @@ const ReviewsScreen = ({ navigation }) => {
 
   const renderReviewsList = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Client Reviews</Text>
+      <Text style={styles.sectionTitle}>{t('reviews.clientReviews')}</Text>
 
       {reviews.length === 0 ? (
         <View style={styles.emptyState}>
           <VectorIcon name="star" size={48} color={COLORS.textSecondary} />
-          <Text style={styles.emptyStateTitle}>No reviews yet</Text>
+          <Text style={styles.emptyStateTitle}>{t('reviews.noReviewsYet')}</Text>
           <Text style={styles.emptyStateText}>
-            Complete consultations to start receiving reviews from clients
+            {t('reviews.noReviewsMessage')}
           </Text>
         </View>
       ) : (
@@ -315,7 +314,7 @@ const ReviewsScreen = ({ navigation }) => {
   if (loading && !refreshing) {
     return (
       <SafeAreaView style={styles.container}>
-        <LoadingSpinner text="Loading reviews..." />
+        <LoadingSpinner text={t('reviews.loadingReviews')} />
       </SafeAreaView>
     );
   }
@@ -347,7 +346,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   header: {
-    backgroundColor: '#2196F3',
+    backgroundColor: '#0866FF',
     padding: SPACING.lg,
     paddingTop: SPACING.xl,
     elevation: 4,
@@ -418,7 +417,7 @@ const styles = StyleSheet.create({
   averageRating: {
     fontSize: 42,
     fontWeight: 'bold',
-    color: '#2196F3',
+    color: '#0866FF',
     marginBottom: SPACING.sm,
   },
   starsContainer: {
@@ -497,7 +496,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#2196F3',
+    backgroundColor: '#0866FF',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,
@@ -538,7 +537,7 @@ const styles = StyleSheet.create({
   },
   consultationTypeText: {
     fontSize: 11,
-    color: '#2196F3',
+    color: '#0866FF',
     fontWeight: '600',
     textTransform: 'capitalize',
   },
@@ -551,7 +550,7 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     borderRadius: 12,
     borderLeftWidth: 3,
-    borderLeftColor: '#2196F3',
+    borderLeftColor: '#0866FF',
   },
 
   // Empty State

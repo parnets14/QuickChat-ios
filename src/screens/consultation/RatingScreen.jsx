@@ -22,8 +22,10 @@ import {
 } from '../../config/constants';
 import { submitRating } from '../../store/actions/consultationActions';
 import Button from '../../components/common/Button';
+import { useTranslation } from 'react-i18next';
 
 const RatingScreen = ({ route, navigation }) => {
+  const { t } = useTranslation();
   const { 
     consultationId, 
     participantName, // Can be provider or client name
@@ -47,28 +49,28 @@ const RatingScreen = ({ route, navigation }) => {
 
   // Match web app predefined tags exactly
   const predefinedTags = [
-    { id: 'helpful', label: 'Helpful', icon: 'thumb-up' },
-    { id: 'professional', label: 'Professional', icon: 'account-tie' },
-    { id: 'punctual', label: 'Punctual', icon: 'clock' },
-    { id: 'knowledgeable', label: 'Knowledgeable', icon: 'star' },
-    { id: 'friendly', label: 'Friendly', icon: 'heart' },
-    { id: 'patient', label: 'Patient', icon: 'account-heart' },
+    { id: 'helpful', label: t('rating.tags.helpful'), icon: 'thumb-up' },
+    { id: 'professional', label: t('rating.tags.professional'), icon: 'account-tie' },
+    { id: 'punctual', label: t('rating.tags.punctual'), icon: 'clock' },
+    { id: 'knowledgeable', label: t('rating.tags.knowledgeable'), icon: 'star' },
+    { id: 'friendly', label: t('rating.tags.friendly'), icon: 'heart' },
+    { id: 'patient', label: t('rating.tags.patient'), icon: 'account-heart' },
   ];
 
   const getRatingText = stars => {
     switch (stars) {
       case 1:
-        return 'Poor';
+        return t('rating.ratingText.poor');
       case 2:
-        return 'Fair';
+        return t('rating.ratingText.fair');
       case 3:
-        return 'Good';
+        return t('rating.ratingText.good');
       case 4:
-        return 'Very Good';
+        return t('rating.ratingText.veryGood');
       case 5:
-        return 'Excellent';
+        return t('rating.ratingText.excellent');
       default:
-        return 'Rate your experience';
+        return t('rating.ratingText.default');
     }
   };
 
@@ -88,7 +90,7 @@ const RatingScreen = ({ route, navigation }) => {
 
   const handleSubmit = async () => {
     if (rating === 0) {
-      setErrorMessage('Please select a rating before submitting.');
+      setErrorMessage(t('rating.errors.selectRating'));
       setShowErrorModal(true);
       return;
     }
@@ -122,7 +124,7 @@ const RatingScreen = ({ route, navigation }) => {
       }).start();
 
     } catch (error) {
-      setErrorMessage(error || 'Failed to submit rating. Please try again.');
+      setErrorMessage(error || t('rating.errors.submitFailed'));
       setShowErrorModal(true);
     } finally {
       setLoading(false);
@@ -152,9 +154,9 @@ const RatingScreen = ({ route, navigation }) => {
         {/* Header - Match web design */}
         <View style={styles.header}>
           <View style={styles.headerContent}>
-            <Text style={styles.headerTitle}>Rate Your Experience</Text>
+            <Text style={styles.headerTitle}>{t('rating.title')}</Text>
             <Text style={styles.headerSubtitle}>
-              How was your {consultationType || 'consultation'}?
+              {t('rating.subtitle', { type: consultationType || t('rating.consultation') })}
             </Text>
           </View>
         </View>
@@ -166,9 +168,9 @@ const RatingScreen = ({ route, navigation }) => {
               {participantName?.charAt(0).toUpperCase() || 'U'}
             </Text>
           </View>
-          <Text style={styles.providerName}>{participantName || 'User'}</Text>
+          <Text style={styles.providerName}>{participantName || t('rating.user')}</Text>
           <Text style={styles.providerService}>
-            {isProvider ? 'Client' : 'Provider'} • {consultationType || 'consultation'}
+            {isProvider ? t('rating.client') : t('rating.provider')} • {consultationType || t('rating.consultation')}
           </Text>
         </View>
 
@@ -203,7 +205,7 @@ const RatingScreen = ({ route, navigation }) => {
         {rating > 0 && (
           <View style={styles.tagsSection}>
             <Text style={styles.sectionTitle}>
-              What did you like? <Text style={styles.optional}>(Optional)</Text>
+              {t('rating.whatDidYouLike')} <Text style={styles.optional}>({t('rating.optional')})</Text>
             </Text>
 
             <View style={styles.tagsContainer}>
@@ -240,12 +242,12 @@ const RatingScreen = ({ route, navigation }) => {
         {rating > 0 && (
           <View style={styles.reviewSection}>
             <Text style={styles.sectionTitle}>
-              Write a review <Text style={styles.optional}>(Optional)</Text>
+              {t('rating.writeReview')} <Text style={styles.optional}>({t('rating.optional')})</Text>
             </Text>
 
             <TextInput
               style={styles.reviewInput}
-              placeholder="Share your experience to help others..."
+              placeholder={t('rating.reviewPlaceholder')}
               value={review}
               onChangeText={setReview}
               multiline
@@ -256,7 +258,7 @@ const RatingScreen = ({ route, navigation }) => {
             />
 
             <Text style={styles.characterCount}>
-              {review.length}/500 characters
+              {t('rating.characterCount', { count: review.length, max: 500 })}
             </Text>
           </View>
         )}
@@ -275,7 +277,7 @@ const RatingScreen = ({ route, navigation }) => {
                 size={20}
                 color={COLORS.primary}
               />
-              <Text style={styles.anonymousText}>Submit anonymously</Text>
+              <Text style={styles.anonymousText}>{t('rating.submitAnonymously')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -287,13 +289,13 @@ const RatingScreen = ({ route, navigation }) => {
               loading ? (
                 <View style={styles.loadingContainer}>
                   <ActivityIndicator size="small" color={COLORS.surface} />
-                  <Text style={styles.loadingText}>Submitting...</Text>
+                  <Text style={styles.loadingText}>{t('rating.submitting')}</Text>
                 </View>
               ) : (
                 <View style={styles.submitContainer}>
                   <VectorIcon name="send" size={16} color={COLORS.surface} />
                   <Text style={styles.submitText}>
-                    {rating === 0 ? 'Please Rate to Continue' : 'Submit Rating'}
+                    {rating === 0 ? t('rating.pleaseRateToContinue') : t('rating.submitRating')}
                   </Text>
                 </View>
               )
@@ -312,7 +314,7 @@ const RatingScreen = ({ route, navigation }) => {
             onPress={handleSkip}
             disabled={loading}
           >
-            <Text style={styles.skipText}>Skip for now</Text>
+            <Text style={styles.skipText}>{t('rating.skipForNow')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -339,11 +341,11 @@ const RatingScreen = ({ route, navigation }) => {
             </View>
 
             {/* Title */}
-            <Text style={styles.modalTitle}>Thank You!</Text>
+            <Text style={styles.modalTitle}>{t('rating.thankYou')}</Text>
 
             {/* Message */}
             <Text style={styles.modalMessage}>
-              Your rating has been submitted successfully.
+              {t('rating.successMessage')}
             </Text>
 
             {/* OK Button */}
@@ -352,7 +354,7 @@ const RatingScreen = ({ route, navigation }) => {
               onPress={handleSuccessClose}
               activeOpacity={0.8}
             >
-              <Text style={styles.modalButtonText}>OK</Text>
+              <Text style={styles.modalButtonText}>{t('common.ok')}</Text>
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -380,7 +382,7 @@ const RatingScreen = ({ route, navigation }) => {
             </View>
 
             {/* Title */}
-            <Text style={styles.modalTitle}>Error</Text>
+            <Text style={styles.modalTitle}>{t('common.error')}</Text>
 
             {/* Message */}
             <Text style={styles.modalMessage}>{errorMessage}</Text>
@@ -391,7 +393,7 @@ const RatingScreen = ({ route, navigation }) => {
               onPress={handleErrorClose}
               activeOpacity={0.8}
             >
-              <Text style={styles.modalButtonText}>OK</Text>
+              <Text style={styles.modalButtonText}>{t('common.ok')}</Text>
             </TouchableOpacity>
           </Animated.View>
         </View>

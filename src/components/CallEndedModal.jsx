@@ -9,14 +9,15 @@ import {
   Dimensions,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 
 const CallEndedModal = ({
   visible,
   onClose,
-  title = 'Call Ended',
-  message = 'The consultation has been ended by the other party',
+  title,
+  message,
   icon = 'phone-hangup',
   iconColor = '#EF4444',
   showRatingButton = false,
@@ -24,7 +25,12 @@ const CallEndedModal = ({
   onRateConsultation,
   onAddMoney,
 }) => {
+  const { t } = useTranslation();
   const scaleAnim = React.useRef(new Animated.Value(0)).current;
+
+  // Use translations as defaults if title/message not provided
+  const displayTitle = title || t('callEndedModal.callEnded');
+  const displayMessage = message || t('callEndedModal.consultationEndedByOther');
 
   React.useEffect(() => {
     if (visible) {
@@ -61,10 +67,10 @@ const CallEndedModal = ({
           </View>
 
           {/* Title */}
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.title}>{displayTitle}</Text>
 
           {/* Message */}
-          <Text style={styles.message}>{message}</Text>
+          <Text style={styles.message}>{displayMessage}</Text>
 
           {/* Buttons */}
           <View style={styles.buttonContainer}>
@@ -75,7 +81,7 @@ const CallEndedModal = ({
                 activeOpacity={0.8}
               >
                 <Icon name="wallet-plus" size={20} color="#FFFFFF" />
-                <Text style={styles.addMoneyButtonText}>Add Money to Wallet</Text>
+                <Text style={styles.addMoneyButtonText}>{t('callEndedModal.addMoneyToWallet')}</Text>
               </TouchableOpacity>
             )}
 
@@ -86,7 +92,7 @@ const CallEndedModal = ({
                 activeOpacity={0.8}
               >
                 <Icon name="star" size={20} color="#FFFFFF" />
-                <Text style={styles.ratingButtonText}>Rate Consultation</Text>
+                <Text style={styles.ratingButtonText}>{t('callEndedModal.rateConsultation')}</Text>
               </TouchableOpacity>
             )}
 
@@ -105,7 +111,7 @@ const CallEndedModal = ({
                     : styles.primaryButtonText
                 }
               >
-                {(showRatingButton || showAddMoneyButton) ? 'Close' : 'OK'}
+                {(showRatingButton || showAddMoneyButton) ? t('callEndedModal.close') : t('callEndedModal.ok')}
               </Text>
             </TouchableOpacity>
           </View>

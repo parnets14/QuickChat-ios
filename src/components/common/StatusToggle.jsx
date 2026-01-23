@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { updateUser } from '../../store/slices/authSlice';
 import VectorIcon from './VectorIcon';
 import api from '../../services/api';
@@ -19,6 +20,7 @@ import {
 } from '../../config/constants';
 
 const StatusToggle = ({ style, showLabel = true, size = 'medium' }) => {
+  const { t } = useTranslation();
   const { user } = useSelector(state => state.auth);
   const dispatch = useDispatch();
   const [isUpdating, setIsUpdating] = useState(false);
@@ -79,13 +81,13 @@ const StatusToggle = ({ style, showLabel = true, size = 'medium' }) => {
       // Show error message to user
       if (error.message?.includes('active consultation')) {
         Alert.alert(
-          'Cannot Go Offline',
-          'You cannot go offline during an active consultation.',
-          [{ text: 'OK' }],
+          t('common.cannotGoOffline'),
+          t('common.cannotGoOfflineDuringCall'),
+          [{ text: t('common.ok') }],
         );
       } else {
-        Alert.alert('Error', 'Failed to update status. Please try again.', [
-          { text: 'OK' },
+        Alert.alert(t('common.error'), t('common.failedToUpdateStatus'), [
+          { text: t('common.ok') },
         ]);
       }
     } finally {
@@ -127,7 +129,7 @@ const StatusToggle = ({ style, showLabel = true, size = 'medium' }) => {
   return (
     <View style={[styles.container, sizeStyles.container, style]}>
       {showLabel && (
-        <Text style={[styles.label, sizeStyles.text]}>Status:</Text>
+        <Text style={[styles.label, sizeStyles.text]}>{t('common.status')}:</Text>
       )}
 
       <View style={styles.statusContainer}>
@@ -153,7 +155,7 @@ const StatusToggle = ({ style, showLabel = true, size = 'medium' }) => {
               },
             ]}
           >
-            {isOnline ? 'Online' : 'Offline'}
+            {isOnline ? t('common.online') : t('common.offline')}
           </Text>
         </View>
 

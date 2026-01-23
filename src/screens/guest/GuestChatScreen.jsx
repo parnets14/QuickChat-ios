@@ -25,8 +25,10 @@ import { createConsultation } from '../../store/actions/consultationActions';
 // Import components
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 
 const GuestChatScreen = ({ navigation, route }) => {
+  const { t } = useTranslation();
   const { providerId, providerName, chatId } = route.params;
   const { user, guest, isGuest } = useSelector(state => state.auth);
   const dispatch = useDispatch();

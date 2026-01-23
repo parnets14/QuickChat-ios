@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import networkService from '../../services/networkService';
 import { COLORS, SPACING, FONT_SIZES } from '../../config/constants';
 
 const NetworkStatus = ({ showWhenConnected = false }) => {
+  const { t } = useTranslation();
   const [networkState, setNetworkState] = useState({
     isConnected: true,
     type: 'unknown',
@@ -96,11 +98,11 @@ const NetworkStatus = ({ showWhenConnected = false }) => {
 
   const getStatusText = () => {
     if (!networkState.isConnected) {
-      return 'No Internet Connection';
+      return t('common.noInternet');
     }
 
     const typeName = networkService.getNetworkTypeName(networkState.type);
-    return `Connected via ${typeName}`;
+    return t('common.connectedVia', { type: typeName });
   };
 
   const getStatusColor = () => {

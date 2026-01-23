@@ -157,7 +157,7 @@ export const getConversations = createAsyncThunk(
               name: chat.otherUser.name,
               profilePhoto: chat.otherUser.avatar,
               avatar: chat.otherUser.avatar,
-              isOnline: true, // Default to online, can be updated via socket
+              isOnline: false, // FIXED: Default to offline, will be updated via socket
               isGuest: chat.otherUser.isGuest || false,
             },
             lastMessage: {

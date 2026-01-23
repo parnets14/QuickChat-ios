@@ -22,10 +22,12 @@ import api from '../../services/api';
 // Import components
 import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 
 const GuestDashboardScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const { user, guest } = useSelector(state => state.auth);
   const currentUser = guest || user; // Use guest data if available, fallback to user
 

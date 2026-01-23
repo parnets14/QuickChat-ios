@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,9 @@ import {
   Animated,
   StatusBar,
   Platform,
+  PanResponder,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import OutgoingCallScreen from './OutgoingCallScreen';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
@@ -33,11 +35,13 @@ const VideoCallOverlay = ({
   isVideoOff,
   onToggleMute,
   onToggleVideo,
+  onSwitchCamera,
   onEndCall,
   onMinimize,
   participantName,
   isProvider,
 }) => {
+  const { t } = useTranslation();
   const [showControls, setShowControls] = useState(true);
   const [controlsOpacity] = useState(new Animated.Value(1));
   const [isSpeakerOn, setIsSpeakerOn] = useState(false);
@@ -220,15 +224,15 @@ const VideoCallOverlay = ({
   const getConnectionStatusText = () => {
     switch (connectionState) {
       case 'connected':
-        return 'Connected';
+        return t('callComponents.connected');
       case 'connecting':
-        return 'Connecting...';
+        return t('callComponents.connecting');
       case 'failed':
-        return 'Connection Failed';
+        return t('callComponents.connectionFailed');
       case 'disconnected':
-        return 'Disconnected';
+        return t('callComponents.disconnected');
       default:
-        return 'Initializing...';
+        return t('callComponents.initializing');
     }
   };
 
@@ -241,8 +245,8 @@ const VideoCallOverlay = ({
           size={64}
           color={COLORS.textSecondary}
         />
-        <Text style={styles.fallbackText}>Video not available</Text>
-        <Text style={styles.fallbackSubtext}>WebRTC library not loaded</Text>
+        <Text style={styles.fallbackText}>{t('callComponents.videoNotAvailable')}</Text>
+        <Text style={styles.fallbackSubtext}>{t('callComponents.webrtcNotLoaded')}</Text>
       </View>
     );
   }
@@ -302,10 +306,10 @@ const VideoCallOverlay = ({
               <Text style={styles.participantNameLarge}>{participantName}</Text>
               
               {connectionState === 'new' && (
-                <Text style={styles.callingStatusText}>Calling{connectingDots}</Text>
+                <Text style={styles.callingStatusText}>{t('callComponents.calling')}{connectingDots}</Text>
               )}
               {connectionState === 'connecting' && (
-                <Text style={styles.callingStatusText}>Ringing{connectingDots}</Text>
+                <Text style={styles.callingStatusText}>{t('callComponents.ringing')}{connectingDots}</Text>
               )}
             </View>
             
@@ -319,7 +323,7 @@ const VideoCallOverlay = ({
                 <View style={styles.callingEndCallIconCircle}>
                   <VectorIcon name="call-end" size={32} color={COLORS.textLight} />
                 </View>
-                <Text style={styles.callingEndCallText}>End Call</Text>
+                <Text style={styles.callingEndCallText}>{t('callComponents.endCall')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -353,7 +357,7 @@ const VideoCallOverlay = ({
           ]}>
             <View style={styles.videoLoadingContainer}>
               <VectorIcon name="videocam" size={48} color={COLORS.textLight} />
-              <Text style={styles.videoLoadingText}>Loading camera...</Text>
+              <Text style={styles.videoLoadingText}>{t('callComponents.loadingCamera')}</Text>
             </View>
           </View>
         )}
@@ -401,12 +405,7 @@ const VideoCallOverlay = ({
             </View>
           </View>
           
-          <TouchableOpacity 
-            style={styles.topBarButton}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <VectorIcon name="person-add" size={22} color={COLORS.textLight} />
-          </TouchableOpacity>
+
         </View>
 
         {/* Bottom Controls - Always show when not connected */}
@@ -437,31 +436,28 @@ const VideoCallOverlay = ({
                   />
                 </View>
                 <Text style={styles.controlLabel}>
-                  {isMuted ? 'Unmute' : 'Mute'}
+                  {isMuted ? t('callComponents.unmute') : t('callComponents.mute')}
                 </Text>
               </TouchableOpacity>
 
-              {/* Video Toggle Button */}
+              {/* Switch Camera Button - Front/Back */}
               <TouchableOpacity
                 style={styles.controlButtonWhatsApp}
                 onPress={() => {
-                  console.log('📹 Video button pressed');
-                  onToggleVideo && onToggleVideo();
+                  console.log('🔄 Switch camera pressed');
+                  onSwitchCamera && onSwitchCamera();
                 }}
                 activeOpacity={0.7}
               >
-                <View style={[
-                  styles.controlIconCircle,
-                  isVideoOff && styles.controlIconCircleActive
-                ]}>
+                <View style={styles.controlIconCircle}>
                   <VectorIcon
-                    name={isVideoOff ? 'videocam-off' : 'videocam'}
+                    name="flip-camera-ios"
                     size={26}
                     color={COLORS.textLight}
                   />
                 </View>
                 <Text style={styles.controlLabel}>
-                  {isVideoOff ? 'Camera' : 'Camera'}
+                  {t('callComponents.flip')}
                 </Text>
               </TouchableOpacity>
 
@@ -490,7 +486,7 @@ const VideoCallOverlay = ({
                   />
                 </View>
                 <Text style={styles.controlLabel}>
-                  {isSpeakerOn ? 'Speaker' : 'Speaker'}
+                  {t('callComponents.speaker')}
                 </Text>
               </TouchableOpacity>
 
@@ -503,7 +499,7 @@ const VideoCallOverlay = ({
                 <View style={styles.endCallButtonWhatsApp}>
                   <VectorIcon name="call-end" size={28} color={COLORS.textLight} />
                 </View>
-                <Text style={styles.controlLabel}>End</Text>
+                <Text style={styles.controlLabel}>{t('callComponents.end')}</Text>
               </TouchableOpacity>
             </View>
           </Animated.View>
@@ -519,10 +515,10 @@ const VideoCallOverlay = ({
             </View>
             <Text style={styles.participantNameLarge}>{participantName}</Text>
             {connectionState === 'connecting' && (
-              <Text style={styles.statusTextLarge}>Calling{connectingDots}</Text>
+              <Text style={styles.statusTextLarge}>{t('callComponents.calling')}{connectingDots}</Text>
             )}
             {connectionState === 'failed' && (
-              <Text style={styles.statusTextLarge}>Connection failed</Text>
+              <Text style={styles.statusTextLarge}>{t('callComponents.connectionFailed')}</Text>
             )}
           </View>
         )}
@@ -538,7 +534,7 @@ const VideoCallOverlay = ({
             <Text style={styles.participantNameLarge}>{participantName}</Text>
             <View style={styles.videoOffBadge}>
               <VectorIcon name="videocam-off" size={16} color={COLORS.textLight} />
-              <Text style={styles.videoOffText}>Camera is off</Text>
+              <Text style={styles.videoOffText}>{t('callComponents.cameraIsOff')}</Text>
             </View>
           </View>
         )}

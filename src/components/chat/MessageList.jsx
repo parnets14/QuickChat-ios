@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { View, FlatList, StyleSheet, Text, RefreshControl } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import MessageBubble from './MessageBubble';
 import { COLORS, SPACING, FONT_SIZES } from '../../config/constants';
 
@@ -15,6 +16,7 @@ const MessageList = ({
   onMessagePress,
   onMessageLongPress,
 }) => {
+  const { t } = useTranslation();
   const flatListRef = useRef(null);
 
   // Auto-scroll to bottom when new messages arrive
@@ -70,7 +72,7 @@ const MessageList = ({
           </View>
         </View>
         <Text style={styles.typingText}>
-          {typingUserName || 'Someone'} is typing...
+          {typingUserName ? t('chat.isTyping', { name: typingUserName }) : t('chat.someoneTyping')}
         </Text>
       </View>
     );
@@ -78,8 +80,8 @@ const MessageList = ({
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
-      <Text style={styles.emptyText}>No messages yet</Text>
-      <Text style={styles.emptySubtext}>Start the conversation!</Text>
+      <Text style={styles.emptyText}>{t('chat.noMessagesYet')}</Text>
+      <Text style={styles.emptySubtext}>{t('chat.startConversation')}</Text>
     </View>
   );
 

@@ -48,8 +48,10 @@ import StatusToggle from '../../components/common/StatusToggle';
 import CallRequestModal from '../../components/call/CallRequestModal';
 import { fixImageUrl } from '../../services/api';
 import api from '../../services/api';
+import { useTranslation } from 'react-i18next';
 
 const SearchScreen = ({ route, navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const { category, quickChat } = route.params || {};
 
@@ -72,11 +74,59 @@ const SearchScreen = ({ route, navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [socket, setSocket] = useState(null);
   const [statusUpdateTimeouts, setStatusUpdateTimeouts] = useState(new Map());
+  const [blockStatuses, setBlockStatuses] = useState({}); // Track block status for each provider
 
   // Call modal state
   const [showCallModal, setShowCallModal] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [selectedCallType, setSelectedCallType] = useState(null);
+
+  // Check block statuses for all providers
+  const checkBlockStatuses = async () => {
+    try {
+      const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+      if (!tokens) return;
+
+      const { accessToken } = JSON.parse(tokens);
+      const statuses = {};
+
+      // Check block status for each provider
+      await Promise.all(
+        providers.map(async (provider) => {
+          const providerId = provider._id;
+          if (!providerId) return;
+
+          try {
+            const response = await fetch(
+              `${API_CONFIG.BASE_URL}/users/block/check/${providerId}`,
+              {
+                method: 'GET',
+                headers: {
+                  Authorization: `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json',
+                },
+              },
+            );
+
+            const data = await response.json();
+            if (data.success && data.data) {
+              statuses[providerId] = {
+                isBlocked: data.data.isBlocked,
+                isBlockedByMe: data.data.isBlockedByMe,
+                isBlockedByThem: data.data.isBlockedByThem,
+              };
+            }
+          } catch (error) {
+            console.error(`Error checking block status for ${providerId}:`, error);
+          }
+        }),
+      );
+
+      setBlockStatuses(statuses);
+    } catch (error) {
+      console.error('Error checking block statuses:', error);
+    }
+  };
 
   // Fetch providers on component mount and setup socket listeners
   useEffect(() => {
@@ -167,6 +217,13 @@ const SearchScreen = ({ route, navigation }) => {
     };
   }, []);
 
+  // Check block statuses when providers change
+  useEffect(() => {
+    if (providers.length > 0 && isUserLoggedIn) {
+      checkBlockStatuses();
+    }
+  }, [providers, isUserLoggedIn]);
+
   // Refresh providers when screen comes into focus (after rating, etc.)
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
@@ -254,7 +311,7 @@ const SearchScreen = ({ route, navigation }) => {
         const response = await dispatch(searchProviders(searchFilters));
       } catch (error) {
         console.error('Error searching providers:', error);
-        Alert.alert('Error', 'Failed to search advisors. Please try again.');
+        Alert.alert(t('common.error'), t('errors.searchFailed'));
       }
     },
     [dispatch, searchQuery], // Remove pagination and providers dependencies to prevent infinite loops
@@ -271,11 +328,11 @@ const SearchScreen = ({ route, navigation }) => {
       // Check if user is logged in (either regular user or guest)
       if (!isUserLoggedIn) {
         Alert.alert(
-          'Login Required',
-          'Please log in or continue as guest to access consultation features.',
+          t('auth.loginRequired'),
+          t('auth.loginRequiredMessage'),
           [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Login', onPress: () => navigation.navigate('Auth') },
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('auth.login'), onPress: () => navigation.navigate('Auth') },
           ],
         );
         return;
@@ -299,10 +356,8 @@ const SearchScreen = ({ route, navigation }) => {
         // Audio/Video: Check if provider is available (calls need real-time interaction)
         if (provider.consultationStatus !== 'available') {
           Alert.alert(
-            'Provider Unavailable',
-            `${provider.fullName || provider.name} is currently ${
-              provider.consultationStatus
-            }. Audio and video calls are unavailable, but you can still send messages.`,
+            t('provider.providerUnavailable'),
+            `${provider.fullName || provider.name} ${t('provider.currentlyUnavailable', { status: provider.consultationStatus })}`,
           );
           return;
         }
@@ -349,12 +404,12 @@ const SearchScreen = ({ route, navigation }) => {
             // If not first time and insufficient funds, show error
             if (!isFirstTime && userWallet < providerRate) {
               Alert.alert(
-                'Insufficient Balance',
-                `You need at least ₹${providerRate} in your wallet to start this consultation. Please add money to your wallet first.`,
+                t('wallet.insufficientBalance'),
+                t('wallet.insufficientBalanceMessage', { amount: providerRate }),
                 [
-                  { text: 'Cancel', style: 'cancel' },
+                  { text: t('common.cancel'), style: 'cancel' },
                   {
-                    text: 'Add Money',
+                    text: t('wallet.addMoney'),
                     onPress: () => {
                       if (isGuest) {
                         navigation.navigate('GuestWallet');
@@ -370,8 +425,8 @@ const SearchScreen = ({ route, navigation }) => {
           } catch (error) {
             console.error('Error checking wallet balance:', error);
             Alert.alert(
-              'Error',
-              'Failed to check wallet balance. Please try again.',
+              t('common.error'),
+              t('errors.checkWalletBalance'),
             );
             return;
           }
@@ -453,6 +508,13 @@ const SearchScreen = ({ route, navigation }) => {
   const renderProviderCard = useCallback(
     ({ item: provider }) => {
       const isAvailable = provider.consultationStatus === 'available';
+      
+      // Get block status for this provider
+      const providerId = provider._id;
+      const blockStatus = blockStatuses[providerId] || {};
+      const isBlocked = blockStatus.isBlocked || false;
+      const isBlockedByMe = blockStatus.isBlockedByMe || false;
+      const isBlockedByThem = blockStatus.isBlockedByThem || false;
 
       // Helper function to get valid image URL
       const getValidImageUrl = imageUrl => {
@@ -592,29 +654,38 @@ const SearchScreen = ({ route, navigation }) => {
 
             {/* Status Badge */}
             <View style={styles.statusContainer}>
-              <View
-                style={[
-                  styles.statusBadge,
-                  isAvailable ? styles.available : styles.unavailable,
-                ]}
-              >
+              {isBlocked ? (
+                <View style={[styles.statusBadge, styles.blocked]}>
+                  <VectorIcon name="ban" size={10} color="#FF6B6B" />
+                  <Text style={[styles.statusText, styles.blockedText]}>
+                    {t('search.blocked')}
+                  </Text>
+                </View>
+              ) : (
                 <View
                   style={[
-                    styles.statusDot,
-                    isAvailable ? styles.availableDot : styles.unavailableDot,
-                  ]}
-                />
-                <Text
-                  style={[
-                    styles.statusText,
-                    isAvailable ? styles.availableText : styles.unavailableText,
+                    styles.statusBadge,
+                    isAvailable ? styles.available : styles.unavailable,
                   ]}
                 >
-                  {isAvailable
-                    ? 'Available'
-                    : provider.consultationStatus || 'Offline'}
-                </Text>
-              </View>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      isAvailable ? styles.availableDot : styles.unavailableDot,
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.statusText,
+                      isAvailable ? styles.availableText : styles.unavailableText,
+                    ]}
+                  >
+                    {isAvailable
+                      ? t('search.available')
+                      : provider.consultationStatus || t('search.offline')}
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -630,7 +701,7 @@ const SearchScreen = ({ route, navigation }) => {
           {/* Languages */}
           {provider.languagesKnown && provider.languagesKnown.length > 0 && (
             <View style={styles.languagesSection}>
-              <Text style={styles.sectionLabel}>Languages</Text>
+              <Text style={styles.sectionLabel}>{t('search.languages')}</Text>
               <View style={styles.languagesContainer}>
                 {provider.languagesKnown.slice(0, 3).map((language, index) => (
                   <View key={index} style={styles.languageTag}>
@@ -650,13 +721,13 @@ const SearchScreen = ({ route, navigation }) => {
 
           {/* Pricing Section */}
           <View style={styles.pricingSection}>
-            <Text style={styles.sectionLabel}>Pricing</Text>
+            <Text style={styles.sectionLabel}>{t('search.pricing')}</Text>
             <View style={styles.pricingRow}>
               {/* Chat - Always Free */}
               <View style={styles.priceItem}>
                 <VectorIcon name="chatbubble" size={14} color="#2563EB" />
-                <Text style={styles.priceLabel}>Chat</Text>
-                <Text style={styles.freePriceValue}>FREE</Text>
+                <Text style={styles.priceLabel}>{t('search.chat')}</Text>
+                <Text style={styles.freePriceValue}>{t('search.free')}</Text>
               </View>
 
               {/* Audio & Video */}
@@ -667,7 +738,7 @@ const SearchScreen = ({ route, navigation }) => {
                     <VectorIcon name="mic" size={12} color="#7C3AED" />
                     <VectorIcon name="videocam" size={12} color="#DC2626" />
                   </View>
-                  <Text style={styles.priceLabel}>Audio & Video</Text>
+                  <Text style={styles.priceLabel}>{t('search.audioAndVideo')}</Text>
                   <Text style={styles.paidPriceValue}>
                     ₹
                     {provider.rates?.perMinute?.audioVideo ??
@@ -675,7 +746,7 @@ const SearchScreen = ({ route, navigation }) => {
                       provider.rates?.audio ??
                       provider.rates?.video ??
                       50}
-                    /min
+                    {t('search.perMinute')}
                   </Text>
                 </View>
               )}
@@ -684,70 +755,81 @@ const SearchScreen = ({ route, navigation }) => {
 
           {/* Quick Actions */}
           <View style={styles.quickActionsSection}>
-            <Text style={styles.sectionLabel}>Quick Start</Text>
-            <View style={styles.quickActionsRow}>
-              {provider.consultationModes?.chat && (
-                <TouchableOpacity
-                  style={[
-                    styles.quickActionBtn,
-                    styles.chatBtn,
-                    // Chat is always available (messages work offline)
-                  ]}
-                  onPress={() => handleConsultationPress(provider, 'chat')}
-                >
-                  <VectorIcon name="chatbubble" size={16} color="#FFFFFF" />
-                  <Text style={styles.actionBtnText}>Chat</Text>
-                </TouchableOpacity>
-              )}
-
-              {provider.consultationModes?.audio && (
-                <TouchableOpacity
-                  style={[
-                    styles.quickActionBtn,
-                    styles.audioBtn,
-                    !isAvailable && styles.disabledBtn,
-                  ]}
-                  onPress={() =>
-                    isAvailable && handleConsultationPress(provider, 'audio')
-                  }
-                  disabled={!isAvailable}
-                >
-                  <VectorIcon name="mic" size={16} color="#FFFFFF" />
-                  <Text
+            <Text style={styles.sectionLabel}>{t('search.quickStart')}</Text>
+            {isBlocked ? (
+              <View style={styles.blockedActionsContainer}>
+                <VectorIcon name="ban" size={20} color="#FF6B6B" />
+                <Text style={styles.blockedActionsText}>
+                  {isBlockedByMe
+                    ? t('search.blockedByYou')
+                    : t('search.blockedByThem')}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.quickActionsRow}>
+                {provider.consultationModes?.chat && (
+                  <TouchableOpacity
                     style={[
-                      styles.actionBtnText,
-                      !isAvailable && styles.disabledText,
+                      styles.quickActionBtn,
+                      styles.chatBtn,
+                      // Chat is always available (messages work offline)
                     ]}
+                    onPress={() => handleConsultationPress(provider, 'chat')}
                   >
-                    Audio
-                  </Text>
-                </TouchableOpacity>
-              )}
+                    <VectorIcon name="chatbubble" size={16} color="#FFFFFF" />
+                    <Text style={styles.actionBtnText}>{t('search.chat')}</Text>
+                  </TouchableOpacity>
+                )}
 
-              {provider.consultationModes?.video && (
-                <TouchableOpacity
-                  style={[
-                    styles.quickActionBtn,
-                    styles.videoBtn,
-                    !isAvailable && styles.disabledBtn,
-                  ]}
-                  onPress={() =>
-                    isAvailable && handleConsultationPress(provider, 'video')
-                  }
-                  disabled={!isAvailable}
-                >
-                  <VectorIcon name="videocam" size={16} color="#FFFFFF" />
-                  <Text
+                {provider.consultationModes?.audio && (
+                  <TouchableOpacity
                     style={[
-                      styles.actionBtnText,
-                      !isAvailable && styles.disabledText,
+                      styles.quickActionBtn,
+                      styles.audioBtn,
+                      !isAvailable && styles.disabledBtn,
                     ]}
+                    onPress={() =>
+                      isAvailable && handleConsultationPress(provider, 'audio')
+                    }
+                    disabled={!isAvailable}
                   >
-                    Video
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
+                    <VectorIcon name="mic" size={16} color="#FFFFFF" />
+                    <Text
+                      style={[
+                        styles.actionBtnText,
+                        !isAvailable && styles.disabledText,
+                      ]}
+                    >
+                      {t('search.audio')}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {provider.consultationModes?.video && (
+                  <TouchableOpacity
+                    style={[
+                      styles.quickActionBtn,
+                      styles.videoBtn,
+                      !isAvailable && styles.disabledBtn,
+                    ]}
+                    onPress={() =>
+                      isAvailable && handleConsultationPress(provider, 'video')
+                    }
+                    disabled={!isAvailable}
+                  >
+                    <VectorIcon name="videocam" size={16} color="#FFFFFF" />
+                    <Text
+                      style={[
+                        styles.actionBtnText,
+                        !isAvailable && styles.disabledText,
+                      ]}
+                    >
+                      {t('search.video')}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </View>
         </TouchableOpacity>
       );
@@ -769,7 +851,7 @@ const SearchScreen = ({ route, navigation }) => {
         <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
       </TouchableOpacity>
 
-      <Text style={styles.headerTitle}>Find Advisors</Text>
+      <Text style={styles.headerTitle}>{t('search.searchProviders')}</Text>
 
       {/* Status Toggle for Service Providers - Only show for authenticated service providers */}
       {currentUser?.isServiceProvider && isUserLoggedIn && (
@@ -795,7 +877,7 @@ const SearchScreen = ({ route, navigation }) => {
           />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search anything"
+            placeholder={t('search.search')}
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
@@ -815,15 +897,15 @@ const SearchScreen = ({ route, navigation }) => {
       {/* Sort Options - Like Web */}
       <View style={styles.sortRow}>
         <View style={styles.sortHeader}>
-          <Text style={styles.sortTitle}>Sort by:</Text>
+          <Text style={styles.sortTitle}>{t('search.sortBy')}:</Text>
         </View>
         <View style={styles.sortOptionsContainer}>
           {[
-            { value: 'name', label: 'Name', icon: 'person' },
-            { value: 'language', label: 'Language', icon: 'chatbubble' },
-            { value: 'rating', label: 'Rating', icon: 'star' },
-            { value: 'fees', label: 'Fees (Low to High)', icon: 'wallet' },
-            { value: 'place', label: 'Place', icon: 'location' },
+            { value: 'name', label: t('common.name'), icon: 'person' },
+            { value: 'language', label: t('profile.languages'), icon: 'chatbubble' },
+            { value: 'rating', label: t('search.rating'), icon: 'star' },
+            { value: 'fees', label: t('search.feesLowToHigh'), icon: 'wallet' },
+            { value: 'place', label: t('search.location'), icon: 'location' },
           ].map(option => (
             <TouchableOpacity
               key={option.value}
@@ -867,10 +949,8 @@ const SearchScreen = ({ route, navigation }) => {
     <View style={styles.resultsHeader}>
       <Text style={styles.resultsCount}>
         {loading
-          ? 'Searching...'
-          : `Showing ${sortedProviders.length} of ${
-              pagination?.total || 0
-            } advisors`}
+          ? t('search.searching')
+          : t('search.showingResults', { count: sortedProviders.length, total: pagination?.total || 0 })}
       </Text>
     </View>
   );
@@ -879,7 +959,7 @@ const SearchScreen = ({ route, navigation }) => {
     if (loading && (sortedProviders?.length || 0) === 0) {
       return (
         <View style={styles.loadingContainer}>
-          <LoadingSpinner text="Loading advisors..." />
+          <LoadingSpinner text={t('search.loadingAdvisors')} />
         </View>
       );
     }
@@ -890,12 +970,12 @@ const SearchScreen = ({ route, navigation }) => {
           <View style={styles.emptyIcon}>
             <VectorIcon name="search" size={48} color={COLORS.textSecondary} />
           </View>
-          <Text style={styles.emptyStateTitle}>No advisors found</Text>
+          <Text style={styles.emptyStateTitle}>{t('search.noAdvisorsFound')}</Text>
           <Text style={styles.emptyStateSubtitle}>
-            Try adjusting your search terms or browse different categories
+            {t('search.adjustSearchTerms')}
           </Text>
           <Button
-            title="Clear Search"
+            title={t('search.clearSearch')}
             onPress={handleClearSearch}
             style={styles.clearSearchButton}
           />
@@ -931,7 +1011,7 @@ const SearchScreen = ({ route, navigation }) => {
           if (loading && (sortedProviders?.length || 0) > 0) {
             return (
               <View style={styles.loadMoreContainer}>
-                <LoadingSpinner text="Loading more..." />
+                <LoadingSpinner text={t('search.loadingMore')} />
               </View>
             );
           }
@@ -951,7 +1031,7 @@ const SearchScreen = ({ route, navigation }) => {
                     fetchProviders(true);
                   }}
                 >
-                  <Text style={styles.loadMoreText}>Load More Advisors</Text>
+                  <Text style={styles.loadMoreText}>{t('search.loadMoreAdvisors')}</Text>
                   <VectorIcon
                     name="chevron-down"
                     size={16}
@@ -1313,6 +1393,27 @@ const styles = StyleSheet.create({
   },
   unavailableText: {
     color: '#EF4444',
+  },
+  blocked: {
+    backgroundColor: '#FF6B6B' + '20',
+  },
+  blockedText: {
+    color: '#FF6B6B',
+  },
+  blockedActionsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.md,
+    backgroundColor: '#FFF5F5',
+    borderRadius: BORDER_RADIUS.lg,
+    gap: SPACING.sm,
+  },
+  blockedActionsText: {
+    fontSize: FONT_SIZES.sm,
+    color: '#FF6B6B',
+    fontWeight: '600',
+    textAlign: 'center',
   },
   bioSection: {
     marginBottom: SPACING.md,

@@ -31,12 +31,14 @@ import { logout } from '../../store/actions/authActions';
 import VectorIcon from '../../components/common/VectorIcon';
 import StatusToggle from '../../components/common/StatusToggle';
 import VerificationStatus from '../../components/common/VerificationStatus';
-import { API_BASE_URL } from '../../config/api';
+import { API_CONFIG } from '../../config/constants';
 import { fixImageUrl, apiService } from '../../services/api';
+import { useTranslation } from 'react-i18next';
 
 const { width } = Dimensions.get('window');
 
 const ProfileScreen = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
@@ -64,9 +66,10 @@ const ProfileScreen = () => {
   const [verificationData, setVerificationData] = useState(null);
   const [verificationLoading, setVerificationLoading] = useState(false);
 
-  // Animation values
-  const fadeAnim = new Animated.Value(0);
-  const slideAnim = new Animated.Value(50);
+  // Loading animation values
+  const loadingAnim1 = React.useRef(new Animated.Value(0)).current;
+  const loadingAnim2 = React.useRef(new Animated.Value(0)).current;
+  const loadingAnim3 = React.useRef(new Animated.Value(0)).current;
 
   // Profile data state
   const [profileData, setProfileData] = useState({
@@ -93,6 +96,54 @@ const ProfileScreen = () => {
   useEffect(() => {
     console.log('🚀🚀🚀 PROFILE SCREEN LOADED - NEW VERSION 🚀🚀🚀');
 
+    // Start loading animations
+    const animateLoading = () => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(loadingAnim1, {
+              toValue: 1,
+              duration: 400,
+              useNativeDriver: true,
+            }),
+            Animated.timing(loadingAnim2, {
+              toValue: 1,
+              duration: 400,
+              delay: 150,
+              useNativeDriver: true,
+            }),
+            Animated.timing(loadingAnim3, {
+              toValue: 1,
+              duration: 400,
+              delay: 300,
+              useNativeDriver: true,
+            }),
+          ]),
+          Animated.parallel([
+            Animated.timing(loadingAnim1, {
+              toValue: 0,
+              duration: 400,
+              useNativeDriver: true,
+            }),
+            Animated.timing(loadingAnim2, {
+              toValue: 0,
+              duration: 400,
+              delay: 150,
+              useNativeDriver: true,
+            }),
+            Animated.timing(loadingAnim3, {
+              toValue: 0,
+              duration: 400,
+              delay: 300,
+              useNativeDriver: true,
+            }),
+          ]),
+        ])
+      ).start();
+    };
+
+    animateLoading();
+
     // Load fresh user data and dashboard data
     if (!isGuest) {
       loadFreshUserData();
@@ -116,20 +167,6 @@ const ProfileScreen = () => {
       }
       setLoading(false);
     }
-
-    // Start animations
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 1000,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-    ]).start();
   }, [isGuest]);
 
   const loadDashboardData = async () => {
@@ -143,10 +180,10 @@ const ProfileScreen = () => {
 
       console.log(
         '📊 Loading dashboard data from:',
-        `${API_BASE_URL}/users/dashboard`,
+        `${API_CONFIG.BASE_URL}/users/dashboard`,
       );
 
-      const response = await fetch(`${API_BASE_URL}/users/dashboard`, {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/users/dashboard`, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
@@ -249,7 +286,7 @@ const ProfileScreen = () => {
 
       console.log('🔄 Loading fresh user data from server...');
 
-      const response = await fetch(`${API_BASE_URL}/auth/me`, {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/auth/me`, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           'Content-Type': 'application/json',
@@ -374,13 +411,13 @@ const ProfileScreen = () => {
   };
 
   const handleLogout = () => {
-    Alert.alert('Logout', 'Are you sure you want to logout?', [
+    Alert.alert(t('auth.logout'), t('settings.logoutConfirm'), [
       {
-        text: 'Cancel',
+        text: t('common.cancel'),
         style: 'cancel',
       },
       {
-        text: 'Logout',
+        text: t('auth.logout'),
         style: 'destructive',
         onPress: () => {
           dispatch(logout());
@@ -397,48 +434,15 @@ const ProfileScreen = () => {
     }
   };
 
-  const renderHeader = () => {
-    console.log('📱 Rendering header with user:', profileData.fullName);
-    return (
-      <View style={styles.header}>
-        <View style={styles.headerGradient}>
-          <View style={styles.headerContent}>
-            <Text style={styles.headerTitle}>
-              Welcome back, {profileData.fullName || 'User'}! 👋
-            </Text>
-            <Text style={styles.headerSubtitle}>
-              Here's your personalized dashboard
-            </Text>
-          </View>
-
-          {/* Status Toggle for Service Providers - Always render but conditionally show */}
-          {user?.isServiceProvider && !isGuest && (
-            <StatusToggle
-              size="small"
-              showLabel={false}
-              style={styles.statusToggle}
-            />
-          )}
-
-          <TouchableOpacity style={styles.refreshButton} onPress={onRefresh}>
-            <VectorIcon
-              name={refreshing ? 'sync' : 'refresh'}
-              size={24}
-              color="#2196F3"
-            />
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
+ 
 
   const renderRoleToggle = () => (
     <View style={styles.section}>
       <View style={styles.roleToggleCard}>
         <View style={styles.roleToggleHeader}>
-          <Text style={styles.roleToggleTitle}>Dashboard View</Text>
+          <Text style={styles.roleToggleTitle}>{t('dashboard.dashboardView')}</Text>
           <Text style={styles.roleToggleSubtitle}>
-            Switch between your activities as provider and user
+            {t('dashboard.switchActivities')}
           </Text>
         </View>
 
@@ -508,7 +512,7 @@ const ProfileScreen = () => {
             <VectorIcon
               name="person"
               size={18}
-              color={activeRole === 'user' ? '#2196F3' : '#9E9E9E'}
+              color={activeRole === 'user' ? '#0866FF' : '#9E9E9E'}
             />
             <Text
               style={[
@@ -535,10 +539,12 @@ const ProfileScreen = () => {
     return (
       <View style={styles.section}>
         <View style={styles.profileSummaryCard}>
-          <View style={styles.profilePhotoSection}>
+          {/* Profile Header */}
+          <View style={styles.profileHeader}>
             <TouchableOpacity
-              style={styles.photoDisplay}
+              style={styles.photoContainer}
               onPress={() => navigation.navigate('DocumentManagement')}
+              activeOpacity={0.8}
             >
               {(() => {
                 const validImageUrl = fixImageUrl(profileData.profilePhoto);
@@ -550,7 +556,6 @@ const ProfileScreen = () => {
                   timestamp: new Date().toISOString(),
                 });
 
-                // Simplified approach matching DocumentManagement screen
                 return validImageUrl ? (
                   <Image
                     source={{ uri: validImageUrl }}
@@ -566,10 +571,13 @@ const ProfileScreen = () => {
                 );
               })()}
 
-              {/* Photo Edit Overlay */}
+              {/* Enhanced Photo Edit Overlay */}
               <View style={styles.photoEditOverlay}>
-                <VectorIcon name="camera" size={14} color="#FFFFFF" />
+                <VectorIcon name="camera" size={12} color="#FFFFFF" />
               </View>
+
+              {/* Online Status Indicator */}
+              <View style={styles.onlineIndicator} />
             </TouchableOpacity>
 
             <View style={styles.profileInfo}>
@@ -579,30 +587,64 @@ const ProfileScreen = () => {
               <Text style={styles.profileProfession}>
                 {profileData.profession || 'Add your profession'}
               </Text>
+              
+              {/* Enhanced Rating Display */}
               {ratingCount > 0 && (
                 <View style={styles.ratingContainer}>
-                  <VectorIcon name="star" size={16} color="#FFC107" />
+                  <View style={styles.starsContainer}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <VectorIcon
+                        key={star}
+                        name="star"
+                        size={14}
+                        color={star <= Math.floor(ratingAverage) ? '#FFC107' : '#E0E0E0'}
+                        filled
+                      />
+                    ))}
+                  </View>
                   <Text style={styles.ratingText}>
                     {ratingAverage.toFixed(1)} ({ratingCount} reviews)
                   </Text>
                 </View>
               )}
+
+              {/* Status Badge */}
+              {user?.isServiceProvider && (
+                <View style={styles.providerBadge}>
+                  <VectorIcon name="shield-checkmark" size={12} color="#4CAF50" />
+                  <Text style={styles.providerBadgeText}>Verified Provider</Text>
+                </View>
+              )}
             </View>
           </View>
 
+          {/* Enhanced Stats Row */}
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
+              <View style={styles.statIconContainer}>
+                <VectorIcon name="people" size={16} color="#0866FF" />
+              </View>
               <Text style={styles.statNumber}>{totalConsultations}</Text>
               <Text style={styles.statLabel}>Consultations</Text>
             </View>
+
             <View style={styles.statDivider} />
+
             <View style={styles.statItem}>
-              <Text style={styles.statNumber}>₹{totalEarnings.toFixed(1)}</Text>
+              <View style={styles.statIconContainer}>
+                <VectorIcon name="trending-up" size={16} color="#4CAF50" />
+              </View>
+              <Text style={styles.statNumber}>₹{totalEarnings.toFixed(0)}</Text>
               <Text style={styles.statLabel}>Earnings</Text>
             </View>
+
             <View style={styles.statDivider} />
+
             <View style={styles.statItem}>
-              <Text style={styles.statNumber}>₹{walletBalance.toFixed(1)}</Text>
+              <View style={styles.statIconContainer}>
+                <VectorIcon name="wallet" size={16} color="#FF9800" />
+              </View>
+              <Text style={styles.statNumber}>₹{walletBalance.toFixed(0)}</Text>
               <Text style={styles.statLabel}>Wallet</Text>
             </View>
           </View>
@@ -722,33 +764,14 @@ const ProfileScreen = () => {
     const statsToShow = getStatsForRole();
 
     return (
-      <Animated.View
-        style={[
-          styles.section,
-          {
-            opacity: fadeAnim,
-            transform: [{ translateY: slideAnim }],
-          },
-        ]}
-      >
+      <View style={styles.section}>
         <View style={styles.statsGrid}>
           {statsToShow.map((stat, index) => (
-            <Animated.View
+            <View
               key={`${stat.label}-${index}`}
               style={[
                 styles.statCard,
                 { backgroundColor: stat.bgColor },
-                {
-                  opacity: fadeAnim,
-                  transform: [
-                    {
-                      translateY: Animated.add(
-                        slideAnim,
-                        new Animated.Value(index * 10),
-                      ),
-                    },
-                  ],
-                },
               ]}
             >
               <View style={styles.statCardHeader}>
@@ -791,7 +814,7 @@ const ProfileScreen = () => {
               {/* Progress Bar */}
               <View style={styles.progressContainer}>
                 <View style={styles.progressBar}>
-                  <Animated.View
+                  <View
                     style={[
                       styles.progressFill,
                       {
@@ -803,10 +826,10 @@ const ProfileScreen = () => {
                 </View>
                 <Text style={styles.progressText}>{stat.percentage}%</Text>
               </View>
-            </Animated.View>
+            </View>
           ))}
         </View>
-      </Animated.View>
+      </View>
     );
   };
 
@@ -817,7 +840,7 @@ const ProfileScreen = () => {
 
     return (
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Performance Overview</Text>
+        <Text style={styles.sectionTitle}>{t('dashboard.performance')}</Text>
 
         <View style={styles.metricsGrid}>
           <View style={styles.metricCard}>
@@ -831,7 +854,7 @@ const ProfileScreen = () => {
                 {metrics.consultationRate || 0}%
               </Text>
             </View>
-            <Text style={styles.metricLabel}>Success Rate</Text>
+            <Text style={styles.metricLabel}>{t('dashboard.successRate')}</Text>
           </View>
 
           <View style={styles.metricCard}>
@@ -841,7 +864,7 @@ const ProfileScreen = () => {
                 {metrics.clientSatisfaction || 0}%
               </Text>
             </View>
-            <Text style={styles.metricLabel}>Satisfaction</Text>
+            <Text style={styles.metricLabel}>{t('dashboard.satisfaction')}</Text>
           </View>
 
           <View style={styles.metricCard}>
@@ -851,7 +874,7 @@ const ProfileScreen = () => {
                 {metrics.responseTime || 0}%
               </Text>
             </View>
-            <Text style={styles.metricLabel}>Response Time</Text>
+            <Text style={styles.metricLabel}>{t('dashboard.responseTime')}</Text>
           </View>
 
           <View style={styles.metricCard}>
@@ -861,7 +884,7 @@ const ProfileScreen = () => {
                 {metrics.profileCompletion || 0}%
               </Text>
             </View>
-            <Text style={styles.metricLabel}>Profile Complete</Text>
+            <Text style={styles.metricLabel}>{t('profile.profileCompletion')}</Text>
           </View>
         </View>
       </View>
@@ -870,78 +893,93 @@ const ProfileScreen = () => {
 
   const renderQuickActions = () => (
     <View style={styles.quickActionsSection}>
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>{t('dashboard.quickActions')}</Text>
+        <Text style={styles.sectionSubtitle}>Manage your account</Text>
+      </View>
 
       <View style={styles.quickActionsGrid}>
-        {/* Dashboard Card */}
+        {/* Dashboard */}
         <TouchableOpacity
-          style={[styles.quickActionCard, { backgroundColor: '#10B981' }]}
+          style={[styles.quickActionCard, { backgroundColor: '#0866FF' }]}
           onPress={() => navigation.navigate('Dashboard')}
+          activeOpacity={0.8}
         >
-          <VectorIcon name="analytics" size={32} color="#FFFFFF" filled />
-          <Text style={styles.quickActionText}>Dashboard</Text>
+          <VectorIcon name="analytics" size={24} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>{t('dashboard.dashboard')}</Text>
         </TouchableOpacity>
 
-        {/* Consultations Card */}
+        {/* Consultations */}
         <TouchableOpacity
           style={[styles.quickActionCard, { backgroundColor: '#8B5CF6' }]}
           onPress={() => navigation.navigate('Consultations')}
+          activeOpacity={0.8}
         >
-          <VectorIcon name="chatbubble" size={32} color="#FFFFFF" filled />
-          <Text style={styles.quickActionText}>Consultations</Text>
+          <VectorIcon name="chatbubble" size={24} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>{t('consultation.consultations')}</Text>
         </TouchableOpacity>
 
-        {/* Profile Settings Card */}
+        {/* Profile Settings */}
         <TouchableOpacity
-          style={[styles.quickActionCard, { backgroundColor: '#2196F3' }]}
+          style={[styles.quickActionCard, { backgroundColor: '#0866FF' }]}
           onPress={() => navigation.navigate('ProviderProfileManagement')}
+          activeOpacity={0.8}
         >
-          <VectorIcon name="settings" size={32} color="#FFFFFF" filled />
-          <Text style={styles.quickActionText}>Profile Settings</Text>
+          <VectorIcon name="settings" size={24} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>{t('provider.providerSettings')}</Text>
         </TouchableOpacity>
 
-        {/* Wallet Card */}
+        {/* Wallet */}
         <TouchableOpacity
           style={[styles.quickActionCard, { backgroundColor: '#10B981' }]}
           onPress={() => navigation.navigate('Wallet')}
+          activeOpacity={0.8}
         >
-          <VectorIcon name="wallet" size={32} color="#FFFFFF" filled />
-          <Text style={styles.quickActionText}>Wallet</Text>
+          <VectorIcon name="wallet" size={24} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>{t('wallet.wallet')}</Text>
         </TouchableOpacity>
 
-        {/* Documents Card */}
+        {/* Documents */}
         <TouchableOpacity
-          style={[styles.quickActionCard, { backgroundColor: '#FF9800' }]}
+          style={[styles.quickActionCard, { backgroundColor: '#F59E0B' }]}
           onPress={() => navigation.navigate('DocumentManagement')}
+          activeOpacity={0.8}
         >
-          <VectorIcon name="document-text" size={32} color="#FFFFFF" filled />
-          <Text style={styles.quickActionText}>Documents</Text>
+          <VectorIcon name="document-text" size={24} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>{t('documents.documents')}</Text>
         </TouchableOpacity>
 
-        {/* Reviews Card */}
+        {/* Reviews */}
         <TouchableOpacity
-          style={[styles.quickActionCard, { backgroundColor: '#8B5CF6' }]}
+          style={[styles.quickActionCard, { backgroundColor: '#EF4444' }]}
           onPress={() => navigation.navigate('ReviewsScreen')}
+          activeOpacity={0.8}
         >
-          <VectorIcon name="star" size={32} color="#FFFFFF" filled />
-          <Text style={styles.quickActionText}>Reviews</Text>
+          <VectorIcon name="star" size={24} color="#FFFFFF" filled />
+          <Text style={styles.quickActionText}>{t('reviews.reviews')}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Edit Profile Button */}
-      <TouchableOpacity
-        style={styles.editProfileButton}
-        onPress={() => navigation.navigate('ProviderProfileManagement')}
-      >
-        <VectorIcon name="create" size={20} color="#FFFFFF" filled />
-        <Text style={styles.editProfileButtonText}>Edit Profile</Text>
-      </TouchableOpacity>
+      {/* Action Buttons */}
+      <View style={styles.actionButtonsContainer}>
+        <TouchableOpacity
+          style={styles.primaryActionButton}
+          onPress={() => navigation.navigate('ProviderProfileManagement')}
+          activeOpacity={0.8}
+        >
+          <VectorIcon name="create" size={18} color="#FFFFFF" filled />
+          <Text style={styles.primaryActionButtonText}>{t('profile.editProfile')}</Text>
+        </TouchableOpacity>
 
-      {/* Logout Button */}
-      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-        <VectorIcon name="log-out" size={20} color="#EF4444" filled />
-        <Text style={styles.logoutButtonText}>Logout</Text>
-      </TouchableOpacity>
+        <TouchableOpacity 
+          style={styles.secondaryActionButton} 
+          onPress={handleLogout}
+          activeOpacity={0.8}
+        >
+          <VectorIcon name="log-out" size={18} color="#EF4444" filled />
+          <Text style={styles.secondaryActionButtonText}>{t('auth.logout')}</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
@@ -1163,18 +1201,18 @@ const ProfileScreen = () => {
         onPress: () => navigation.navigate('Search'),
       },
       {
-        title: 'Create Account',
-        subtitle: 'Unlock all features',
+        title: t('guest.signUpForFullAccess'),
+        subtitle: t('common.unlockFeatures'),
         icon: 'person-add',
         color: COLORS.info,
         onPress: () => {
           Alert.alert(
-            'Create Full Account',
-            'Would you like to create a full account to access all features?',
+            t('auth.createAccount'),
+            t('guest.createAccountMessage'),
             [
-              { text: 'Later', style: 'cancel' },
+              { text: t('common.later'), style: 'cancel' },
               {
-                text: 'Create Account',
+                text: t('auth.createAccount'),
                 onPress: () => navigation.navigate('Register'),
               },
             ],
@@ -1182,17 +1220,17 @@ const ProfileScreen = () => {
         },
       },
       {
-        title: 'Logout',
-        subtitle: 'Exit guest mode',
+        title: t('auth.logout'),
+        subtitle: t('guest.exitGuestMode'),
         icon: 'log-out',
         color: COLORS.error,
         onPress: () => {
           Alert.alert(
-            'Exit Guest Mode',
-            'Are you sure you want to exit guest mode?',
+            t('guest.exitGuestMode'),
+            t('guest.exitGuestModeConfirm'),
             [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Exit', onPress: () => dispatch(logout()) },
+              { text: t('common.cancel'), style: 'cancel' },
+              { text: t('common.exit'), onPress: () => dispatch(logout()) },
             ],
           );
         },
@@ -1246,21 +1284,11 @@ const ProfileScreen = () => {
             onPress={onRefresh}
             disabled={refreshing}
           >
-            <Animated.View
-              style={{
-                transform: [
-                  {
-                    rotate: refreshing ? '360deg' : '0deg',
-                  },
-                ],
-              }}
-            >
-              <VectorIcon
-                name="refresh"
-                size={20}
-                color={refreshing ? COLORS.primary : '#666'}
-              />
-            </Animated.View>
+            <VectorIcon
+              name="refresh"
+              size={20}
+              color={refreshing ? COLORS.primary : '#666'}
+            />
           </TouchableOpacity>
         </View>
       </View>
@@ -1338,11 +1366,44 @@ const ProfileScreen = () => {
     );
   };
 
+  // Loading State
+  if (loading) {
+    const scale1 = loadingAnim1.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 1.3],
+    });
+    const scale2 = loadingAnim2.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 1.3],
+    });
+    const scale3 = loadingAnim3.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 1.3],
+    });
+
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
+        <View style={styles.loadingContainer}>
+          <View style={styles.loadingCard}>
+            <View style={styles.loadingSpinnerContainer}>
+              <View style={styles.loadingSpinner}>
+                <Animated.View style={[styles.loadingDot, styles.loadingDot1, { transform: [{ scale: scale1 }] }]} />
+                <Animated.View style={[styles.loadingDot, styles.loadingDot2, { transform: [{ scale: scale2 }] }]} />
+                <Animated.View style={[styles.loadingDot, styles.loadingDot3, { transform: [{ scale: scale3 }] }]} />
+              </View>
+            </View>
+            <Text style={styles.loadingText}>{t('profile.loadingProfile')}</Text>
+            <Text style={styles.loadingSubtext}>{t('profile.pleaseWait')}</Text>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-
-      {isGuest ? renderGuestHeader() : renderHeader()}
+      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
 
       <ScrollView
         style={styles.scrollView}
@@ -1352,42 +1413,163 @@ const ProfileScreen = () => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {isGuest ? (
-          <>
-            {renderGuestProfileSummary()}
-            {renderGuestQuickActions()}
-          </>
-        ) : (
-          <>
-            {/* Verification Status - Show for service providers */}
-            {user?.isServiceProvider &&
-              verificationData &&
-              verificationData.status !== 'verified' && (
-                <VerificationStatus
-                  status={verificationData.status}
-                  notes={verificationData.notes}
-                  verifiedAt={verificationData.verifiedAt}
-                  verifiedBy={verificationData.verifiedBy}
-                  onContactSupport={() => {
-                    Alert.alert(
-                      'Contact Support',
-                      'Please email us at support@skillhub.com or call +91-XXXXXXXXXX for assistance with your verification.',
-                      [{ text: 'OK' }],
-                    );
-                  }}
-                  onCheckStatus={() => {
-                    loadVerificationStatus();
-                  }}
-                />
-              )}
-            {renderRoleToggle()}
-            {renderProfileSummary()}
-            {renderQuickActions()}
-          </>
-        )}
-      </ScrollView>
+        {/* Modern Header with Profile */}
+        <View style={styles.modernHeader}>
+          <View style={styles.headerBackground} />
+          
+          <View style={styles.headerContent}>
+            <View style={styles.profileSection}>
+              <TouchableOpacity
+                style={styles.avatarContainer}
+                onPress={() => navigation.navigate('DocumentManagement')}
+                activeOpacity={0.8}
+              >
+                {(() => {
+                  const validImageUrl = fixImageUrl(profileData.profilePhoto);
+                  return validImageUrl ? (
+                    <Image
+                      source={{ uri: validImageUrl }}
+                      style={styles.avatar}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.avatarPlaceholder}>
+                      <Text style={styles.avatarText}>
+                        {(profileData.fullName || 'U').charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                  );
+                })()}
+                <View style={styles.editBadge}>
+                  <VectorIcon name="camera" size={14} color="#FFFFFF" />
+                </View>
+              </TouchableOpacity>
 
-      {/* Floating Action Button - Hidden */}
+              <View style={styles.profileInfo}>
+                <Text style={styles.userName}>{profileData.fullName || t('profile.user')}</Text>
+                <Text style={styles.userProfession}>
+                  {profileData.profession || t('profile.addProfession')}
+                </Text>
+                {user?.isServiceProvider && (
+                  <View style={styles.verifiedBadge}>
+                    <VectorIcon name="shield-checkmark" size={12} color="#10B981" />
+                    <Text style={styles.verifiedText}>{t('profile.verifiedProvider')}</Text>
+                  </View>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={styles.refreshIcon}
+                onPress={onRefresh}
+                disabled={refreshing}
+              >
+                <VectorIcon name="refresh" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Stats Cards */}
+            <View style={styles.statsCards}>
+              <View style={styles.statCard}>
+                <VectorIcon name="people" size={20} color="#0866FF" />
+                <Text style={styles.statNumber}>
+                  {dashboardData?.stats?.totalConsultations ?? 0}
+                </Text>
+                <Text style={styles.statLabel}>{t('consultation.consultations')}</Text>
+              </View>
+
+              <View style={styles.statCard}>
+                <VectorIcon name="wallet" size={20} color="#10B981" />
+                <Text style={styles.statNumber}>
+                  ₹{dashboardData?.stats?.totalEarnings?.toFixed(0) ?? 0}
+                </Text>
+                <Text style={styles.statLabel}>{t('wallet.earnings')}</Text>
+              </View>
+
+              <View style={styles.statCard}>
+                <VectorIcon name="star" size={20} color="#F59E0B" />
+                <Text style={styles.statNumber}>
+                  {dashboardData?.ratingSummary?.average?.toFixed(1) ?? '0.0'}
+                </Text>
+                <Text style={styles.statLabel}>{t('reviews.rating')}</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Quick Actions Grid */}
+        <View style={styles.actionsContainer}>
+          <Text style={styles.sectionTitle}>{t('dashboard.quickActions')}</Text>
+          
+          <View style={styles.actionsGrid}>
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: '#0866FF' }]}
+              onPress={() => navigation.navigate('Dashboard')}
+            >
+              <VectorIcon name="analytics" size={24} color="#FFFFFF" />
+              <Text style={styles.actionText}>{t('dashboard.dashboard')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: '#8B5CF6' }]}
+              onPress={() => navigation.navigate('Consultations')}
+            >
+              <VectorIcon name="chatbubble" size={24} color="#FFFFFF" />
+              <Text style={styles.actionText}>{t('consultation.consultations')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: '#10B981' }]}
+              onPress={() => navigation.navigate('Wallet')}
+            >
+              <VectorIcon name="wallet" size={24} color="#FFFFFF" />
+              <Text style={styles.actionText}>{t('wallet.wallet')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: '#F59E0B' }]}
+              onPress={() => navigation.navigate('DocumentManagement')}
+            >
+              <VectorIcon name="document-text" size={24} color="#FFFFFF" />
+              <Text style={styles.actionText}>{t('documents.documents')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: '#EF4444' }]}
+              onPress={() => navigation.navigate('ReviewsScreen')}
+            >
+              <VectorIcon name="star" size={24} color="#FFFFFF" />
+              <Text style={styles.actionText}>{t('reviews.reviews')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.actionCard, { backgroundColor: '#0866FF' }]}
+              onPress={() => navigation.navigate('Settings')}
+            >
+              <VectorIcon name="settings" size={24} color="#FFFFFF" />
+              <Text style={styles.actionText}>{t('settings.settings')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Action Buttons */}
+        <View style={styles.buttonContainer}>
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={() => navigation.navigate('ProviderProfileManagement')}
+          >
+            <VectorIcon name="create" size={18} color="#FFFFFF" />
+            <Text style={styles.editButtonText}>{t('profile.editProfile')}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={handleLogout}
+          >
+            <VectorIcon name="log-out" size={18} color="#EF4444" />
+            <Text style={styles.logoutButtonText}>{t('auth.logout')}</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 };
@@ -1395,743 +1577,72 @@ const ProfileScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
-  },
-  header: {
-    backgroundColor: '#FFFFFF',
-  },
-  headerGradient: {
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#BBDEFB',
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    elevation: 2, // Reduced from 4
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
-    shadowOpacity: 0.05, // Reduced from 0.1
-    shadowRadius: 2, // Reduced from 4
-  },
-  headerContent: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#1565C0',
-    marginBottom: 4,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#1976D2',
-  },
-  refreshButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  statusToggle: {
-    marginRight: SPACING.sm,
+    backgroundColor: '#F5F7FA',
   },
   scrollView: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
-  },
-  scrollContent: {
-    paddingBottom: 80,
-  },
-
-  // Guest-specific styles
-  guestBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.warning + '20',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.sm,
-    marginTop: SPACING.xs,
-    gap: SPACING.xs,
-  },
-
-  guestBadgeText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
-    color: COLORS.warning,
-  },
-
-  profileRole: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
-  },
-
-  profileBio: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    lineHeight: 18,
-    marginBottom: SPACING.xs,
-    fontStyle: 'italic',
-  },
-
-  guestEditButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.primary + '10',
-    paddingVertical: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-    borderRadius: BORDER_RADIUS.lg,
-    marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.primary + '30',
-  },
-
-  guestEditButtonText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.primary,
-    marginLeft: SPACING.xs,
-  },
-
-  guestLimitations: {
-    marginTop: SPACING.md,
-    padding: SPACING.md,
-    backgroundColor: '#FFF3E0',
-    borderRadius: BORDER_RADIUS.md,
-    borderWidth: 1,
-    borderColor: '#FFB74D',
-  },
-
-  limitationsTitle: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.sm,
-  },
-
-  limitationsList: {
-    gap: SPACING.xs,
-  },
-
-  limitationItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
-
-  limitationText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    flex: 1,
-  },
-
-  quickActionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.md,
-  },
-
-  quickActionCard: {
-    flex: 1,
-    minWidth: '45%',
-    backgroundColor: COLORS.white,
-    padding: SPACING.lg,
-    borderRadius: BORDER_RADIUS.lg,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    elevation: 0, // Removed shadow
-    shadowColor: 'transparent', // Removed shadow
-    shadowOffset: { width: 0, height: 0 }, // Removed shadow
-    shadowOpacity: 0, // Removed shadow
-    shadowRadius: 0, // Removed shadow
-  },
-
-  quickActionIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: BORDER_RADIUS.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-
-  quickActionTitle: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    textAlign: 'center',
-    marginBottom: SPACING.xs,
-  },
-
-  quickActionSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-  },
-  section: {
-    backgroundColor: 'transparent',
-    marginTop: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-  },
-
-  // Role Toggle Styles
-  roleToggleCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: SPACING.md,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-  },
-  roleToggleHeader: {
-    marginBottom: SPACING.md,
-  },
-  roleToggleTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#212121',
-    marginBottom: 4,
-  },
-  roleToggleSubtitle: {
-    fontSize: 13,
-    color: '#757575',
-    lineHeight: 18,
-  },
-  roleToggleButtons: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  roleButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: SPACING.xs,
-    borderRadius: 12,
-    gap: 6,
-  },
-  roleButtonActive: {
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-  },
-  roleButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-
-  // Quick Actions Section
-  quickActionsSection: {
-    backgroundColor: 'transparent',
-    marginTop: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#212121',
-    marginBottom: SPACING.md,
-  },
-  quickActionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: SPACING.sm,
-  },
-  quickActionCard: {
-    width: '31%',
-    aspectRatio: 1,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 0, // Removed shadow
-    shadowColor: 'transparent', // Removed shadow
-    shadowOffset: { width: 0, height: 0 }, // Removed shadow
-    shadowOpacity: 0, // Removed shadow
-    shadowRadius: 0, // Removed shadow
-  },
-  quickActionIconContainer: {
-    marginBottom: 8,
-  },
-  quickActionIconBox: {
-    width: 48,
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  quickActionText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    marginTop: 4,
-  },
-
-  // Edit Profile Button
-  editProfileButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#2196F3',
-    paddingVertical: 14,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: 14,
-    marginTop: SPACING.lg,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-  },
-  editProfileButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    marginLeft: SPACING.sm,
-  },
-
-  // Logout Button
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 14,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: 14,
-    marginTop: SPACING.md,
-    borderWidth: 1,
-    borderColor: '#EF4444',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  logoutButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#EF4444',
-    marginLeft: SPACING.sm,
-  },
-
-  // Grid Icon (Dashboard)
-  gridIcon: {
-    width: 32,
-    height: 32,
-  },
-  gridRow: {
-    flexDirection: 'row',
-    marginBottom: 4,
-  },
-  gridCell: {
-    width: 12,
-    height: 12,
-    backgroundColor: '#FFFFFF',
-    marginRight: 4,
-    borderRadius: 2,
-  },
-
-  // Chat Icon (Consultations)
-  chatIcon: {
-    width: 32,
-    height: 32,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  chatBubble: {
-    width: 28,
-    height: 24,
-    backgroundColor: 'transparent',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderRadius: 12,
-    borderBottomLeftRadius: 2,
-  },
-
-  // Settings Icon
-  settingsIcon: {
-    width: 32,
-    height: 32,
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  settingsCenter: {
-    width: 12,
-    height: 12,
-    backgroundColor: 'transparent',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderRadius: 6,
-  },
-  settingsTooth: {
-    position: 'absolute',
-    width: 4,
-    height: 4,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 1,
-  },
-
-  // Wallet Icon
-  walletIcon: {
-    width: 32,
-    height: 28,
-    position: 'relative',
-  },
-  walletBody: {
-    width: 32,
-    height: 22,
-    backgroundColor: 'transparent',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderRadius: 4,
-    marginTop: 6,
-  },
-  walletFlap: {
-    position: 'absolute',
-    top: 0,
-    left: 4,
-    width: 24,
-    height: 8,
-    backgroundColor: 'transparent',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 0,
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 4,
-  },
-
-  // Document Icon
-  documentIcon: {
-    width: 24,
-    height: 32,
-    position: 'relative',
-  },
-  documentBody: {
-    width: 24,
-    height: 32,
-    backgroundColor: 'transparent',
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    borderRadius: 3,
-  },
-  documentLine1: {
-    position: 'absolute',
-    top: 8,
-    left: 6,
-    width: 12,
-    height: 2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 1,
-  },
-  documentLine2: {
-    position: 'absolute',
-    top: 14,
-    left: 6,
-    width: 12,
-    height: 2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 1,
-  },
-  documentLine3: {
-    position: 'absolute',
-    top: 20,
-    left: 6,
-    width: 8,
-    height: 2,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 1,
-  },
-
-  // Star Icon (Reviews)
-  starIconText: {
-    fontSize: 32,
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-  },
-
-  // Enhanced Stats Grid Styles
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: SPACING.md,
-  },
-  statCard: {
-    width: width < 400 ? '100%' : '48%',
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    elevation: 2, // Reduced from 4
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
-    shadowOpacity: 0.05, // Reduced from 0.1
-    shadowRadius: 3, // Reduced from 8
-    marginBottom: SPACING.md,
-  },
-  statCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
-  statIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  statBadge: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
-    borderRadius: BORDER_RADIUS.sm,
-  },
-  statBadgeText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: 'bold',
-  },
-  statLabel: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
-  },
-  statValue: {
-    fontSize: FONT_SIZES.xl,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
-  },
-  progressContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  progressBar: {
-    flex: 1,
-    height: 6,
-    backgroundColor: '#E5E7EB',
-    borderRadius: 3,
-    marginRight: SPACING.sm,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  progressText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-  },
-
-  // Performance Metrics Styles
-  performanceCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    elevation: 2, // Reduced from 4
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 }, // Reduced from 2
-    shadowOpacity: 0.05, // Reduced from 0.1
-    shadowRadius: 3, // Reduced from 8
-  },
-  performanceHeader: {
-    marginBottom: SPACING.lg,
-  },
-  performanceTitle: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  performanceSubtitle: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-  },
-  metricsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: SPACING.md,
-  },
-  metricItem: {
-    width: '48%',
-    backgroundColor: '#F8F9FA',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    alignItems: 'center',
-  },
-  metricHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  metricValue: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginLeft: SPACING.sm,
-  },
-  metricLabel: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    marginBottom: SPACING.sm,
-  },
-  metricProgressContainer: {
-    width: '100%',
-  },
-  metricProgressBar: {
-    height: 4,
-    backgroundColor: '#E5E7EB',
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  metricProgressFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  refreshButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    backgroundColor: COLORS.primary + '10',
-    borderRadius: BORDER_RADIUS.md,
-  },
-  refreshButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    backgroundColor: COLORS.primary + '10',
-    borderRadius: BORDER_RADIUS.md,
-  },
-  refreshButtonText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.primary,
-    marginLeft: SPACING.xs,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  editButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    backgroundColor: COLORS.primary,
-    borderRadius: BORDER_RADIUS.md,
-  },
-  editButtonText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    marginLeft: SPACING.xs,
-  },
-  scrollView: {
-    flex: 1,
-    backgroundColor: '#F5F5F5',
   },
   scrollContent: {
     paddingBottom: 100,
   },
-  section: {
-    backgroundColor: '#FFFFFF',
-    marginTop: SPACING.md,
-    padding: SPACING.lg,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-  },
-  sectionTitle: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
-  },
-  addButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.primary + '20',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
 
-  // Profile Summary Card
-  profileSummaryCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: SPACING.md,
-    elevation: 3,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
+  // Modern Header
+  modernHeader: {
+    position: 'relative',
+    marginBottom: SPACING.xl,
   },
-  profilePhotoSection: {
+  headerBackground: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 180,
+    backgroundColor: '#0866FF',
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
+  },
+  headerContent: {
+    paddingTop: SPACING.xl,
+    paddingHorizontal: SPACING.lg,
+  },
+  profileSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.xl,
   },
-  photoDisplay: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    overflow: 'hidden',
-    marginRight: SPACING.md,
+  avatarContainer: {
     position: 'relative',
+  },
+  avatar: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
     borderWidth: 3,
-    borderColor: '#2196F3',
+    borderColor: '#FFFFFF',
   },
-  profilePhoto: {
-    width: '100%',
-    height: '100%',
-  },
-  photoPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#E3F2FD',
+  avatarPlaceholder: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
   },
-  photoPlaceholderText: {
-    fontSize: 36,
+  avatarText: {
+    fontSize: 28,
     fontWeight: 'bold',
-    color: '#2196F3',
+    color: '#0866FF',
   },
-  photoEditOverlay: {
+  editBadge: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#2196F3',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#0866FF',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -2139,458 +1650,210 @@ const styles = StyleSheet.create({
   },
   profileInfo: {
     flex: 1,
+    marginLeft: SPACING.md,
   },
-  profileName: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#212121',
-    marginBottom: 4,
-  },
-  profileProfession: {
-    fontSize: 14,
-    color: '#757575',
-    marginBottom: SPACING.xs,
-  },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  ratingText: {
-    fontSize: 13,
-    color: '#757575',
-    marginLeft: 4,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingTop: SPACING.md,
-    borderTopWidth: 1,
-    borderTopColor: '#E0E0E0',
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statNumber: {
+  userName: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#212121',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
-  statLabel: {
-    fontSize: 12,
-    color: '#757575',
-    textAlign: 'center',
+  userProfession: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.9)',
+    marginBottom: SPACING.xs,
   },
-  statDivider: {
-    width: 1,
-    height: 35,
-    backgroundColor: '#E0E0E0',
-  },
-
-  // Quick Actions - Dashboard Style
-  dashboardGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.lg,
-  },
-  dashboardCard: {
-    width: '48%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    marginBottom: SPACING.md,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    borderWidth: 0,
-  },
-  dashboardCardPrimary: {
-    borderColor: '#2563EB20',
-    backgroundColor: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-    borderWidth: 0,
-  },
-  dashboardCardSuccess: {
-    borderColor: '#059B6820',
-    backgroundColor: 'linear-gradient(135deg, #11998e 0%, #38ef7d 100%)',
-    borderWidth: 0,
-  },
-  dashboardCardWarning: {
-    borderColor: '#F59E0B20',
-    backgroundColor: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-    borderWidth: 0,
-  },
-  dashboardCardPurple: {
-    borderColor: '#7C3AED20',
-    backgroundColor: 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)',
-    borderWidth: 0,
-  },
-  dashboardCardHeader: {
+  verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: BORDER_RADIUS.sm,
+    alignSelf: 'flex-start',
   },
-  dashboardIcon: {
+  verifiedText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginLeft: 4,
+  },
+  refreshIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: SPACING.sm,
-  },
-  dashboardCardTitle: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-    flex: 1,
-  },
-  dashboardCardValue: {
-    fontSize: FONT_SIZES.xl,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  dashboardCardLabel: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    fontWeight: '500',
-  },
-
-  // Management Grid
-  managementGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  managementCard: {
-    width: '23%',
-    alignItems: 'center',
-    paddingVertical: SPACING.md,
-  },
-  managementIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  managementTitle: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    textAlign: 'center',
-  },
-
-  // Performance Metrics
-  metricsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  metricCard: {
-    width: '48%',
-    backgroundColor: '#F8F9FA',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    alignItems: 'center',
-  },
-  metricHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  metricValue: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginLeft: SPACING.sm,
-  },
-  metricLabel: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-  },
-
-  // Profile Visibility
-  visibilityContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  visibilityInfo: {
-    flex: 1,
-  },
-  visibilityLabel: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  visibilityDescription: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-  },
-
-  // Input Fields
-  inputContainer: {
-    marginBottom: SPACING.md,
-  },
-  inputLabel: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.sm,
-  },
-  textInput: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    fontSize: FONT_SIZES.md,
-    color: COLORS.textPrimary,
-    backgroundColor: '#FFFFFF',
-  },
-  textArea: {
-    height: 100,
-    textAlignVertical: 'top',
-  },
-
-  // Skills
-  skillsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  skillTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.primary + '15',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: BORDER_RADIUS.lg,
-    marginRight: SPACING.sm,
-    marginBottom: SPACING.sm,
-  },
-  skillText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.primary,
-    fontWeight: '500',
-    marginRight: SPACING.sm,
-  },
-  removeSkillButton: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: COLORS.primary + '20',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    fontStyle: 'italic',
-  },
 
-  // Consultation Modes
-  modeContainer: {
+  // Stats Cards
+  statsCards: {
+    flexDirection: 'row',
     gap: SPACING.md,
   },
-  modeItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: SPACING.sm,
-  },
-  modeInfo: {
+  statCard: {
     flex: 1,
-    marginLeft: SPACING.md,
-  },
-  modeLabel: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  modeDescription: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-  },
-
-  // Save Button
-  saveButtonContainer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#FFFFFF',
-    padding: SPACING.lg,
-    elevation: 4,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+    elevation: 3,
   },
-  saveButton: {
-    width: '100%',
-  },
-
-  // Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-  },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    width: '100%',
-    maxWidth: 400,
-  },
-  modalTitle: {
-    fontSize: FONT_SIZES.lg,
+  statNumber: {
+    fontSize: 18,
     fontWeight: 'bold',
-    color: COLORS.textPrimary,
+    color: '#1A202C',
+    marginTop: SPACING.xs,
+    marginBottom: 2,
+  },
+  statLabel: {
+    fontSize: 11,
+    color: '#64748B',
     textAlign: 'center',
-    marginBottom: SPACING.lg,
   },
-  modalButtons: {
+
+  // Actions Container
+  actionsContainer: {
+    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.xl,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1A202C',
+    marginBottom: SPACING.md,
+  },
+  actionsGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginTop: SPACING.lg,
   },
-  modalButton: {
-    flex: 1,
-    marginHorizontal: SPACING.xs,
-  },
-
-  // Profile Details (Display-only components)
-  detailsContainer: {
-    gap: SPACING.md,
-  },
-  detailItem: {
-    paddingVertical: SPACING.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
-  detailLabel: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
-  },
-  detailValue: {
-    fontSize: FONT_SIZES.md,
-    color: COLORS.textPrimary,
-    lineHeight: 20,
-  },
-
-  // Skills Display
-  skillTagDisplay: {
-    backgroundColor: COLORS.primary + '15',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: BORDER_RADIUS.lg,
-    marginRight: SPACING.sm,
-    marginBottom: SPACING.sm,
-  },
-  skillTextDisplay: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.primary,
-    fontWeight: '500',
-  },
-
-  // Services Display
-  servicesContainer: {
-    gap: SPACING.md,
-  },
-  serviceItem: {
-    flexDirection: 'row',
+  actionCard: {
+    width: '31.5%',
+    aspectRatio: 1,
+    marginBottom: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
     alignItems: 'center',
-    paddingVertical: SPACING.sm,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  serviceInfo: {
-    flex: 1,
-    marginLeft: SPACING.md,
-  },
-  serviceLabel: {
-    fontSize: FONT_SIZES.md,
+  actionText: {
+    fontSize: 12,
     fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  serviceStatus: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '500',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginTop: SPACING.sm,
   },
 
-  // Settings Display
-  settingsContainer: {
+  // Button Container
+  buttonContainer: {
+    paddingHorizontal: SPACING.lg,
     gap: SPACING.md,
-  },
-  settingItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: SPACING.sm,
-  },
-  settingInfo: {
-    flex: 1,
-    marginLeft: SPACING.md,
-  },
-  settingLabel: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '600',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
-  },
-  settingValue: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    lineHeight: 18,
   },
   editButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.primary + '10',
+    backgroundColor: '#0866FF',
     paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: BORDER_RADIUS.lg,
-    marginTop: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    shadowColor: '#0866FF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
   },
   editButtonText: {
-    fontSize: FONT_SIZES.md,
+    fontSize: 15,
     fontWeight: '600',
-    color: COLORS.primary,
+    color: '#FFFFFF',
     marginLeft: SPACING.sm,
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.error + '10',
+    backgroundColor: '#FFFFFF',
     paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: BORDER_RADIUS.lg,
-    marginTop: SPACING.md,
-    borderWidth: 1,
-    borderColor: COLORS.error + '30',
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1.5,
+    borderColor: '#FEE2E2',
   },
   logoutButtonText: {
-    fontSize: FONT_SIZES.md,
+    fontSize: 15,
     fontWeight: '600',
-    color: COLORS.error,
+    color: '#EF4444',
     marginLeft: SPACING.sm,
   },
 
-  // Floating Action Button
-  fab: {
-    display: 'none',
+  // Loading Styles
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F5F7FA',
+    paddingHorizontal: SPACING.xl,
+  },
+  loadingCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: SPACING.xl * 2,
+    alignItems: 'center',
+    shadowColor: '#0866FF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+    width: '100%',
+    maxWidth: 320,
+  },
+  loadingSpinnerContainer: {
+    marginBottom: SPACING.xl,
+  },
+  loadingSpinner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  loadingDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+  },
+  loadingDot1: {
+    backgroundColor: '#0866FF',
+    opacity: 0.8,
+  },
+  loadingDot2: {
+    backgroundColor: '#8B5CF6',
+    opacity: 0.6,
+  },
+  loadingDot3: {
+    backgroundColor: '#10B981',
+    opacity: 0.4,
+  },
+  loadingText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1A202C',
+    marginBottom: SPACING.xs,
+    textAlign: 'center',
+  },
+  loadingSubtext: {
+    fontSize: 14,
+    color: '#64748B',
+    textAlign: 'center',
   },
 });
 

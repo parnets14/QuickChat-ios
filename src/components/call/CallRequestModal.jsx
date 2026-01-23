@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Dimensions,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import {
   COLORS,
@@ -39,12 +40,17 @@ const CallRequestModal = ({
   onClose,
   onCallStarted,
 }) => {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [isFirstTime, setIsFirstTime] = useState(false);
   const [checkingFirstTime, setCheckingFirstTime] = useState(true);
   const [walletBalance, setWalletBalance] = useState(null);
   const [checkingWallet, setCheckingWallet] = useState(true);
   const [walletError, setWalletError] = useState(null);
+  const [isBlocked, setIsBlocked] = useState(false);
+  const [isBlockedByMe, setIsBlockedByMe] = useState(false);
+  const [isBlockedByThem, setIsBlockedByThem] = useState(false);
+  const [checkingBlockStatus, setCheckingBlockStatus] = useState(true);
 
   // Ensure callType is always a valid string
   const safeCallType = String(callType || 'audio').toLowerCase();
@@ -101,6 +107,7 @@ const CallRequestModal = ({
 
   useEffect(() => {
     if (visible && provider) {
+      checkBlockStatus();
       if (safeCallRate > 0) {
         checkFirstTimeStatus();
         checkWalletBalance();
@@ -110,6 +117,26 @@ const CallRequestModal = ({
       }
     }
   }, [visible, provider, safeCallRate]);
+
+  const checkBlockStatus = async () => {
+    try {
+      setCheckingBlockStatus(true);
+      const response = await api.get(`/users/block/check/${provider._id}`);
+      const data = response.data?.data;
+      if (data) {
+        setIsBlocked(data.isBlocked || false);
+        setIsBlockedByMe(data.isBlockedByMe || false);
+        setIsBlockedByThem(data.isBlockedByThem || false);
+      }
+    } catch (error) {
+      console.error('Error checking block status:', error);
+      setIsBlocked(false);
+      setIsBlockedByMe(false);
+      setIsBlockedByThem(false);
+    } finally {
+      setCheckingBlockStatus(false);
+    }
+  };
 
   const checkWalletBalance = async () => {
     try {
@@ -152,12 +179,12 @@ const CallRequestModal = ({
         onClose();
         // Parent component will handle navigation to wallet
         Alert.alert(
-          '💰 Add Money to Wallet',
-          `You need at least ₹${safeCallRate} to start this call.\n\nPlease add money to your wallet.`,
+          t('callComponents.addMoneyToWallet'),
+          t('callComponents.needMoneyForCall', { amount: safeCallRate }),
           [
-            { text: 'Cancel', style: 'cancel' },
+            { text: t('callComponents.cancel'), style: 'cancel' },
             {
-              text: '💳 Go to Wallet',
+              text: t('callComponents.goToWallet'),
               onPress: () => {
                 // Navigation will be handled by parent
               },
@@ -172,11 +199,11 @@ const CallRequestModal = ({
     } catch (error) {
       console.error('❌ Error starting call:', error);
       Alert.alert(
-        'Call Failed',
+        t('callComponents.callFailed'),
         error.response?.data?.message ||
           error.message ||
-          'Failed to start the call. Please try again.',
-        [{ text: 'OK' }],
+          t('callComponents.failedToStartCall'),
+        [{ text: t('callComponents.ok') }],
       );
     } finally {
       setLoading(false);
@@ -193,12 +220,12 @@ const CallRequestModal = ({
           ongoingConsultations.data.data.length > 0
         ) {
           Alert.alert(
-            'Call Already in Progress',
-            'You already have an ongoing consultation. Please end it before starting a new one.',
+            t('callComponents.callAlreadyInProgress'),
+            t('callComponents.endCurrentCallFirst'),
             [
-              { text: 'OK', style: 'default' },
+              { text: t('callComponents.ok'), style: 'default' },
               {
-                text: 'View Current Call',
+                text: t('callComponents.viewCurrentCall'),
                 onPress: () => {
                   onClose();
                   // Navigate to consultations screen
@@ -346,7 +373,7 @@ const CallRequestModal = ({
                 <VectorIcon name="star" size={16} color={safeColors.warning} />
                 <Text style={styles.ratingText}>
                   {String(provider.rating.average.toFixed(1))} ({String(provider.rating.count)}{' '}
-                  reviews)
+                  {t('callComponents.reviews')})
                 </Text>
               </View>
             )}
@@ -362,29 +389,43 @@ const CallRequestModal = ({
               />
             </View>
             <Text style={styles.callTypeText}>
-              {safeCallType === 'video' ? 'Video Call' : 'Audio Call'}
+              {safeCallType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}
             </Text>
           </View>
 
           {/* Pricing Info */}
           <View style={styles.pricingContainer}>
-            {checkingFirstTime || checkingWallet ? (
+            {checkingBlockStatus ? (
+              <ActivityIndicator size="small" color={COLORS.primary} />
+            ) : isBlocked ? (
+              <View style={styles.blockedContainer}>
+                <VectorIcon name="ban" size={48} color="#FF6B6B" />
+                <Text style={styles.blockedTitle}>
+                  {isBlockedByMe ? t('callComponents.blockedByYou') : t('callComponents.blockedByProvider', { name: safeProviderName })}
+                </Text>
+                <Text style={styles.blockedMessage}>
+                  {isBlockedByMe
+                    ? t('callComponents.unblockToCall', { name: safeProviderName })
+                    : t('callComponents.providerBlockedYou', { name: safeProviderName })}
+                </Text>
+              </View>
+            ) : checkingFirstTime || checkingWallet ? (
               <ActivityIndicator size="small" color={COLORS.primary} />
             ) : (
               <View style={styles.pricingContent}>
                 {isFreeCall ? (
                   <View style={styles.freeCallBadge}>
-                    <Text style={styles.freeCallText}>FREE CALL</Text>
+                    <Text style={styles.freeCallText}>{t('callComponents.freeCall')}</Text>
                   </View>
                 ) : (
                   <View style={styles.paidCallContent}>
                     <Text style={styles.priceText}>
-                      ₹{String(safeCallRate.toFixed(0))}/min
+                      ₹{String(safeCallRate.toFixed(0))}/{t('callComponents.min')}
                     </Text>
                     {isFirstTime && (
                       <View style={styles.firstTimeBadge}>
                         <Text style={styles.firstTimeText}>
-                          🎉 First minute FREE!
+                          {t('callComponents.firstMinuteFree')}
                         </Text>
                       </View>
                     )}
@@ -399,16 +440,16 @@ const CallRequestModal = ({
             <View style={styles.walletInfoContainer}>
               <View style={styles.walletInfoRow}>
                 <VectorIcon name="wallet" size={18} color={COLORS.primary} />
-                <Text style={styles.walletInfoLabel}>Your Wallet Balance:</Text>
+                <Text style={styles.walletInfoLabel}>{t('callComponents.yourWalletBalance')}</Text>
                 <Text style={styles.walletInfoValue}>₹{walletBalance.toFixed(2)}</Text>
               </View>
               
               {!hasInsufficientBalance && maxTalkTimeMinutes > 0 && (
                 <View style={styles.talkTimeRow}>
                   <VectorIcon name="time" size={18} color={COLORS.success} />
-                  <Text style={styles.talkTimeLabel}>You can talk for:</Text>
+                  <Text style={styles.talkTimeLabel}>{t('callComponents.youCanTalkFor')}</Text>
                   <Text style={styles.talkTimeValue}>
-                    {maxTalkTimeMinutes} minute{maxTalkTimeMinutes !== 1 ? 's' : ''}
+                    {maxTalkTimeMinutes} {t('callComponents.minute', { count: maxTalkTimeMinutes })}
                   </Text>
                 </View>
               )}
@@ -417,10 +458,10 @@ const CallRequestModal = ({
                 <View style={styles.insufficientBalanceBox}>
                   <VectorIcon name="alert-circle" size={20} color={COLORS.error} />
                   <View style={styles.insufficientBalanceText}>
-                    <Text style={styles.insufficientBalanceTitle}>Insufficient Balance</Text>
+                    <Text style={styles.insufficientBalanceTitle}>{t('callComponents.insufficientBalance')}</Text>
                     <Text style={styles.insufficientBalanceMessage}>
-                      You need at least ₹{safeCallRate} for 1 minute.{'\n'}
-                      Shortfall: ₹{(safeCallRate - walletBalance).toFixed(2)}
+                      {t('callComponents.needAtLeast', { amount: safeCallRate })}{'\n'}
+                      {t('callComponents.shortfall', { amount: (safeCallRate - walletBalance).toFixed(2) })}
                     </Text>
                   </View>
                 </View>
@@ -436,54 +477,67 @@ const CallRequestModal = ({
           )}
 
           {/* Description */}
-          <View style={styles.descriptionContainer}>
-            <Text style={styles.descriptionText}>
-              {isFreeCall
-                ? `Start a free ${safeCallType} consultation with ${safeProviderName}. No charges will be applied.`
-                : isFirstTime
-                ? `Your first minute with ${safeProviderName} is free! After that, you'll be charged ₹${String(safeCallRate.toFixed(0))} per minute.`
-                : `You'll be charged ₹${String(safeCallRate.toFixed(0))} per minute for this ${safeCallType} consultation.`}
-            </Text>
-          </View>
+          {!isBlocked && (
+            <View style={styles.descriptionContainer}>
+              <Text style={styles.descriptionText}>
+                {isFreeCall
+                  ? t('callComponents.freeConsultationDesc', { name: safeProviderName, type: safeCallType })
+                  : isFirstTime
+                  ? t('callComponents.firstMinuteFreeDesc', { name: safeProviderName, rate: String(safeCallRate.toFixed(0)) })
+                  : t('callComponents.chargedPerMinute', { rate: String(safeCallRate.toFixed(0)), type: safeCallType })}
+              </Text>
+            </View>
+          )}
 
           {/* Action Buttons */}
           <View style={styles.actionContainer}>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={onClose}
-              disabled={loading}
-            >
-              <Text style={styles.cancelButtonText}>Cancel</Text>
-            </TouchableOpacity>
+            {isBlocked ? (
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={onClose}
+              >
+                <Text style={styles.cancelButtonText}>{t('callComponents.close')}</Text>
+              </TouchableOpacity>
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={styles.cancelButton}
+                  onPress={onClose}
+                  disabled={loading}
+                >
+                  <Text style={styles.cancelButtonText}>{t('callComponents.cancel')}</Text>
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[
-                styles.startButton,
-                (loading || checkingFirstTime || checkingWallet) && styles.startButtonDisabled,
-              ]}
-              onPress={handleStartCall}
-              disabled={loading || checkingFirstTime || checkingWallet}
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color={COLORS.surface} />
-              ) : hasInsufficientBalance ? (
-                <View style={styles.startButtonContent}>
-                  <VectorIcon name="wallet" size={20} color={safeColors.surface} />
-                  <Text style={styles.startButtonText}>Add Money & Start Call</Text>
-                </View>
-              ) : (
-                <View style={styles.startButtonContent}>
-                  <VectorIcon
-                    name={safeCallType === 'video' ? 'videocam' : 'call'}
-                    size={20}
-                    color={safeColors.surface}
-                  />
-                  <Text style={styles.startButtonText}>
-                    {isFreeCall ? 'Start Call' : 'Start Call'}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.startButton,
+                    (loading || checkingFirstTime || checkingWallet) && styles.startButtonDisabled,
+                  ]}
+                  onPress={handleStartCall}
+                  disabled={loading || checkingFirstTime || checkingWallet}
+                >
+                  {loading ? (
+                    <ActivityIndicator size="small" color={COLORS.surface} />
+                  ) : hasInsufficientBalance ? (
+                    <View style={styles.startButtonContent}>
+                      <VectorIcon name="wallet" size={20} color={safeColors.surface} />
+                      <Text style={styles.startButtonText}>{t('callComponents.addMoneyAndStartCall')}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.startButtonContent}>
+                      <VectorIcon
+                        name={safeCallType === 'video' ? 'videocam' : 'call'}
+                        size={20}
+                        color={safeColors.surface}
+                      />
+                      <Text style={styles.startButtonText}>
+                        {t('callComponents.startCall')}
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </View>
       </View>
@@ -791,6 +845,30 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.sm,
     color: COLORS.error,
     flex: 1,
+  },
+
+  blockedContainer: {
+    alignItems: 'center',
+    padding: SPACING.xl,
+    backgroundColor: '#FFF5F5',
+    borderRadius: BORDER_RADIUS.lg,
+    marginBottom: SPACING.lg,
+  },
+
+  blockedTitle: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: 'bold',
+    color: '#FF6B6B',
+    marginTop: SPACING.md,
+    marginBottom: SPACING.sm,
+    textAlign: 'center',
+  },
+
+  blockedMessage: {
+    fontSize: FONT_SIZES.sm,
+    color: '#666666',
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });
 

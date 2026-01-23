@@ -34,8 +34,10 @@ import Button from '../../components/common/Button';
 import VectorIcon from '../../components/common/VectorIcon';
 import api from '../../services/api';
 import incomingCallService from '../../services/incomingCallService';
+import { useTranslation } from 'react-i18next';
 
 const ConsultationsScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
 
   // Selectors
@@ -116,18 +118,18 @@ const ConsultationsScreen = ({ navigation }) => {
       } else {
         // For chat consultations, show simple approve/reject
         Alert.alert(
-          'Chat Consultation Request',
-          `${
-            consultation.user?.fullName || 'A client'
-          } has requested a chat consultation. What would you like to do?`,
+          t('consultation.chatConsultationRequest'),
+          t('consultation.chatConsultationRequestMessage', {
+            name: consultation.user?.fullName || t('consultation.aClient'),
+          }),
           [
             {
-              text: 'Reject',
+              text: t('consultation.reject'),
               style: 'destructive',
               onPress: () => handleReject(consultation._id),
             },
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Accept', onPress: () => handleApprove(consultation._id) },
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('consultation.accept'), onPress: () => handleApprove(consultation._id) },
           ],
         );
       }
@@ -165,12 +167,12 @@ const ConsultationsScreen = ({ navigation }) => {
         `/consultations/${consultationId}/approve`,
       );
       if (response.data.success) {
-        Alert.alert('Success', 'Consultation approved successfully!');
+        Alert.alert(t('common.success'), t('consultation.consultationApprovedSuccess'));
         loadConsultations();
       } else {
         Alert.alert(
-          'Error',
-          response.data.message || 'Failed to approve consultation',
+          t('common.error'),
+          response.data.message || t('consultation.failedToApproveConsultation'),
         );
       }
     } catch (error) {
@@ -178,8 +180,8 @@ const ConsultationsScreen = ({ navigation }) => {
       const errorMessage =
         error.response?.data?.message ||
         error.message ||
-        'Failed to approve consultation';
-      Alert.alert('Error', errorMessage);
+        t('consultation.failedToApproveConsultation');
+      Alert.alert(t('common.error'), errorMessage);
     }
   };
 
@@ -188,12 +190,12 @@ const ConsultationsScreen = ({ navigation }) => {
       // Implement reject consultation API call
       const response = await api.put(`/consultations/${consultationId}/reject`);
       if (response.data.success) {
-        Alert.alert('Success', 'Consultation rejected successfully');
+        Alert.alert(t('common.success'), t('consultation.consultationRejectedSuccess'));
         loadConsultations();
       } else {
         Alert.alert(
-          'Error',
-          response.data.message || 'Failed to reject consultation',
+          t('common.error'),
+          response.data.message || t('consultation.failedToRejectConsultation'),
         );
       }
     } catch (error) {
@@ -201,8 +203,8 @@ const ConsultationsScreen = ({ navigation }) => {
       const errorMessage =
         error.response?.data?.message ||
         error.message ||
-        'Failed to reject consultation';
-      Alert.alert('Error', errorMessage);
+        t('consultation.failedToRejectConsultation');
+      Alert.alert(t('common.error'), errorMessage);
     }
   };
 
@@ -269,7 +271,7 @@ const ConsultationsScreen = ({ navigation }) => {
           <VectorIcon name="mic" size={18} color="#7C3AED" />
         </View>
         <Text style={styles.statsNumber}>{stats.audio}</Text>
-        <Text style={styles.statsLabel}>Audio</Text>
+        <Text style={styles.statsLabel}>{t('consultation.audio')}</Text>
       </View>
 
       <View style={styles.statsCard}>
@@ -277,7 +279,7 @@ const ConsultationsScreen = ({ navigation }) => {
           <VectorIcon name="videocam" size={18} color="#DC2626" />
         </View>
         <Text style={styles.statsNumber}>{stats.video}</Text>
-        <Text style={styles.statsLabel}>Video</Text>
+        <Text style={styles.statsLabel}>{t('consultation.video')}</Text>
       </View>
 
       <View style={styles.statsCard}>
@@ -287,7 +289,7 @@ const ConsultationsScreen = ({ navigation }) => {
           <VectorIcon name="analytics" size={18} color={COLORS.primary} />
         </View>
         <Text style={styles.statsNumber}>{stats.total}</Text>
-        <Text style={styles.statsLabel}>Total</Text>
+        <Text style={styles.statsLabel}>{t('consultation.total')}</Text>
       </View>
 
       <View style={styles.statsCard}>
@@ -295,7 +297,7 @@ const ConsultationsScreen = ({ navigation }) => {
           <VectorIcon name="checkmark-circle" size={18} color="#10B981" />
         </View>
         <Text style={styles.statsNumber}>{stats.completed}</Text>
-        <Text style={styles.statsLabel}>Completed</Text>
+        <Text style={styles.statsLabel}>{t('consultation.completed')}</Text>
       </View>
     </View>
   );
@@ -306,13 +308,13 @@ const ConsultationsScreen = ({ navigation }) => {
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>
             {viewMode === 'provider'
-              ? 'Provider Consultations'
-              : 'My Consultations'}
+              ? t('consultation.providerConsultations')
+              : t('consultation.myConsultations')}
           </Text>
           <Text style={styles.headerSubtitle}>
             {viewMode === 'provider'
-              ? 'Manage client requests'
-              : 'Your consultation history'}
+              ? t('consultation.manageClientRequests')
+              : t('consultation.yourConsultationHistory')}
           </Text>
         </View>
         <TouchableOpacity
@@ -341,7 +343,7 @@ const ConsultationsScreen = ({ navigation }) => {
               viewMode === 'provider' && styles.activeToggleText,
             ]}
           >
-            As Provider
+            {t('consultation.asProvider')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -357,7 +359,7 @@ const ConsultationsScreen = ({ navigation }) => {
               viewMode === 'client' && styles.activeToggleText,
             ]}
           >
-            As Client
+            {t('consultation.asClient')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -366,10 +368,10 @@ const ConsultationsScreen = ({ navigation }) => {
 
   const renderTabBar = () => {
     const tabs = [
-      { key: 'all', label: 'All' },
-      { key: 'pending', label: 'Pending' },
-      { key: 'ongoing', label: 'Ongoing' },
-      { key: 'completed', label: 'Completed' },
+      { key: 'all', label: t('common.all') },
+      { key: 'pending', label: t('consultation.pending') },
+      { key: 'ongoing', label: t('consultation.ongoing') },
+      { key: 'completed', label: t('consultation.completed') },
     ];
 
     return (
@@ -495,17 +497,17 @@ const ConsultationsScreen = ({ navigation }) => {
   const getStatusText = status => {
     switch (status) {
       case 'pending':
-        return 'Pending';
+        return t('consultation.pending');
       case 'ongoing':
-        return 'Ongoing';
+        return t('consultation.ongoing');
       case 'completed':
-        return 'Completed';
+        return t('consultation.completed');
       case 'cancelled':
-        return 'Cancelled';
+        return t('consultation.cancelled');
       case 'no_answer':
-        return 'No Answer';
+        return t('consultation.noAnswer');
       case 'missed':
-        return 'Missed';
+        return t('consultation.missed');
       default:
         return status.charAt(0).toUpperCase() + status.slice(1);
     }
@@ -542,29 +544,31 @@ const ConsultationsScreen = ({ navigation }) => {
     <View style={styles.emptyState}>
       <VectorIcon name="analytics" size={48} color={COLORS.textSecondary} />
       <Text style={styles.emptyStateTitle}>
-        No {selectedTab === 'all' ? '' : selectedTab} consultations
+        {t('consultation.noConsultationsStatus', {
+          status: selectedTab === 'all' ? '' : selectedTab,
+        })}
       </Text>
       <Text style={styles.emptyStateSubtitle}>
         {viewMode === 'provider'
           ? selectedTab === 'pending'
-            ? 'No pending audio/video consultation requests'
+            ? t('consultation.noPendingAudioVideoRequests')
             : selectedTab === 'ongoing'
-            ? 'No active audio/video consultations'
+            ? t('consultation.noActiveAudioVideoConsultations')
             : selectedTab === 'completed'
-            ? 'No completed audio/video consultations yet'
-            : 'Audio/video consultation requests from clients will appear here. Chat messages are in the Chat tab.'
+            ? t('consultation.noCompletedAudioVideoConsultations')
+            : t('consultation.audioVideoRequestsWillAppearHere')
           : selectedTab === 'ongoing'
-          ? 'You have no active audio/video consultations'
+          ? t('consultation.noActiveAudioVideoConsultationsClient')
           : selectedTab === 'completed'
-          ? 'Your completed audio/video consultations will appear here'
+          ? t('consultation.completedAudioVideoWillAppearHere')
           : selectedTab === 'pending'
-          ? 'No pending audio/video consultation requests'
-          : 'Your audio/video consultation history will appear here. For chat messages, check the Chat tab.'}
+          ? t('consultation.noPendingAudioVideoRequestsClient')
+          : t('consultation.audioVideoHistoryWillAppearHere')}
       </Text>
 
       {selectedTab === 'all' && viewMode === 'provider' && (
         <Button
-          title="Find Clients"
+          title={t('consultation.findClients')}
           onPress={() => navigation.navigate('Home')}
           style={styles.findExpertsButton}
         />
@@ -582,7 +586,7 @@ const ConsultationsScreen = ({ navigation }) => {
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Consultation Details</Text>
+            <Text style={styles.modalTitle}>{t('consultation.consultationDetails')}</Text>
             <TouchableOpacity
               onPress={() => setShowDetailsModal(false)}
               style={styles.closeButton}
@@ -597,15 +601,15 @@ const ConsultationsScreen = ({ navigation }) => {
               <View style={styles.modalSection}>
                 <Text style={styles.modalSectionTitle}>
                   {viewMode === 'provider'
-                    ? 'Client Information'
-                    : 'Provider Information'}
+                    ? t('consultation.clientInformation')
+                    : t('consultation.providerInformation')}
                 </Text>
                 <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Name:</Text>
+                  <Text style={styles.modalLabel}>{t('common.name')}:</Text>
                   <Text style={styles.modalValue}>
                     {viewMode === 'provider'
-                      ? selectedConsultation.user?.fullName || 'Unknown'
-                      : selectedConsultation.provider?.fullName || 'Unknown'}
+                      ? selectedConsultation.user?.fullName || t('consultation.unknown')
+                      : selectedConsultation.provider?.fullName || t('consultation.unknown')}
                   </Text>
                 </View>
               </View>
@@ -613,16 +617,16 @@ const ConsultationsScreen = ({ navigation }) => {
               {/* Consultation Info */}
               <View style={styles.modalSection}>
                 <Text style={styles.modalSectionTitle}>
-                  Consultation Information
+                  {t('consultation.consultationInformation')}
                 </Text>
                 <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Type:</Text>
+                  <Text style={styles.modalLabel}>{t('consultation.type')}:</Text>
                   <Text style={styles.modalValue}>
                     {selectedConsultation.type}
                   </Text>
                 </View>
                 <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Status:</Text>
+                  <Text style={styles.modalLabel}>{t('consultation.status')}:</Text>
                   <View
                     style={[
                       styles.statusBadge,
@@ -643,7 +647,7 @@ const ConsultationsScreen = ({ navigation }) => {
                   </View>
                 </View>
                 <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Amount:</Text>
+                  <Text style={styles.modalLabel}>{t('consultation.amount')}:</Text>
                   <Text style={styles.modalValue}>
                     ₹{selectedConsultation.totalAmount || 0}
                   </Text>
@@ -652,16 +656,16 @@ const ConsultationsScreen = ({ navigation }) => {
 
               {/* Timing Info */}
               <View style={styles.modalSection}>
-                <Text style={styles.modalSectionTitle}>Timing Information</Text>
+                <Text style={styles.modalSectionTitle}>{t('consultation.timingInformation')}</Text>
                 <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Started:</Text>
+                  <Text style={styles.modalLabel}>{t('consultation.started')}:</Text>
                   <Text style={styles.modalValue}>
                     {new Date(selectedConsultation.createdAt).toLocaleString()}
                   </Text>
                 </View>
                 {selectedConsultation.endTime && (
                   <View style={styles.modalRow}>
-                    <Text style={styles.modalLabel}>Ended:</Text>
+                    <Text style={styles.modalLabel}>{t('consultation.ended')}:</Text>
                     <Text style={styles.modalValue}>
                       {new Date(selectedConsultation.endTime).toLocaleString()}
                     </Text>
@@ -669,7 +673,7 @@ const ConsultationsScreen = ({ navigation }) => {
                 )}
                 {selectedConsultation.duration && (
                   <View style={styles.modalRow}>
-                    <Text style={styles.modalLabel}>Duration:</Text>
+                    <Text style={styles.modalLabel}>{t('consultation.duration')}:</Text>
                     <Text style={styles.modalValue}>
                       {formatDuration(selectedConsultation.duration)}
                     </Text>
@@ -680,16 +684,16 @@ const ConsultationsScreen = ({ navigation }) => {
               {/* Rating Info */}
               {selectedConsultation.rating && (
                 <View style={styles.modalSection}>
-                  <Text style={styles.modalSectionTitle}>Client Feedback</Text>
+                  <Text style={styles.modalSectionTitle}>{t('consultation.clientFeedback')}</Text>
                   <View style={styles.modalRow}>
-                    <Text style={styles.modalLabel}>Rating:</Text>
+                    <Text style={styles.modalLabel}>{t('consultation.rating')}:</Text>
                     <Text style={styles.modalValue}>
-                      {selectedConsultation.rating.stars}/5 Stars
+                      {selectedConsultation.rating.stars}/5 {t('consultation.stars')}
                     </Text>
                   </View>
                   {selectedConsultation.rating.review && (
                     <View style={styles.modalRow}>
-                      <Text style={styles.modalLabel}>Review:</Text>
+                      <Text style={styles.modalLabel}>{t('consultation.review')}:</Text>
                       <Text style={styles.modalValue}>
                         "{selectedConsultation.rating.review}"
                       </Text>
@@ -702,7 +706,7 @@ const ConsultationsScreen = ({ navigation }) => {
 
           <View style={styles.modalFooter}>
             <Button
-              title="Close"
+              title={t('common.close')}
               onPress={() => setShowDetailsModal(false)}
               variant="outline"
               style={styles.modalCloseButton}

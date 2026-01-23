@@ -51,8 +51,10 @@ import VectorIcon from '../../components/common/VectorIcon';
 import CallRequestModal from '../../components/call/CallRequestModal';
 import { fixImageUrl } from '../../services/api';
 import api from '../../services/api';
+import { useTranslation } from 'react-i18next';
 
 const ProviderProfileScreen = ({ route, navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const { providerId } = route.params || {};
 
@@ -131,11 +133,11 @@ const ProviderProfileScreen = ({ route, navigation }) => {
     // Check authentication
     if (!user) {
       Alert.alert(
-        'Authentication Required',
-        'Please log in or continue as guest to send consultation requests.',
+        t('providerProfile.authRequired'),
+        t('providerProfile.authRequiredMessage'),
         [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Login', onPress: () => navigation.navigate('Auth') },
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('common.login'), onPress: () => navigation.navigate('Auth') },
         ],
       );
       return;
@@ -155,10 +157,11 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       // Audio/Video: Check if provider is available
       if (currentProvider.consultationStatus !== 'available') {
         Alert.alert(
-          'Provider Unavailable',
-          `${currentProvider.fullName} is currently ${
-            currentProvider.consultationStatus
-          }. Audio and video calls are unavailable, but you can still send messages.`,
+          t('providerProfile.providerUnavailable'),
+          t('providerProfile.providerUnavailableMessage', {
+            name: currentProvider.fullName,
+            status: currentProvider.consultationStatus
+          }),
         );
         return;
       }
@@ -193,16 +196,16 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             const shortfall = providerRate - userWallet;
 
             Alert.alert(
-              '💰 Insufficient Wallet Balance',
-              `You need at least ₹${providerRate} for 1 minute of consultation.\n\n` +
-              `Your current balance: ₹${userWallet.toFixed(2)}\n` +
-              `Required: ₹${providerRate}\n` +
-              `Shortfall: ₹${shortfall.toFixed(2)}\n\n` +
-              `Please add money to your wallet first.`,
+              t('providerProfile.insufficientBalance'),
+              t('providerProfile.insufficientBalanceMessage', {
+                required: providerRate,
+                balance: userWallet.toFixed(2),
+                shortfall: shortfall.toFixed(2)
+              }),
               [
-                { text: 'Cancel', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                  text: '💳 Add Money to Wallet',
+                  text: t('providerProfile.addMoney'),
                   onPress: () => {
                     if (isGuest) {
                       navigation.navigate('GuestWallet');
@@ -222,15 +225,18 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 
           // Show confirmation with talk time
           Alert.alert(
-            `📞 Start ${type === CONSULTATION_TYPES.AUDIO ? 'Audio' : 'Video'} Call`,
-            `Your wallet balance: ₹${userWallet.toFixed(2)}\n` +
-            `Rate: ₹${providerRate}/minute\n\n` +
-            `✅ You can talk for up to ${maxMinutes} minutes.\n\n` +
-            `Proceed with the call?`,
+            t('providerProfile.startCall', {
+              type: type === CONSULTATION_TYPES.AUDIO ? t('providerProfile.audio') : t('providerProfile.video')
+            }),
+            t('providerProfile.startCallMessage', {
+              balance: userWallet.toFixed(2),
+              rate: providerRate,
+              minutes: maxMinutes
+            }),
             [
-              { text: 'Cancel', style: 'cancel' },
+              { text: t('common.cancel'), style: 'cancel' },
               {
-                text: '✅ Start Call',
+                text: t('providerProfile.startCallButton'),
                 onPress: () => {
                   // Show call modal
                   setSelectedCallType(type);
@@ -243,8 +249,8 @@ const ProviderProfileScreen = ({ route, navigation }) => {
         } catch (error) {
           console.error('Error checking wallet balance:', error);
           Alert.alert(
-            'Error',
-            'Failed to check wallet balance. Please try again.',
+            t('common.error'),
+            t('providerProfile.walletCheckError'),
           );
           return;
         }
@@ -304,7 +310,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       }
     } catch (error) {
       console.error('❌ Error sharing profile:', error);
-      Alert.alert('Share Failed', 'Unable to share profile. Please try again.');
+      Alert.alert(t('providerProfile.shareFailed'), t('providerProfile.shareFailedMessage'));
     }
   };
 
@@ -346,7 +352,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>Provider Profile</Text>
+        <Text style={styles.headerTitle}>{t('providerProfile.title')}</Text>
 
         <TouchableOpacity 
           style={styles.shareButton}
@@ -419,7 +425,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                 isAvailable ? styles.availableText : styles.unavailableText,
               ]}
             >
-              {isAvailable ? 'Available Now' : currentProvider.consultationStatus || 'Offline'}
+              {isAvailable ? t('providerProfile.availableNow') : currentProvider.consultationStatus || t('providerProfile.offline')}
             </Text>
           </View>
         </View>
@@ -478,7 +484,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           {currentProvider.bio && (
             <View style={styles.bioContainer}>
               <Text style={styles.bioLabel}>
-                <VectorIcon name="information-circle" size={14} color={COLORS.primary} /> About
+                <VectorIcon name="information-circle" size={14} color={COLORS.primary} /> {t('providerProfile.about')}
               </Text>
               <Text style={styles.bio}>{currentProvider.bio}</Text>
             </View>
@@ -496,7 +502,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
           <VectorIcon name="bulb" size={20} color={COLORS.primary} />
-          <Text style={styles.sectionTitle}>Skills & Expertise</Text>
+          <Text style={styles.sectionTitle}>{t('providerProfile.skillsExpertise')}</Text>
         </View>
         <View style={styles.skillsContainer}>
           {(currentProvider.skills || []).map((skill, index) => (
@@ -521,7 +527,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
           <VectorIcon name="chatbubbles" size={20} color={COLORS.secondary} />
-          <Text style={styles.sectionTitle}>Languages</Text>
+          <Text style={styles.sectionTitle}>{t('providerProfile.languages')}</Text>
         </View>
         <View style={styles.languagesContainer}>
           {(currentProvider.languagesKnown || []).map((language, index) => (
@@ -544,7 +550,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
           <VectorIcon name="wallet" size={20} color="#10B981" />
-          <Text style={styles.sectionTitle}>Pricing Details</Text>
+          <Text style={styles.sectionTitle}>{t('providerProfile.pricingDetails')}</Text>
         </View>
         <View style={styles.ratesContainer}>
           {/* Chat Pricing */}
@@ -560,17 +566,17 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                   <VectorIcon name="chatbubble" size={20} color="#2563EB" />
                 </View>
                 <View style={styles.rateInfo}>
-                  <Text style={styles.rateType}>💬 Chat Consultation</Text>
+                  <Text style={styles.rateType}>{t('providerProfile.chatConsultation')}</Text>
                   <Text style={styles.rateDescription}>
-                    Text-based messaging
+                    {t('providerProfile.textBasedMessaging')}
                   </Text>
                 </View>
               </View>
               <View style={styles.ratePricing}>
                 <View style={styles.freeTagLarge}>
-                  <Text style={styles.freeTagText}>FREE</Text>
+                  <Text style={styles.freeTagText}>{t('common.free')}</Text>
                 </View>
-                <Text style={styles.rateSubtext}>Always free to chat</Text>
+                <Text style={styles.rateSubtext}>{t('providerProfile.alwaysFreeChat')}</Text>
               </View>
             </View>
           )}
@@ -590,9 +596,9 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                   <VectorIcon name="videocam" size={16} color="#7C3AED" />
                 </View>
                 <View style={styles.rateInfo}>
-                  <Text style={styles.rateType}>📞 Audio & Video Calls</Text>
+                  <Text style={styles.rateType}>{t('providerProfile.audioVideoCalls')}</Text>
                   <Text style={styles.rateDescription}>
-                    Real-time consultation
+                    {t('providerProfile.realTimeConsultation')}
                   </Text>
                 </View>
               </View>
@@ -606,7 +612,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                     rates.video ??
                     50}
                 </Text>
-                <Text style={styles.rateSubtext}>per minute</Text>
+                <Text style={styles.rateSubtext}>{t('providerProfile.perMinute')}</Text>
               </View>
             </View>
           )}
@@ -621,9 +627,9 @@ const ProviderProfileScreen = ({ route, navigation }) => {
     return (
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Reviews ({totalReviews})</Text>
+          <Text style={styles.sectionTitle}>{t('providerProfile.reviews', { count: totalReviews })}</Text>
           <TouchableOpacity>
-            <Text style={styles.seeAllText}>See All</Text>
+            <Text style={styles.seeAllText}>{t('common.seeAll')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -634,8 +640,8 @@ const ProviderProfileScreen = ({ route, navigation }) => {
               <View style={styles.reviewHeader}>
                 <Text style={styles.reviewerName}>
                   {item.isAnonymous
-                    ? 'Anonymous'
-                    : item.user?.fullName || 'User'}
+                    ? t('providerProfile.anonymous')
+                    : item.user?.fullName || t('providerProfile.user')}
                 </Text>
                 <View style={styles.reviewStars}>
                   {[...Array(5)].map((_, index) => (
@@ -668,7 +674,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
 
     return (
       <View style={styles.consultationButtons}>
-        <Text style={styles.consultationTitle}>🚀 Start Consultation</Text>
+        <Text style={styles.consultationTitle}>{t('providerProfile.startConsultation')}</Text>
 
         <View style={styles.buttonGrid}>
           {/* Chat Button - Always enabled */}
@@ -679,9 +685,9 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             <View style={styles.consultationIconBg}>
               <VectorIcon name="chatbubble" size={20} color="#2563EB" />
             </View>
-            <Text style={styles.consultationCardTitle}>Chat</Text>
+            <Text style={styles.consultationCardTitle}>{t('providerProfile.chat')}</Text>
             <View style={styles.freeTag}>
-              <Text style={styles.freeTagText}>FREE</Text>
+              <Text style={styles.freeTagText}> {t('providerProfile.free')}</Text>
             </View>
           </TouchableOpacity>
 
@@ -708,7 +714,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                 !isAvailable && styles.disabledText,
               ]}
             >
-              Audio
+              {t('providerProfile.audio')}
             </Text>
             <Text
               style={[
@@ -721,7 +727,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                 rates.perMinute?.audio ??
                 rates.audio ??
                 3}
-              /min
+              {t('providerProfile.perMin')}
             </Text>
           </TouchableOpacity>
 
@@ -748,7 +754,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                 !isAvailable && styles.disabledText,
               ]}
             >
-              Video
+              {t('providerProfile.video')}
             </Text>
             <Text
               style={[
@@ -761,7 +767,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                 rates.perMinute?.video ??
                 rates.video ??
                 3}
-              /min
+              {t('providerProfile.perMin')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -770,7 +776,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           <View style={styles.unavailableNotice}>
             <VectorIcon name="information-circle" size={16} color={COLORS.warning} />
             <Text style={styles.unavailableText}>
-              Provider is {currentProvider.consultationStatus}. Audio and video calls unavailable, but you can still chat!
+              {t('providerProfile.unavailableNotice', { status: currentProvider.consultationStatus })}
             </Text>
           </View>
         )}
@@ -779,7 +785,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           <View style={styles.tipContainer}>
             <VectorIcon name="bulb" size={16} color={COLORS.primary} />
             <Text style={styles.tipText}>
-              💡 Start with a free chat to get to know {currentProvider.fullName.split(' ')[0]} before booking a paid consultation.
+              {t('providerProfile.tipText', { name: currentProvider.fullName.split(' ')[0] })}
             </Text>
           </View>
         )}
@@ -869,7 +875,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   };
 
   if (loading && !currentProvider) {
-    return <LoadingSpinner overlay text="Loading provider profile..." />;
+    return <LoadingSpinner overlay text={t('providerProfile.loading')} />;
   }
 
   if (error) {
@@ -892,17 +898,17 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             />
           </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>Provider Details</Text>
+          <Text style={styles.headerTitle}>{t('providerProfile.providerDetails')}</Text>
 
           <View style={styles.shareButton} />
         </View>
 
         <View style={styles.errorContainer}>
           <VectorIcon name="alert-circle" size={48} color={COLORS.error} />
-          <Text style={styles.errorTitle}>Error Loading Profile</Text>
+          <Text style={styles.errorTitle}>{t('providerProfile.errorLoadingProfile')}</Text>
           <Text style={styles.errorMessage}>{error}</Text>
           <Button
-            title="Try Again"
+            title={t('common.tryAgain')}
             onPress={loadProviderData}
             style={styles.retryButton}
           />
@@ -931,19 +937,19 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             />
           </TouchableOpacity>
 
-          <Text style={styles.headerTitle}>Provider Details</Text>
+          <Text style={styles.headerTitle}>{t('providerProfile.providerDetails')}</Text>
 
           <View style={styles.shareButton} />
         </View>
 
         <View style={styles.errorContainer}>
           <VectorIcon name="person" size={48} color={COLORS.textSecondary} />
-          <Text style={styles.errorTitle}>Provider Not Found</Text>
+          <Text style={styles.errorTitle}>{t('providerProfile.providerNotFound')}</Text>
           <Text style={styles.errorMessage}>
-            The provider you're looking for could not be found.
+            {t('providerProfile.providerNotFoundMessage')}
           </Text>
           <Button
-            title="Go Back"
+            title={t('common.goBack')}
             onPress={() => navigation.goBack()}
             style={styles.retryButton}
           />
@@ -997,7 +1003,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                 style={styles.alertButton}
                 onPress={() => setShowAlert(false)}
               >
-                <Text style={styles.alertButtonText}>OK</Text>
+                <Text style={styles.alertButtonText}>{t('common.ok')}</Text>
               </TouchableOpacity>
             </View>
           </View>

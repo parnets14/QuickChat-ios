@@ -8,6 +8,7 @@ import {
   StatusBar,
   Platform,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import { COLORS, SPACING, FONT_SIZES } from '../../config/constants';
 
@@ -17,6 +18,7 @@ const OutgoingCallScreen = ({
   connectionState = 'new', // 'new', 'connecting', 'connected'
   onEndCall,
 }) => {
+  const { t } = useTranslation();
   const [pulseAnim] = useState(new Animated.Value(1));
   const [callingDots, setCallingDots] = useState('.');
 
@@ -52,11 +54,11 @@ const OutgoingCallScreen = ({
   const getStatusText = () => {
     switch (connectionState) {
       case 'new':
-        return `Calling${callingDots}`;
+        return `${t('callComponents.calling')}${callingDots}`;
       case 'connecting':
-        return `Ringing${callingDots}`;
+        return `${t('callComponents.ringing')}${callingDots}`;
       default:
-        return `Calling${callingDots}`;
+        return `${t('callComponents.calling')}${callingDots}`;
     }
   };
 
@@ -91,7 +93,7 @@ const OutgoingCallScreen = ({
           <View style={styles.endCallIconCircle}>
             <VectorIcon name="call-end" size={32} color={COLORS.textLight} />
           </View>
-          <Text style={styles.endCallLabel}>End Call</Text>
+          <Text style={styles.endCallLabel}>{t('callComponents.endCall')}</Text>
         </TouchableOpacity>
       </View>
     </View>

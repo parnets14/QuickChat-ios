@@ -105,7 +105,7 @@ const HomeScreenModern = ({ navigation }) => {
       id: 1, 
       name: 'Legal Advice', 
       icon: '⚖️', 
-      gradient: ['#667eea', '#764ba2'],
+      gradient: ['#0866FF', '#764ba2'],
       count: '2.5K+',
       description: 'Expert legal consultation'
     },
@@ -158,7 +158,7 @@ const HomeScreenModern = ({ navigation }) => {
       title: 'AI Match', 
       subtitle: 'Smart expert matching', 
       icon: '🤖', 
-      gradient: ['#667eea', '#764ba2'],
+      gradient: ['#0866FF', '#764ba2'],
       action: () => navigation.navigate('Search', { aiMatch: true })
     },
     { 
@@ -283,7 +283,7 @@ const HomeScreenModern = ({ navigation }) => {
             icon: '💬', 
             label: 'Total Chats', 
             value: stats.totalConsultations, 
-            gradient: ['#667eea', '#764ba2'],
+            gradient: ['#0866FF', '#764ba2'],
             progress: 75 
           },
           { 
@@ -472,8 +472,8 @@ const HomeScreenModern = ({ navigation }) => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={['#667eea', '#764ba2']}
-            tintColor="#667eea"
+            colors={['#0866FF', '#764ba2']}
+            tintColor="#0866FF"
           />
         }
         onScroll={Animated.event(
@@ -526,10 +526,10 @@ const styles = StyleSheet.create({
   orb1: {
     width: 200,
     height: 200,
-    backgroundColor: '#667eea',
+    backgroundColor: '#0866FF',
     top: -50,
     right: -50,
-    shadowColor: '#667eea',
+    shadowColor: '#0866FF',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.8,
     shadowRadius: 50,
@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#667eea',
+    backgroundColor: '#0866FF',
     borderRadius: 2,
   },
 
@@ -763,7 +763,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.lg,
   },
   aiIndicator: {
-    backgroundColor: '#667eea',
+    backgroundColor: '#0866FF',
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
     borderRadius: BORDER_RADIUS.full,
@@ -827,7 +827,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 3,
-    backgroundColor: '#667eea',
+    backgroundColor: '#0866FF',
     borderRadius: 2,
   },
 
@@ -838,7 +838,7 @@ const styles = StyleSheet.create({
   },
   seeAllText: {
     fontSize: FONT_SIZES.sm,
-    color: '#667eea',
+    color: '#0866FF',
     fontWeight: '600',
   },
   categoriesContent: {
@@ -893,7 +893,7 @@ const styles = StyleSheet.create({
   },
   categoryCount: {
     fontSize: FONT_SIZES.xs,
-    color: '#667eea',
+    color: '#0866FF',
     fontWeight: '600',
   },
   shimmerOverlay: {

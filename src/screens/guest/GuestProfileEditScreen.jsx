@@ -30,8 +30,10 @@ import { updateUser } from '../../store/actions/authActions';
 import { setGuest } from '../../store/slices/authSlice';
 import VectorIcon from '../../components/common/VectorIcon';
 import { apiService } from '../../services/api';
+import { useTranslation } from 'react-i18next';
 
 const GuestProfileEditScreen = () => {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const dispatch = useDispatch();
   const user = useSelector(selectUser);

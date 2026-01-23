@@ -45,8 +45,10 @@ import {
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import VectorIcon from '../../components/common/VectorIcon';
+import { useTranslation } from 'react-i18next';
 
 const WalletScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
 
   // Selectors
@@ -137,12 +139,12 @@ const WalletScreen = ({ navigation }) => {
 
   const handleAddMoney = async () => {
     if (!addMoneyAmount || parseFloat(addMoneyAmount) < 100) {
-      Alert.alert('Invalid Amount', 'Minimum recharge amount is ₹100');
+      Alert.alert(t('wallet.invalidAmount'), t('wallet.minimumRechargeAmount'));
       return;
     }
 
     if (parseFloat(addMoneyAmount) > 50000) {
-      Alert.alert('Invalid Amount', 'Maximum recharge amount is ₹50,000');
+      Alert.alert(t('wallet.invalidAmount'), t('wallet.maximumRechargeAmount'));
       return;
     }
 
@@ -158,7 +160,7 @@ const WalletScreen = ({ navigation }) => {
       );
 
       if (result.success) {
-        Alert.alert('Success', result.message);
+        Alert.alert(t('common.success'), result.message);
         setAddMoneyAmount('');
         await loadWalletData();
 
@@ -173,8 +175,8 @@ const WalletScreen = ({ navigation }) => {
     } catch (error) {
       console.error('❌ Payment error:', error);
       Alert.alert(
-        'Payment Failed',
-        error.message || 'Failed to add money to wallet',
+        t('wallet.paymentFailed'),
+        error.message || t('wallet.failedToAddMoney'),
       );
     } finally {
       setSubmitting(false);
@@ -183,14 +185,14 @@ const WalletScreen = ({ navigation }) => {
 
   const handleWithdrawal = async () => {
     if (!withdrawAmount || parseFloat(withdrawAmount) < 100) {
-      Alert.alert('Invalid Amount', 'Minimum withdrawal amount is ₹100');
+      Alert.alert(t('wallet.invalidAmount'), t('wallet.minimumWithdrawalAmount'));
       return;
     }
 
     if (parseFloat(withdrawAmount) > stats.walletBalance) {
       Alert.alert(
-        'Insufficient Balance',
-        'Withdrawal amount cannot exceed wallet balance',
+        t('wallet.insufficientBalance'),
+        t('wallet.withdrawalExceedsBalance'),
       );
       return;
     }
@@ -198,17 +200,17 @@ const WalletScreen = ({ navigation }) => {
     // Check if bank details are available
     if (!user?.bankDetails || !user.bankDetails.accountNumber) {
       Alert.alert(
-        'Bank Details Required',
-        'Please add your bank details first to request withdrawal.',
+        t('wallet.bankDetailsRequired'),
+        t('wallet.addBankDetailsFirst'),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: 'Add Bank Details',
+            text: t('wallet.addBankDetails'),
             onPress: () => {
               // Navigate to bank details screen or show modal
               Alert.alert(
-                'Feature Coming Soon',
-                'Bank details management will be available soon.',
+                t('wallet.featureComingSoon'),
+                t('wallet.bankDetailsManagementSoon'),
               );
             },
           },
@@ -231,8 +233,8 @@ const WalletScreen = ({ navigation }) => {
 
       if (result.success) {
         Alert.alert(
-          'Success',
-          `${result.message}\n\nEstimated time: ${result.estimatedTime}`,
+          t('common.success'),
+          `${result.message}\n\n${t('wallet.estimatedTime')}: ${result.estimatedTime}`,
         );
         setWithdrawAmount('');
         await loadWalletData();
@@ -241,8 +243,8 @@ const WalletScreen = ({ navigation }) => {
     } catch (error) {
       console.error('❌ Withdrawal error:', error);
       Alert.alert(
-        'Withdrawal Failed',
-        error.message || 'Failed to process withdrawal request',
+        t('wallet.withdrawalFailed'),
+        error.message || t('wallet.failedToProcessWithdrawal'),
       );
     } finally {
       setSubmitting(false);
@@ -283,11 +285,11 @@ const WalletScreen = ({ navigation }) => {
 
   const formatTransactionDescription = transaction => {
     if (transaction.type === 'withdrawal') {
-      return `Bank Transfer - ${
-        transaction.description?.split(' - ')[1] || 'Bank Account'
+      return `${t('wallet.bankTransfer')} - ${
+        transaction.description?.split(' - ')[1] || t('wallet.bankAccount')
       }`;
     }
-    return transaction.description || 'Transaction';
+    return transaction.description || t('wallet.transaction');
   };
 
   const renderTransactionItem = ({ item }) => {
@@ -405,11 +407,11 @@ const WalletScreen = ({ navigation }) => {
       <View style={styles.overviewGrid}>
         {/* Quick Stats */}
         <View style={styles.quickStatsCard}>
-          <Text style={styles.cardTitle}>Quick Stats</Text>
+          <Text style={styles.cardTitle}>{t('wallet.quickStats')}</Text>
           <View style={styles.quickStatsGrid}>
             <View style={styles.quickStatItem}>
               <VectorIcon name="trending-up" size={16} color="#10B981" />
-              <Text style={styles.quickStatLabel}>Total Earnings</Text>
+              <Text style={styles.quickStatLabel}>{t('wallet.totalEarnings')}</Text>
               <Text style={styles.quickStatValue}>
                 ₹{stats.totalEarnings.toLocaleString()}
               </Text>
@@ -417,7 +419,7 @@ const WalletScreen = ({ navigation }) => {
 
             <View style={styles.quickStatItem}>
               <VectorIcon name="calendar" size={16} color="#3B82F6" />
-              <Text style={styles.quickStatLabel}>This Month</Text>
+              <Text style={styles.quickStatLabel}>{t('wallet.thisMonth')}</Text>
               <Text style={styles.quickStatValue}>
                 ₹{stats.thisMonth.toLocaleString()}
               </Text>
@@ -425,7 +427,7 @@ const WalletScreen = ({ navigation }) => {
 
             <View style={styles.quickStatItem}>
               <VectorIcon name="wallet" size={16} color="#6366F1" />
-              <Text style={styles.quickStatLabel}>Available Balance</Text>
+              <Text style={styles.quickStatLabel}>{t('wallet.availableBalance')}</Text>
               <Text style={styles.quickStatValue}>
                 ₹{stats.walletBalance.toLocaleString()}
               </Text>
@@ -433,7 +435,7 @@ const WalletScreen = ({ navigation }) => {
 
             <View style={styles.quickStatItem}>
               <VectorIcon name="arrow-down" size={16} color="#EF4444" />
-              <Text style={styles.quickStatLabel}>Total Spent</Text>
+              <Text style={styles.quickStatLabel}>{t('wallet.totalSpent')}</Text>
               <Text style={styles.quickStatValue}>
                 ₹{stats.totalSpent.toLocaleString()}
               </Text>
@@ -443,7 +445,7 @@ const WalletScreen = ({ navigation }) => {
 
         {/* Recent Transactions */}
         <View style={styles.recentTransactionsCard}>
-          <Text style={styles.cardTitle}>Recent Transactions</Text>
+          <Text style={styles.cardTitle}>{t('wallet.recentTransactions')}</Text>
           {(transactions?.length || 0) === 0 ? (
             <View style={styles.emptyState}>
               <VectorIcon
@@ -451,7 +453,7 @@ const WalletScreen = ({ navigation }) => {
                 size={32}
                 color={COLORS.textSecondary}
               />
-              <Text style={styles.emptyStateText}>No transactions yet</Text>
+              <Text style={styles.emptyStateText}>{t('wallet.noTransactions')}</Text>
             </View>
           ) : (
             <FlatList
@@ -472,22 +474,22 @@ const WalletScreen = ({ navigation }) => {
         <View style={styles.cardHeader}>
           <VectorIcon name="add" size={24} color="#3B82F6" />
           <View style={styles.cardHeaderText}>
-            <Text style={styles.cardTitle}>Add Money to Wallet</Text>
+            <Text style={styles.cardTitle}>{t('wallet.addMoneyToWallet')}</Text>
             <Text style={styles.cardSubtitle}>
-              Recharge your wallet for consultations
+              {t('wallet.rechargeWalletForConsultations')}
             </Text>
           </View>
         </View>
 
         <View style={styles.balanceDisplay}>
-          <Text style={styles.balanceLabel}>Current Balance</Text>
+          <Text style={styles.balanceLabel}>{t('wallet.currentBalance')}</Text>
           <Text style={styles.balanceAmount}>
             ₹{stats.walletBalance.toLocaleString()}
           </Text>
         </View>
 
         <View style={styles.inputSection}>
-          <Text style={styles.inputLabel}>Amount to Add</Text>
+          <Text style={styles.inputLabel}>{t('wallet.amountToAdd')}</Text>
           <View style={styles.inputContainer}>
             <VectorIcon
               name="wallet"
@@ -499,12 +501,12 @@ const WalletScreen = ({ navigation }) => {
               style={styles.textInput}
               value={addMoneyAmount}
               onChangeText={setAddMoneyAmount}
-              placeholder="Enter amount"
+              placeholder={t('wallet.enterAmount')}
               keyboardType="numeric"
               placeholderTextColor={COLORS.textSecondary}
             />
           </View>
-          <Text style={styles.inputHint}>Minimum: ₹100 | Maximum: ₹50,000</Text>
+          <Text style={styles.inputHint}>{t('wallet.minMaxRecharge')}</Text>
         </View>
 
         {/* Quick Amount Buttons */}
@@ -523,13 +525,12 @@ const WalletScreen = ({ navigation }) => {
         <View style={styles.infoBox}>
           <VectorIcon name="info" size={16} color="#3B82F6" />
           <Text style={styles.infoText}>
-            Currently using manual recharge. PhonePe integration will be added
-            soon for seamless payments.
+            {t('wallet.manualRechargeInfo')}
           </Text>
         </View>
 
         <Button
-          title={submitting ? 'Processing...' : 'Add Money to Wallet'}
+          title={submitting ? t('wallet.processing') : t('wallet.addMoneyToWallet')}
           onPress={handleAddMoney}
           disabled={
             submitting || !addMoneyAmount || parseFloat(addMoneyAmount) < 100
@@ -547,22 +548,22 @@ const WalletScreen = ({ navigation }) => {
         <View style={styles.cardHeader}>
           <VectorIcon name="send" size={24} color="#10B981" />
           <View style={styles.cardHeaderText}>
-            <Text style={styles.cardTitle}>Withdraw Funds</Text>
+            <Text style={styles.cardTitle}>{t('wallet.withdrawFunds')}</Text>
             <Text style={styles.cardSubtitle}>
-              Transfer money to your bank account
+              {t('wallet.transferToBankAccount')}
             </Text>
           </View>
         </View>
 
         <View style={styles.balanceDisplay}>
-          <Text style={styles.balanceLabel}>Current Wallet Balance</Text>
+          <Text style={styles.balanceLabel}>{t('wallet.currentWalletBalance')}</Text>
           <Text style={styles.balanceAmount}>
             ₹{stats.walletBalance.toLocaleString()}
           </Text>
         </View>
 
         <View style={styles.inputSection}>
-          <Text style={styles.inputLabel}>Amount to Withdraw</Text>
+          <Text style={styles.inputLabel}>{t('wallet.amountToWithdraw')}</Text>
           <View style={styles.inputContainer}>
             <VectorIcon
               name="wallet"
@@ -574,16 +575,16 @@ const WalletScreen = ({ navigation }) => {
               style={styles.textInput}
               value={withdrawAmount}
               onChangeText={setWithdrawAmount}
-              placeholder="Enter amount"
+              placeholder={t('wallet.enterAmount')}
               keyboardType="numeric"
               placeholderTextColor={COLORS.textSecondary}
             />
           </View>
-          <Text style={styles.inputHint}>Minimum withdrawal: ₹100</Text>
+          <Text style={styles.inputHint}>{t('wallet.minimumWithdrawalHint')}</Text>
         </View>
 
         <View style={styles.inputSection}>
-          <Text style={styles.inputLabel}>Bank Account</Text>
+          <Text style={styles.inputLabel}>{t('wallet.bankAccount')}</Text>
           <View style={styles.bankDetailsContainer}>
             <VectorIcon name="card" size={20} color={COLORS.textSecondary} />
             {user?.bankDetails?.accountNumber ? (
@@ -593,7 +594,7 @@ const WalletScreen = ({ navigation }) => {
               </Text>
             ) : (
               <Text style={styles.noBankDetailsText}>
-                No bank account added. Please add bank details in your profile.
+                {t('wallet.noBankAccountAdded')}
               </Text>
             )}
           </View>
@@ -602,13 +603,12 @@ const WalletScreen = ({ navigation }) => {
         <View style={styles.infoBox}>
           <VectorIcon name="info" size={16} color="#3B82F6" />
           <Text style={styles.infoText}>
-            All withdrawal requests require admin approval and are processed
-            within 2-3 business days.
+            {t('wallet.withdrawalProcessInfo')}
           </Text>
         </View>
 
         <Button
-          title={submitting ? 'Processing...' : 'Request Withdrawal'}
+          title={submitting ? t('wallet.processing') : t('wallet.requestWithdrawal')}
           onPress={handleWithdrawal}
           disabled={
             submitting ||
@@ -626,7 +626,7 @@ const WalletScreen = ({ navigation }) => {
   const renderWithdrawals = () => (
     <View style={styles.tabContent}>
       <View style={styles.withdrawalsCard}>
-        <Text style={styles.cardTitle}>Withdrawal History</Text>
+        <Text style={styles.cardTitle}>{t('wallet.withdrawalHistory')}</Text>
 
         {(withdrawalHistory?.length || 0) === 0 ? (
           <View style={styles.emptyState}>
@@ -635,7 +635,7 @@ const WalletScreen = ({ navigation }) => {
               size={32}
               color={COLORS.textSecondary}
             />
-            <Text style={styles.emptyStateText}>No withdrawals yet</Text>
+            <Text style={styles.emptyStateText}>{t('wallet.noWithdrawals')}</Text>
           </View>
         ) : (
           <FlatList
@@ -655,7 +655,7 @@ const WalletScreen = ({ navigation }) => {
         <VectorIcon name="download" size={20} color="#6366F1" />
         <View style={styles.withdrawalDetails}>
           <Text style={styles.withdrawalBank}>
-            {item.bankDetails?.bankName || 'Unknown Bank'} ****
+            {item.bankDetails?.bankName || t('wallet.unknownBank')} ****
             {item.bankDetails?.accountNumber?.slice(-4) || '0000'}
           </Text>
           <Text style={styles.withdrawalDate}>
@@ -678,7 +678,7 @@ const WalletScreen = ({ navigation }) => {
                 getWithdrawalStatusTextStyle(item.status),
               ]}
             >
-              {item.status || 'pending'}
+              {item.status || t('wallet.pending')}
             </Text>
           </View>
         </View>
@@ -715,14 +715,14 @@ const WalletScreen = ({ navigation }) => {
   const renderGuestWallet = () => (
     <View style={styles.guestWallet}>
       <View style={styles.guestBalanceCard}>
-        <Text style={styles.guestBalanceLabel}>Guest Wallet Balance</Text>
+        <Text style={styles.guestBalanceLabel}>{t('wallet.guestWalletBalance')}</Text>
         <Text style={styles.guestBalanceAmount}>
           ₹{(balance || 0).toLocaleString()}
         </Text>
 
         <View style={styles.guestActions}>
           <Button
-            title="Add Funds"
+            title={t('wallet.addFunds')}
             onPress={() => setActiveTab('addmoney')}
             style={styles.guestActionButton}
           />
@@ -737,20 +737,20 @@ const WalletScreen = ({ navigation }) => {
     <View style={styles.tabContent}>
       <View style={styles.transactionsCard}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.cardTitle}>Transaction History</Text>
+          <Text style={styles.cardTitle}>{t('wallet.transactionHistory')}</Text>
           <TouchableOpacity>
-            <Text style={styles.seeAllText}>See All</Text>
+            <Text style={styles.seeAllText}>{t('wallet.seeAll')}</Text>
           </TouchableOpacity>
         </View>
 
         {loading && (transactions?.length || 0) === 0 ? (
-          <LoadingSpinner text="Loading transactions..." />
+          <LoadingSpinner text={t('wallet.loadingTransactions')} />
         ) : (transactions?.length || 0) === 0 ? (
           <View style={styles.emptyState}>
             <VectorIcon name="wallet" size={32} color={COLORS.textSecondary} />
-            <Text style={styles.emptyStateText}>No transactions yet</Text>
+            <Text style={styles.emptyStateText}>{t('wallet.noTransactions')}</Text>
             <Text style={styles.emptyStateSubtext}>
-              Your transaction history will appear here
+              {t('wallet.transactionHistoryAppear')}
             </Text>
           </View>
         ) : (
@@ -771,15 +771,15 @@ const WalletScreen = ({ navigation }) => {
       <View>
         <Text style={styles.headerTitle}>
           {isGuest
-            ? 'Guest Wallet'
+            ? t('wallet.guestWallet')
             : isProvider
-            ? 'Earnings & Wallet'
-            : 'Wallet'}
+            ? t('wallet.earningsAndWallet')
+            : t('wallet.wallet')}
         </Text>
         <Text style={styles.headerSubtitle}>
           {isProvider
-            ? 'Manage your earnings and transactions'
-            : 'Manage your wallet and transactions'}
+            ? t('wallet.manageEarningsTransactions')
+            : t('wallet.manageWalletTransactions')}
         </Text>
       </View>
     </View>
@@ -790,31 +790,31 @@ const WalletScreen = ({ navigation }) => {
       ? [
           {
             icon: 'trending-up',
-            label: 'Total Earnings',
+            label: t('wallet.totalEarnings'),
             value: stats.totalEarnings,
             color: 'green',
           },
           {
             icon: 'calendar',
-            label: 'This Month',
+            label: t('wallet.thisMonth'),
             value: stats.thisMonth,
             color: 'blue',
           },
           {
             icon: 'wallet',
-            label: 'Wallet Balance',
+            label: t('wallet.walletBalance'),
             value: stats.walletBalance,
             color: 'indigo',
           },
           {
             icon: 'arrow-down',
-            label: 'Total Spent',
+            label: t('wallet.totalSpent'),
             value: stats.totalSpent,
             color: 'red',
           },
           {
             icon: 'download',
-            label: 'Total Withdrawn',
+            label: t('wallet.totalWithdrawn'),
             value: stats.withdrawn,
             color: 'purple',
           },
@@ -822,13 +822,13 @@ const WalletScreen = ({ navigation }) => {
       : [
           {
             icon: 'wallet',
-            label: 'Wallet Balance',
+            label: t('wallet.walletBalance'),
             value: stats.walletBalance,
             color: 'indigo',
           },
           {
             icon: 'arrow-down',
-            label: 'Total Spent',
+            label: t('wallet.totalSpent'),
             value: stats.totalSpent,
             color: 'red',
           },
@@ -879,18 +879,18 @@ const WalletScreen = ({ navigation }) => {
   const renderTabs = () => {
     const tabs = isProvider
       ? [
-          { id: 'overview', label: 'Overview' },
-          { id: 'addmoney', label: 'Add Money' },
-          { id: 'withdraw', label: 'Withdraw' },
-          { id: 'transactions', label: 'Transactions' },
-          { id: 'withdrawals', label: 'Withdrawals' },
+          { id: 'overview', label: t('wallet.overview') },
+          { id: 'addmoney', label: t('wallet.addMoney') },
+          { id: 'withdraw', label: t('wallet.withdraw') },
+          { id: 'transactions', label: t('wallet.transactions') },
+          { id: 'withdrawals', label: t('wallet.withdrawals') },
         ]
       : isGuest
       ? []
       : [
-          { id: 'overview', label: 'Overview' },
-          { id: 'addmoney', label: 'Add Money' },
-          { id: 'transactions', label: 'Transactions' },
+          { id: 'overview', label: t('wallet.overview') },
+          { id: 'addmoney', label: t('wallet.addMoney') },
+          { id: 'transactions', label: t('wallet.transactions') },
         ];
 
     if (tabs.length === 0) return null;
@@ -955,7 +955,7 @@ const WalletScreen = ({ navigation }) => {
       </ScrollView>
 
       {/* Loading Overlay */}
-      {loading && <LoadingSpinner overlay text="Loading wallet..." />}
+      {loading && <LoadingSpinner overlay text={t('wallet.loadingWallet')} />}
     </SafeAreaView>
   );
 };

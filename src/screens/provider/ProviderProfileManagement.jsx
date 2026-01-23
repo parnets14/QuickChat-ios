@@ -32,8 +32,10 @@ import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import api from '../../services/api';
 import { API_BASE_URL } from '../../config/api';
+import { useTranslation } from 'react-i18next';
 
 const ProviderProfileManagement = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
   const tokens = useSelector(selectTokens);
@@ -152,13 +154,7 @@ const ProviderProfileManagement = ({ navigation }) => {
     const numericValue = parseFloat(value);
     const finalValue = isNaN(numericValue) ? 0 : Math.max(0, numericValue);
     
-    console.log('💰 Rate change:', {
-      type,
-      subType,
-      inputValue: value,
-      parsedValue: numericValue,
-      finalValue,
-    });
+
     
     setProfileData(prev => ({
       ...prev,
@@ -604,9 +600,9 @@ const ProviderProfileManagement = ({ navigation }) => {
         <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
       </TouchableOpacity>
       <View style={styles.headerContent}>
-        <Text style={styles.headerTitle}>Provider Profile</Text>
+        <Text style={styles.headerTitle}>{t('providerProfile.title')}</Text>
         <Text style={styles.headerSubtitle}>
-          Manage your professional profile
+          {t('providerProfile.subtitle')}
         </Text>
       </View>
       {/* Preview Profile Button */}
@@ -628,12 +624,12 @@ const ProviderProfileManagement = ({ navigation }) => {
 
   const renderProfileVisibility = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Profile Visibility</Text>
+      <Text style={styles.sectionTitle}>{t('providerProfile.profileVisibility')}</Text>
       <View style={styles.visibilityContainer}>
         <View style={styles.visibilityInfo}>
-          <Text style={styles.visibilityLabel}>Make Profile Public</Text>
+          <Text style={styles.visibilityLabel}>{t('providerProfile.makeProfilePublic')}</Text>
           <Text style={styles.visibilityDescription}>
-            Allow clients to find and contact you
+            {t('providerProfile.allowClientsToContact')}
           </Text>
         </View>
         <Switch
@@ -648,7 +644,7 @@ const ProviderProfileManagement = ({ navigation }) => {
 
   const renderBasicInfo = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Basic Information</Text>
+      <Text style={styles.sectionTitle}>{t('providerProfile.basicInformation')}</Text>
 
       {/* Profile Photo */}
       <View style={styles.photoContainer}>
@@ -668,7 +664,7 @@ const ProviderProfileManagement = ({ navigation }) => {
                 size={32}
                 color={COLORS.textSecondary}
               />
-              <Text style={styles.photoText}>Add Photo</Text>
+              <Text style={styles.photoText}>{t('providerProfile.addPhoto')}</Text>
             </View>
           )}
         </TouchableOpacity>
@@ -677,7 +673,7 @@ const ProviderProfileManagement = ({ navigation }) => {
       {/* Full Name */}
       <View style={styles.inputContainer}>
         <Text style={styles.inputLabel}>
-          Full Name <Text style={styles.required}>*</Text>
+          {t('providerProfile.fullName')} <Text style={styles.required}>*</Text>
         </Text>
         <TextInput
           style={[
@@ -691,7 +687,7 @@ const ProviderProfileManagement = ({ navigation }) => {
               setValidationErrors(prev => ({ ...prev, fullName: null }));
             }
           }}
-          placeholder="Enter your full name"
+          placeholder={t('providerProfile.enterFullName')}
           placeholderTextColor={COLORS.textSecondary}
         />
         {validationErrors.fullName && (
@@ -702,7 +698,7 @@ const ProviderProfileManagement = ({ navigation }) => {
       {/* Profession */}
       <View style={styles.inputContainer}>
         <Text style={styles.inputLabel}>
-          Profession <Text style={styles.required}>*</Text>
+          {t('providerProfile.profession')} <Text style={styles.required}>*</Text>
         </Text>
         <TextInput
           style={[
@@ -716,7 +712,7 @@ const ProviderProfileManagement = ({ navigation }) => {
               setValidationErrors(prev => ({ ...prev, profession: null }));
             }
           }}
-          placeholder="e.g., Software Developer, Doctor, Teacher"
+          placeholder={t('providerProfile.enterProfession')}
           placeholderTextColor={COLORS.textSecondary}
         />
         {validationErrors.profession && (
@@ -727,7 +723,7 @@ const ProviderProfileManagement = ({ navigation }) => {
       {/* Bio */}
       <View style={styles.inputContainer}>
         <Text style={styles.inputLabel}>
-          Bio <Text style={styles.required}>*</Text>
+          {t('providerProfile.bio')} <Text style={styles.required}>*</Text>
           <Text style={styles.charCount}>
             {' '}
             ({profileData.bio.length} characters)
@@ -746,7 +742,7 @@ const ProviderProfileManagement = ({ navigation }) => {
               setValidationErrors(prev => ({ ...prev, bio: null }));
             }
           }}
-          placeholder="Tell clients about yourself and your expertise... (minimum 50 characters)"
+          placeholder={t('providerProfile.enterBio')}
           placeholderTextColor={COLORS.textSecondary}
           multiline
           numberOfLines={4}
@@ -771,12 +767,12 @@ const ProviderProfileManagement = ({ navigation }) => {
 
       {/* Experience */}
       <View style={styles.inputContainer}>
-        <Text style={styles.inputLabel}>Experience</Text>
+        <Text style={styles.inputLabel}>{t('providerProfile.experience')}</Text>
         <TextInput
           style={[styles.textInput, styles.textArea]}
           value={profileData.experience}
           onChangeText={value => handleInputChange('experience', value)}
-          placeholder="Describe your professional experience..."
+          placeholder={t('providerProfile.enterExperience')}
           placeholderTextColor={COLORS.textSecondary}
           multiline
           numberOfLines={3}
@@ -790,7 +786,7 @@ const ProviderProfileManagement = ({ navigation }) => {
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>
-          Skills & Expertise <Text style={styles.required}>*</Text>
+          {t('providerProfile.skillsExpertise')} <Text style={styles.required}>*</Text>
         </Text>
         <TouchableOpacity
           style={styles.addButton}
@@ -818,7 +814,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           </View>
         ))}
         {profileData.skills.length === 0 && (
-          <Text style={styles.emptyText}>No skills added yet - tap + to add</Text>
+          <Text style={styles.emptyText}>{t('providerProfile.noSkillsAdded')}</Text>
         )}
       </View>
       {validationErrors.skills && (
@@ -831,7 +827,7 @@ const ProviderProfileManagement = ({ navigation }) => {
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>
-          Languages Known <Text style={styles.required}>*</Text>
+          {t('providerProfile.languagesKnown')} <Text style={styles.required}>*</Text>
         </Text>
         <TouchableOpacity
           style={styles.addButton}
@@ -859,7 +855,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           </View>
         ))}
         {profileData.languagesKnown.length === 0 && (
-          <Text style={styles.emptyText}>No languages added yet - tap + to add</Text>
+          <Text style={styles.emptyText}>{t('providerProfile.noLanguagesAdded')}</Text>
         )}
       </View>
       {validationErrors.languagesKnown && (
@@ -871,10 +867,10 @@ const ProviderProfileManagement = ({ navigation }) => {
   const renderConsultationModes = () => (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>
-        Advise Modes <Text style={styles.required}>*</Text>
+        {t('providerProfile.adviseModes')} <Text style={styles.required}>*</Text>
       </Text>
       <Text style={styles.sectionDescription}>
-        Click cards to toggle on/off (at least one required)
+        {t('providerProfile.adviseModesDescription')}
       </Text>
       {validationErrors.consultationModes && (
         <Text style={styles.errorText}>
@@ -918,8 +914,8 @@ const ProviderProfileManagement = ({ navigation }) => {
             />
           </View>
           <View style={styles.modeInfo}>
-            <Text style={styles.modeLabel}>Chat Advise</Text>
-            <Text style={styles.modeDescription}>Text-based messaging</Text>
+            <Text style={styles.modeLabel}>{t('providerProfile.chatAdvise')}</Text>
+            <Text style={styles.modeDescription}>{t('providerProfile.textBasedMessaging')}</Text>
           </View>
           {profileData.consultationModes.chat && (
             <VectorIcon name="checkmark-circle" size={24} color="#3B82F6" />
@@ -963,8 +959,8 @@ const ProviderProfileManagement = ({ navigation }) => {
             />
           </View>
           <View style={styles.modeInfo}>
-            <Text style={styles.modeLabel}>Audio Call</Text>
-            <Text style={styles.modeDescription}>Voice advise</Text>
+            <Text style={styles.modeLabel}>{t('providerProfile.audioCall')}</Text>
+            <Text style={styles.modeDescription}>{t('providerProfile.voiceAdvise')}</Text>
           </View>
           {profileData.consultationModes.audio && (
             <VectorIcon name="checkmark-circle" size={24} color="#10B981" />
@@ -1008,8 +1004,8 @@ const ProviderProfileManagement = ({ navigation }) => {
             />
           </View>
           <View style={styles.modeInfo}>
-            <Text style={styles.modeLabel}>Video Call</Text>
-            <Text style={styles.modeDescription}>Face-to-face advise</Text>
+            <Text style={styles.modeLabel}>{t('providerProfile.videoCall')}</Text>
+            <Text style={styles.modeDescription}>{t('providerProfile.faceToFaceAdvise')}</Text>
           </View>
           {profileData.consultationModes.video && (
             <VectorIcon name="checkmark-circle" size={24} color="#8B5CF6" />
@@ -1021,11 +1017,11 @@ const ProviderProfileManagement = ({ navigation }) => {
 
   const renderRates = () => (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Advise Rates</Text>
+      <Text style={styles.sectionTitle}>{t('providerProfile.adviseRates')}</Text>
 
       {/* Default Charge Type */}
       <View style={styles.chargeTypeContainer}>
-        <Text style={styles.inputLabel}>Default Display Rate</Text>
+        <Text style={styles.inputLabel}>{t('providerProfile.defaultDisplayRate')}</Text>
         <View style={styles.chargeTypeButtons}>
           <TouchableOpacity
             style={[
@@ -1047,7 +1043,7 @@ const ProviderProfileManagement = ({ navigation }) => {
                   styles.chargeTypeTextActive,
               ]}
             >
-              ⏱️ Per Minute
+              {t('providerProfile.perMinute')}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1070,13 +1066,12 @@ const ProviderProfileManagement = ({ navigation }) => {
                   styles.chargeTypeTextActive,
               ]}
             >
-              🕐 Per Hour
+              {t('providerProfile.perHour')}
             </Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.rateHint}>
-          This is the default rate shown to users. You can set rates for all
-          types below.
+          {t('providerProfile.defaultRateDescription')}
         </Text>
       </View>
 
@@ -1089,9 +1084,9 @@ const ProviderProfileManagement = ({ navigation }) => {
           ]}
         >
           <View style={styles.rateCardHeader}>
-            <Text style={styles.rateCardTitle}>💬 Chat Rate (₹)</Text>
+            <Text style={styles.rateCardTitle}>{t('providerProfile.chatRate')}</Text>
             <View style={styles.freeTag}>
-              <Text style={styles.freeTagText}>FREE</Text>
+              <Text style={styles.freeTagText}>{t('providerProfile.free')}</Text>
             </View>
           </View>
           <View style={styles.inputContainer}>
@@ -1104,7 +1099,7 @@ const ProviderProfileManagement = ({ navigation }) => {
               placeholderTextColor={COLORS.textSecondary}
             />
             <Text style={styles.rateHint}>
-              Chat advise is always free for users
+              {t('providerProfile.chatAdviseFree')}
             </Text>
           </View>
         </View>
@@ -1129,15 +1124,15 @@ const ProviderProfileManagement = ({ navigation }) => {
           ]}
         >
           <View style={styles.rateCardHeader}>
-            <Text style={styles.rateCardTitle}>⏱️ Per-Minute Rates</Text>
+            <Text style={styles.rateCardTitle}>{t('providerProfile.perMinuteRates')}</Text>
             {profileData.rates.defaultChargeType === 'per-minute' && (
               <View style={styles.defaultTag}>
-                <Text style={styles.defaultTagText}>DEFAULT</Text>
+                <Text style={styles.defaultTagText}>{t('providerProfile.default')}</Text>
               </View>
             )}
           </View>
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>Audio & Video Call (₹/minute)</Text>
+            <Text style={styles.inputLabel}>{t('providerProfile.audioVideoCallPerMinute')}</Text>
             <TextInput
               style={styles.textInput}
               value={profileData.rates.perMinute.audioVideo.toString()}
@@ -1174,15 +1169,15 @@ const ProviderProfileManagement = ({ navigation }) => {
           ]}
         >
           <View style={styles.rateCardHeader}>
-            <Text style={styles.rateCardTitle}>🕐 Per-Hour Rates</Text>
+            <Text style={styles.rateCardTitle}>{t('providerProfile.perHourRates')}</Text>
             {profileData.rates.defaultChargeType === 'per-hour' && (
               <View style={styles.defaultTag}>
-                <Text style={styles.defaultTagText}>DEFAULT</Text>
+                <Text style={styles.defaultTagText}>{t('providerProfile.default')}</Text>
               </View>
             )}
           </View>
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>Audio & Video Call (₹/hour)</Text>
+            <Text style={styles.inputLabel}>{t('providerProfile.audioVideoCallPerHour')}</Text>
             <TextInput
               style={styles.textInput}
               value={profileData.rates.perHour.audioVideo.toString()}
@@ -1202,39 +1197,38 @@ const ProviderProfileManagement = ({ navigation }) => {
 
       {/* Pricing Tips */}
       <View style={styles.pricingTips}>
-        <Text style={styles.pricingTipsTitle}>💡 Unified Pricing Strategy</Text>
+        <Text style={styles.pricingTipsTitle}>{t('providerProfile.pricingStrategy')}</Text>
         <View style={styles.pricingTipsGrid}>
           <View style={styles.pricingTip}>
-            <Text style={styles.pricingTipTitle}>Per-Minute Pricing:</Text>
+            <Text style={styles.pricingTipTitle}>{t('providerProfile.perMinutePricing')}</Text>
             <Text style={styles.pricingTipText}>
-              • Quick consultations (5-30 minutes)
+              {t('providerProfile.quickConsultations')}
             </Text>
-            <Text style={styles.pricingTipText}>• ₹5-50 per minute</Text>
-            <Text style={styles.pricingTipText}>• Good for beginners</Text>
-            <Text style={styles.pricingTipText}>• Easy for users to try</Text>
+            <Text style={styles.pricingTipText}>{t('providerProfile.perMinuteRange')}</Text>
+            <Text style={styles.pricingTipText}>{t('providerProfile.goodForBeginners')}</Text>
+            <Text style={styles.pricingTipText}>{t('providerProfile.easyToTry')}</Text>
           </View>
           <View style={styles.pricingTip}>
-            <Text style={styles.pricingTipTitle}>Per-Hour Pricing:</Text>
+            <Text style={styles.pricingTipTitle}>{t('providerProfile.perHourPricing')}</Text>
             <Text style={styles.pricingTipText}>
-              • Detailed sessions (1+ hours)
+              {t('providerProfile.detailedSessions')}
             </Text>
-            <Text style={styles.pricingTipText}>• ₹300-3000 per hour</Text>
-            <Text style={styles.pricingTipText}>• Better for experts</Text>
+            <Text style={styles.pricingTipText}>{t('providerProfile.perHourRange')}</Text>
+            <Text style={styles.pricingTipText}>{t('providerProfile.betterForExperts')}</Text>
             <Text style={styles.pricingTipText}>
-              • Higher earning potential
+              {t('providerProfile.higherEarningPotential')}
             </Text>
           </View>
         </View>
         <View style={styles.currentModeInfo}>
           <Text style={styles.currentModeText}>
-            💡 Unified Pricing: Audio and video calls now have the same rate,
-            making it simpler for users to understand your pricing.
+            {t('providerProfile.unifiedPricingInfo')}
           </Text>
           <Text style={styles.currentModeText}>
-            Current Mode:{' '}
+            {t('providerProfile.currentMode')}{' '}
             {profileData.rates.defaultChargeType === 'per-minute'
-              ? '⏱️ Per-Minute Pricing'
-              : '🕐 Per-Hour Pricing'}
+              ? t('providerProfile.perMinutePricingMode')
+              : t('providerProfile.perHourPricingMode')}
           </Text>
         </View>
       </View>
@@ -1244,7 +1238,7 @@ const ProviderProfileManagement = ({ navigation }) => {
   const renderDocuments = () => (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Professional Documents</Text>
+        <Text style={styles.sectionTitle}>{t('providerProfile.professionalDocuments')}</Text>
         <TouchableOpacity
           style={styles.addButton}
           onPress={() => setShowDocumentModal(true)}
@@ -1254,8 +1248,7 @@ const ProviderProfileManagement = ({ navigation }) => {
       </View>
 
       <Text style={styles.sectionDescription}>
-        Upload certificates, licenses, degrees, or other professional documents
-        to build trust with clients.
+        {t('providerProfile.documentsDescription')}
       </Text>
 
       <View style={styles.documentsContainer}>
@@ -1277,7 +1270,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           </View>
         ))}
         {profileData.documents.length === 0 && (
-          <Text style={styles.emptyText}>No documents uploaded yet</Text>
+          <Text style={styles.emptyText}>{t('providerProfile.noDocumentsUploaded')}</Text>
         )}
       </View>
     </View>
@@ -1306,7 +1299,7 @@ const ProviderProfileManagement = ({ navigation }) => {
       {/* Save Button */}
       <View style={styles.saveButtonContainer}>
         <Button
-          title="Save Provider Profile"
+          title={t('providerProfile.saveProviderProfile')}
           onPress={handleSaveProfile}
           loading={loading}
           style={styles.saveButton}
@@ -1322,12 +1315,12 @@ const ProviderProfileManagement = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Add Skill</Text>
+            <Text style={styles.modalTitle}>{t('providerProfile.addSkill')}</Text>
             <TextInput
               style={styles.textInput}
               value={newSkill}
               onChangeText={setNewSkill}
-              placeholder="Enter skill name"
+              placeholder={t('providerProfile.enterSkillName')}
               placeholderTextColor={COLORS.textSecondary}
               autoFocus
             />
@@ -1357,12 +1350,12 @@ const ProviderProfileManagement = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Add Language</Text>
+            <Text style={styles.modalTitle}>{t('providerProfile.addLanguage')}</Text>
             <TextInput
               style={styles.textInput}
               value={newLanguage}
               onChangeText={setNewLanguage}
-              placeholder="Enter language name"
+              placeholder={t('providerProfile.enterLanguageName')}
               placeholderTextColor={COLORS.textSecondary}
               autoFocus
             />
@@ -1392,10 +1385,9 @@ const ProviderProfileManagement = ({ navigation }) => {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Upload Document</Text>
+            <Text style={styles.modalTitle}>{t('providerProfile.uploadDocument')}</Text>
             <Text style={styles.modalDescription}>
-              Upload certificates, licenses, degrees, or other professional
-              documents (PDF or Images)
+              {t('providerProfile.uploadDocumentDescription')}
             </Text>
             <View style={styles.modalButtons}>
               <Button
@@ -1405,7 +1397,7 @@ const ProviderProfileManagement = ({ navigation }) => {
                 style={styles.modalButton}
               />
               <Button
-                title="Choose File"
+                title={t('providerProfile.chooseFile')}
                 onPress={handleDocumentUpload}
                 style={styles.modalButton}
               />
@@ -1414,7 +1406,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         </View>
       </Modal>
 
-      {loading && <LoadingSpinner overlay text="Saving profile..." />}
+      {loading && <LoadingSpinner overlay text={t('providerProfile.savingProfile')} />}
 
       {/* Success Overlay */}
       {saveSuccess && (
@@ -1440,7 +1432,7 @@ const ProviderProfileManagement = ({ navigation }) => {
               size={64}
               color="#10B981"
             />
-            <Text style={styles.successText}>Profile Updated!</Text>
+            <Text style={styles.successText}>{t('providerProfile.profileUpdated')}</Text>
           </View>
         </Animated.View>
       )}

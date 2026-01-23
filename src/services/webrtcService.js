@@ -543,8 +543,36 @@ class WebRTCService {
       await audioRoutingService.initializeAudioRouting(this.mode);
       audioRoutingService.setCallType(this.mode);
 
-      // Ensure socket connection
+      // CRITICAL FIX: Ensure socket connection with proper wait
+      console.log('🔌 Ensuring socket connection...');
       await chatSocketService.connect();
+      
+      // CRITICAL FIX: Wait for socket to be fully connected before proceeding
+      await new Promise((resolve) => {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          console.log('✅ Socket already connected');
+          resolve();
+        } else {
+          console.log('⏳ Waiting for socket connection...');
+          const checkConnection = () => {
+            const currentSocket = chatSocketService.getSocket();
+            if (currentSocket && currentSocket.connected) {
+              console.log('✅ Socket connected successfully');
+              resolve();
+            } else {
+              setTimeout(checkConnection, 100);
+            }
+          };
+          checkConnection();
+          
+          // Timeout after 10 seconds
+          setTimeout(() => {
+            console.log('⚠️ Socket connection timeout - proceeding anyway');
+            resolve();
+          }, 10000);
+        }
+      });
 
       // Join consultation room with proper parameters
       // Get user ID from current user context
@@ -576,12 +604,12 @@ class WebRTCService {
         // Join the room
         chatSocketService.joinConsultation(consultationId, null, userId);
         
-        // Timeout after 5 seconds
+        // Timeout after 8 seconds (increased for first-time app opens)
         setTimeout(() => {
           socket.off('consultation:joined', joinHandler);
           console.log('⚠️ Room join confirmation timeout - proceeding anyway');
           resolve();
-        }, 5000);
+        }, 8000);
       });
 
       // Set up socket event listeners for WebRTC signaling
@@ -590,22 +618,29 @@ class WebRTCService {
       // Create peer connection first
       this.createPeerConnection();
 
-      // Request permissions and get user media
-      const permissionsGranted = await this.requestPermissions(this.mode);
+      // CRITICAL FIX: Permissions should already be granted at this point
+      // Check permissions without requesting (to avoid redundant prompts)
+      const permissionsGranted = await this.checkPermissions(this.mode);
 
       if (!permissionsGranted) {
-        throw new Error('Camera/microphone permissions denied');
+        console.log('⚠️ Permissions not granted - requesting now as fallback');
+        const granted = await this.requestPermissions(this.mode);
+        if (!granted) {
+          throw new Error('Camera/microphone permissions denied');
+        }
+      } else {
+        console.log('✅ Permissions already granted - proceeding smoothly');
       }
 
-      // CRITICAL FIX: Get user media after permissions are granted
+      // CRITICAL FIX: Get user media after permissions are confirmed
       await this.startLocalMedia(this.mode);
 
       showToast('Call ready', 'info');
 
       // CRITICAL FIX: Notify that we're ready to receive offers (for answerers)
-      // Wait a bit to ensure everything is truly ready
+      // Wait a bit longer to ensure everything is truly ready (especially on first app open)
       if (!this.isInitiator) {
-        await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms
+        await new Promise(resolve => setTimeout(resolve, 1000)); // Increased to 1000ms for first-time setup
         
         const socket = chatSocketService.getSocket();
         if (socket && socket.connected) {
@@ -712,6 +747,7 @@ class WebRTCService {
         hasLocalStream: !!this.localStream,
         offerType: data.offer?.type,
         offerHasSdp: !!data.offer?.sdp,
+        timestamp: new Date().toISOString(),
       });
       console.log('📥 Current user role - isInitiator:', this.isInitiator);
       console.log('📥 Offer data keys:', Object.keys(data));
@@ -732,6 +768,15 @@ class WebRTCService {
           console.log('📞 Peer connection exists - processing offer immediately');
           await this.handleOffer(data.offer);
           return;
+        } else {
+          console.error('❌ No peer connection when offer received!');
+          console.error('   This means provider WebRTC initialization is not complete');
+          console.error('   Provider state:', {
+            consultationId: this.consultationId,
+            isInitiator: this.isInitiator,
+            hasLocalStream: !!this.localStream,
+            mode: this.mode,
+          });
         }
         
         // If no peer connection, this is an error - we should have initialized already
@@ -950,12 +995,14 @@ class WebRTCService {
       ) {
         console.log('🎯 We are the original initiator (client) - provider accepted our call, creating WebRTC offer...');
         
-        // Small delay to ensure provider is ready
+        // CRITICAL FIX: Increased delay to ensure provider is fully ready
+        // Provider needs time to: initialize WebRTC, join room, set up listeners
+        console.log('⏳ Waiting 3 seconds for provider to fully initialize and join room...');
         setTimeout(async () => {
           try {
             // Double-check we still need to create offer
             if (!this.offerCreated && this.peerConnection && this.localStream) {
-              console.log('🎯 Creating offer after provider acceptance...');
+              console.log('🎯 Creating offer after provider acceptance (3s delay)...');
               await this.createOffer();
               console.log('✅ WebRTC offer created after provider acceptance');
             } else {
@@ -968,7 +1015,7 @@ class WebRTCService {
             );
             showToast('Failed to connect call', 'error');
           }
-        }, 1000);
+        }, 3000); // Increased from 1000ms to 3000ms for provider initialization
       } else if (!this.isInitiator) {
         console.log('🎯 We are the provider who accepted the call - waiting for client to send offer...');
         // As the provider, we should wait for the client's offer, not create one
@@ -1077,12 +1124,13 @@ class WebRTCService {
           this.localStream) {
         console.log('🎯 INITIATOR: Answerer is ready, creating offer now...');
         showToast('Connecting to call...', 'info');
+        // Increased delay for first-time app opens to ensure answerer is fully ready
         setTimeout(() => {
           this.createOffer().catch(err => {
             console.error('❌ Failed to create offer after ready signal:', err);
             showToast('Failed to connect call', 'error');
           });
-        }, 200); // Small delay to ensure answerer is fully ready
+        }, 800); // Increased from 200ms to 800ms for better reliability on first app open
       } else {
         console.log('⚠️ INITIATOR: Not creating offer because:', {
           isInitiator: this.isInitiator,
@@ -1661,16 +1709,14 @@ class WebRTCService {
     try {
       console.log('🎤 Starting local media...', { mode });
 
-      // Double-check permissions before accessing media
+      // OPTIMIZED: Permissions should already be granted at this point
+      // Only do a quick check without requesting
       const hasPermissions = await this.checkPermissions(mode);
       if (!hasPermissions) {
-        console.log('🔐 Permissions not granted, requesting again...');
-        const granted = await this.requestPermissions(mode);
-        if (!granted) {
-          throw new Error(
-            'Camera/microphone permissions required for video calls',
-          );
-        }
+        console.log('⚠️ Permissions check failed during media start');
+        throw new Error(
+          'Camera/microphone permissions required for video calls',
+        );
       }
 
       // OPTIMIZED: Better video constraints for smooth video

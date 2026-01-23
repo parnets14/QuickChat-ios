@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import VectorIcon from '../common/VectorIcon';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import { useTranslation } from 'react-i18next';
 
 const CallCutModal = ({
   visible,
@@ -17,6 +18,7 @@ const CallCutModal = ({
   reason,
   onClose,
 }) => {
+  const { t } = useTranslation();
   const fadeAnim = new Animated.Value(0);
   const scaleAnim = new Animated.Value(0.8);
 
@@ -43,15 +45,15 @@ const CallCutModal = ({
 
   const getMessage = () => {
     if (reason === 'auto_timeout' || reason === 'no_answer') {
-      return 'Call not answered';
+      return t('callComponents.callNotAnswered');
     }
     if (reason === 'rejected') {
-      return `Call declined by ${cancelledByName}`;
+      return t('callComponents.callDeclinedBy', { name: cancelledByName });
     }
     if (cancelledByRole === 'system') {
-      return 'Call timed out';
+      return t('callComponents.callTimedOut');
     }
-    return `Call cut by ${cancelledByName}`;
+    return t('callComponents.callCutBy', { name: cancelledByName });
   };
 
   const getIcon = () => {
@@ -85,7 +87,7 @@ const CallCutModal = ({
           </View>
 
           {/* Title */}
-          <Text style={styles.title}>Call Ended</Text>
+          <Text style={styles.title}>{t('callComponents.callEnded')}</Text>
 
           {/* Message */}
           <Text style={styles.message}>{getMessage()}</Text>
@@ -95,7 +97,7 @@ const CallCutModal = ({
             <View style={styles.infoContainer}>
               <VectorIcon name="person" size={16} color={COLORS.textSecondary} />
               <Text style={styles.infoText}>
-                {cancelledByRole === 'provider' ? 'Provider' : 'Caller'}: {cancelledByName}
+                {cancelledByRole === 'provider' ? t('callComponents.provider') : t('callComponents.caller')}: {cancelledByName}
               </Text>
             </View>
           )}
@@ -106,7 +108,7 @@ const CallCutModal = ({
             onPress={onClose}
             activeOpacity={0.8}
           >
-            <Text style={styles.closeButtonText}>OK</Text>
+            <Text style={styles.closeButtonText}>{t('callEndedModal.ok')}</Text>
           </TouchableOpacity>
         </Animated.View>
       </Animated.View>

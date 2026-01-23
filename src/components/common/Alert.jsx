@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   Modal,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
 import Button from './Button';
 
@@ -18,6 +19,7 @@ const Alert = ({
   onClose,
   closable = true,
 }) => {
+  const { t } = useTranslation();
   const getIconForType = () => {
     switch (type) {
       case 'success':
@@ -46,7 +48,7 @@ const Alert = ({
 
   const defaultButtons = buttons.length > 0 ? buttons : [
     {
-      text: 'OK',
+      text: t('common.ok'),
       onPress: onClose,
       style: 'primary',
     },

@@ -14,6 +14,7 @@ import {
   FONT_SIZES,
   BORDER_RADIUS,
 } from '../../config/constants';
+import { useTranslation } from 'react-i18next';
 
 const CallControls = ({
   callMode,
@@ -28,6 +29,7 @@ const CallControls = ({
   canUpgradeToVideo = true,
   isConnecting = false,
 }) => {
+  const { t } = useTranslation();
   const [pulseAnim] = useState(new Animated.Value(1));
   const [isSpeakerOn, setIsSpeakerOn] = useState(false);
 
@@ -93,15 +95,15 @@ const CallControls = ({
   const getConnectionStatusText = () => {
     switch (connectionState) {
       case 'connected':
-        return 'Connected';
+        return t('callComponents.connected');
       case 'connecting':
-        return 'Connecting...';
+        return t('callComponents.connecting');
       case 'failed':
-        return 'Connection Failed';
+        return t('callComponents.connectionFailed');
       case 'disconnected':
-        return 'Disconnected';
+        return t('callComponents.disconnected');
       default:
-        return 'Initializing...';
+        return t('callComponents.initializing');
     }
   };
 
@@ -210,12 +212,12 @@ const CallControls = ({
 
       {/* Connection Help Text */}
       {connectionState === 'connecting' && (
-        <Text style={styles.helpText}>Establishing secure connection...</Text>
+        <Text style={styles.helpText}>{t('callComponents.establishingConnection')}</Text>
       )}
 
       {connectionState === 'failed' && (
         <Text style={styles.errorText}>
-          Connection failed. Please check your network and try again.
+          {t('callComponents.connectionFailedRetry')}
         </Text>
       )}
     </View>

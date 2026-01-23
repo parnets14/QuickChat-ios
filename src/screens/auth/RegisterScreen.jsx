@@ -35,6 +35,7 @@ import DatePicker from '../../components/common/DatePicker';
 import Dropdown from '../../components/common/Dropdown';
 import DocumentUpload from '../../components/common/DocumentUpload';
 import RateSuggestionModal from '../../components/common/RateSuggestionModal';
+import { useTranslation } from 'react-i18next';
 
 // Import location data
 import {
@@ -46,6 +47,7 @@ import {
 } from '../../data/locationData';
 
 const RegisterScreen = ({ navigation }) => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);
