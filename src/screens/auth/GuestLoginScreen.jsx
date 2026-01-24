@@ -33,7 +33,7 @@ const GuestLoginScreen = ({ navigation }) => {
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);
 
-  const [step, setStep] = useState(1); // 1: mobile, 2: OTP, 3: not found
+  const [step, setStep] = useState(1); // 1: mobile, 2: OTP
   const [formData, setFormData] = useState({
     mobile: '',
     otp: '',
@@ -44,31 +44,6 @@ const GuestLoginScreen = ({ navigation }) => {
   const [showAlert, setShowAlert] = useState(false);
   const [alertConfig, setAlertConfig] = useState({});
 
-  // Debug logging for component lifecycle
-  useEffect(() => {
-    console.log('🔍 DEBUG: GuestLoginScreen mounted');
-    console.log('🔍 DEBUG: Initial step on mount:', step);
-    return () => {
-      console.log('🔍 DEBUG: GuestLoginScreen unmounting');
-      console.log('🔍 DEBUG: Step at unmount:', step);
-    };
-  }, []);
-
-  // Debug logging for step changes
-  useEffect(() => {
-    console.log('🔍 DEBUG: Step changed to:', step);
-  }, [step]);
-
-  // Debug logging for loading state changes
-  useEffect(() => {
-    console.log('🔍 DEBUG: Loading state changed to:', loading);
-  }, [loading]);
-
-  // Debug logging for error state changes
-  useEffect(() => {
-    console.log('🔍 DEBUG: Error state changed to:', error);
-  }, [error]);
-
   // OTP Timer effect
   useEffect(() => {
     if (otpTimer > 0) {
@@ -78,7 +53,6 @@ const GuestLoginScreen = ({ navigation }) => {
   }, [otpTimer]);
 
   const handleAlertClose = () => {
-    console.log('🔍 DEBUG: Alert close handler called');
     setShowAlert(false);
     setAlertConfig({});
   };
@@ -89,20 +63,15 @@ const GuestLoginScreen = ({ navigation }) => {
       setValidationErrors(prev => ({ ...prev, [field]: null }));
     }
   };
-  const handleSendOTP = async () => {
-    console.log('🔍 DEBUG: handleSendOTP function called - START');
 
+  const handleSendOTP = async () => {
+    // Validate mobile number
     if (!formData.mobile || formData.mobile.length !== 10) {
-      console.log('🔍 DEBUG: Validation failed - mobile number invalid');
       setValidationErrors({
         mobile: 'Please enter a valid 10-digit mobile number',
       });
       return;
     }
-
-    console.log('🔍 DEBUG: Before sendGuestOTP dispatch');
-    console.log('🔍 DEBUG: Current step:', step);
-    console.log('🔍 DEBUG: Mobile number:', formData.mobile);
 
     try {
       const result = await dispatch(
@@ -112,59 +81,21 @@ const GuestLoginScreen = ({ navigation }) => {
         }),
       ).unwrap();
 
-      console.log('✅ DEBUG: Guest Login - OTP API Success:', result);
-      console.log('🔍 DEBUG: About to set step to 2');
-
+      // Move to OTP step
       setStep(2);
       setOtpTimer(60);
 
-      console.log('✅ DEBUG: Step set to 2, timer set to 60');
-
       // Store OTP for development display
       if (result.dummyOtp) {
-        console.log('🔍 DEBUG: Guest Login - OTP received:', result.dummyOtp);
         setDevOtp(result.dummyOtp);
-        console.log('✅ DEBUG: DevOtp set to:', result.dummyOtp);
-
-        // TEMPORARILY DISABLE auto-fill to test if it causes unmounting
-        console.log(
-          '🧪 DEBUG: TESTING - Auto-fill disabled to prevent unmounting',
-        );
-        // setTimeout(() => {
-        //   console.log('🔍 DEBUG: Auto-filling OTP after 1 second');
-        //   setFormData(prev => ({ ...prev, otp: result.dummyOtp }));
-        // }, 1000);
-      } else {
-        console.log('⚠️ DEBUG: Guest Login - No OTP in result:', result);
       }
-
-      console.log('✅ DEBUG: handleSendOTP completed successfully');
     } catch (error) {
-      console.error('❌ DEBUG: Guest Login - OTP Error:', error);
-      console.log('🔍 DEBUG: Error type:', typeof error);
-      console.log('🔍 DEBUG: Error details:', JSON.stringify(error));
-
-      // Enhanced error handling to match web version
+      // Show error alert
       let errorTitle = 'Failed to Send OTP';
       let errorMessage = error || 'Failed to send OTP. Please try again.';
 
       if (typeof error === 'string') {
-        if (
-          error.includes('not found') ||
-          error.includes('not registered') ||
-          error.includes('does not exist')
-        ) {
-          console.log('👤 DEBUG: User not found - showing step 3');
-          setStep(3);
-          return; // Don't show alert, just go to step 3
-        } else if (
-          error.includes('already registered') ||
-          error.includes('already exists')
-        ) {
-          errorTitle = 'Account Already Exists';
-          errorMessage =
-            'This mobile number is already registered. Please use the correct OTP or try a different number.';
-        } else if (error.includes('Too many')) {
+        if (error.includes('Too many')) {
           errorTitle = 'Too Many Requests';
           errorMessage =
             'Too many OTP requests. Please wait a minute and try again.';
@@ -174,7 +105,6 @@ const GuestLoginScreen = ({ navigation }) => {
         }
       }
 
-      // Show specific error message instead of generic validation error
       setAlertConfig({
         type: 'error',
         title: errorTitle,
@@ -185,6 +115,7 @@ const GuestLoginScreen = ({ navigation }) => {
   };
 
   const handleLogin = async () => {
+    // Validate OTP
     if (!formData.otp || formData.otp.length !== 6) {
       setValidationErrors({
         otp: 'Please enter a valid 6-digit OTP',
@@ -200,15 +131,13 @@ const GuestLoginScreen = ({ navigation }) => {
         }),
       ).unwrap();
 
-      // Navigate to guest main app (GuestMain instead of Main)
+      // Navigate to guest main app
       navigation.reset({
         index: 0,
         routes: [{ name: 'GuestMain' }],
       });
     } catch (error) {
-      console.log('❌ DEBUG: Guest login failed:', error);
-
-      // Enhanced error handling to match web version
+      // Show error alert
       let errorTitle = 'Login Failed';
       let errorMessage = error || 'Login failed. Please try again.';
 
@@ -298,9 +227,7 @@ const GuestLoginScreen = ({ navigation }) => {
               <Text style={styles.logoSubtext}>
                 {step === 1
                   ? 'Enter your mobile number'
-                  : step === 2
-                  ? 'Enter the OTP sent to your mobile'
-                  : 'Account not found'}
+                  : 'Enter the OTP sent to your mobile'}
               </Text>
             </View>
 
@@ -471,88 +398,13 @@ const GuestLoginScreen = ({ navigation }) => {
               </View>
             )}
 
-            {/* Step 3: User Not Found */}
-            {step === 3 && (
-              <View style={styles.form}>
-                {/* Not Found Icon */}
-                <View style={styles.notFoundIconContainer}>
-                  <VectorIcon name="warning" size={48} color="#F59E0B" />
-                </View>
-
-                {/* Message */}
-                <View style={styles.notFoundMessage}>
-                  <Text style={styles.notFoundTitle}>No Account Found</Text>
-                  <View style={styles.notFoundDetails}>
-                    <Text style={styles.notFoundText}>
-                      Mobile number{' '}
-                      <Text style={styles.notFoundMobile}>
-                        +91 {formData.mobile}
-                      </Text>{' '}
-                      is not registered
-                    </Text>
-                    <Text style={styles.notFoundSubtext}>
-                      You need to create a guest account first to continue
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Action Buttons */}
-                <View style={styles.notFoundActions}>
-                  {/* Create Account Button */}
-                  <TouchableOpacity
-                    style={styles.createAccountButton}
-                    onPress={() => navigation.navigate('GuestRegister')}
-                    activeOpacity={0.8}
-                  >
-                    <VectorIcon name="person" size={20} color="#FFFFFF" />
-                    <Text style={styles.createAccountButtonText}>
-                      Create Guest Account
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Try Different Number */}
-                  <TouchableOpacity
-                    style={styles.tryDifferentButton}
-                    onPress={() => {
-                      setStep(1);
-                      setFormData({ mobile: '', otp: '' });
-                      setValidationErrors({});
-                    }}
-                    activeOpacity={0.8}
-                  >
-                    <VectorIcon name="call" size={18} color="#6B7280" />
-                    <Text style={styles.tryDifferentButtonText}>
-                      Try Different Number
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Help Text */}
-                <View style={styles.helpTextContainer}>
-                  <Text style={styles.helpText}>
-                    <Text style={styles.helpTextBold}>New to Quick Chat?</Text>{' '}
-                    Creating a guest account is quick and easy - just provide
-                    your name and mobile number!
-                  </Text>
-                </View>
-              </View>
-            )}
-
-            {/* Register Link */}
-            {step !== 3 && (
-              <View style={styles.registerLinkContainer}>
-                <Text style={styles.registerLinkText}>
-                  Don't have a guest account?{' '}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => navigation.navigate('GuestRegister')}
-                >
-                  <Text style={styles.registerLinkButton}>
-                    Register as Guest
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
+            {/* Info Text */}
+            <View style={styles.infoContainer}>
+              <VectorIcon name="information-circle" size={16} color="#6B7280" />
+              <Text style={styles.infoText}>
+                New users will be automatically registered upon OTP verification
+              </Text>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -791,130 +643,25 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Not Found Styles
-  notFoundIconContainer: {
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-  },
-
-  notFoundMessage: {
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-  },
-
-  notFoundTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1F2937',
-    marginBottom: SPACING.md,
-  },
-
-  notFoundDetails: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    borderRadius: BORDER_RADIUS.md,
-    padding: SPACING.md,
-    alignItems: 'center',
-  },
-
-  notFoundText: {
-    fontSize: FONT_SIZES.sm,
-    color: '#92400E',
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-
-  notFoundMobile: {
-    fontWeight: '700',
-    color: '#92400E',
-  },
-
-  notFoundSubtext: {
-    fontSize: FONT_SIZES.xs,
-    color: '#92400E',
-    textAlign: 'center',
-    marginTop: SPACING.sm,
-  },
-
-  // Not Found Actions
-  notFoundActions: {
-    gap: SPACING.sm,
-    marginBottom: SPACING.lg,
-  },
-
-  createAccountButton: {
-    backgroundColor: '#F59E0B',
-    borderRadius: BORDER_RADIUS.md,
-    paddingVertical: 14,
+  // Info Container
+  infoContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-
-  createAccountButtonText: {
-    fontSize: FONT_SIZES.md,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-
-  tryDifferentButton: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: BORDER_RADIUS.md,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-
-  tryDifferentButtonText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-    color: '#6B7280',
-  },
-
-  // Help Text
-  helpTextContainer: {
     backgroundColor: '#EBF4FF',
     borderWidth: 1,
-    borderColor: '#1E40AF',
+    borderColor: '#BFDBFE',
     borderRadius: BORDER_RADIUS.md,
     padding: SPACING.md,
+    marginTop: SPACING.lg,
+    gap: SPACING.sm,
   },
 
-  helpText: {
+  infoText: {
+    flex: 1,
     fontSize: FONT_SIZES.xs,
     color: '#1E40AF',
-    textAlign: 'center',
     lineHeight: 16,
-  },
-
-  helpTextBold: {
-    fontWeight: '700',
-  },
-
-  // Register Link
-  registerLinkContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: SPACING.lg,
-    paddingTop: SPACING.md,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-  },
-
-  registerLinkText: {
-    fontSize: FONT_SIZES.sm,
-    color: '#6B7280',
-  },
-
-  registerLinkButton: {
-    fontSize: FONT_SIZES.sm,
-    color: '#1E40AF',
-    fontWeight: '700',
   },
 
   // Error Alert

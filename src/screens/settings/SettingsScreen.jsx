@@ -88,7 +88,7 @@ const SettingsScreen = ({ navigation }) => {
         <View style={styles.subtitleContainer}>
           <VectorIcon name="globe" size={20} color="#0866FF" />
           <Text style={styles.subtitle}>
-            {t('settings.choosePreferredLanguage') || 'Choose your preferred language'}
+            {'Choose your preferred language'}
           </Text>
         </View>
 

@@ -94,7 +94,6 @@ const WelcomeScreen = ({ navigation }) => {
 
   const handleRegister = () => navigation.navigate('Register');
   const handleGuestLogin = () => navigation.navigate('GuestLogin');
-  const handleGuestRegister = () => navigation.navigate('GuestRegister');
   const handleForgotPassword = () => {
     // TODO: Implement forgot password
     console.log('Forgot password not implemented yet');
@@ -194,25 +193,15 @@ const WelcomeScreen = ({ navigation }) => {
               </Text>
             </TouchableOpacity>
 
-            {/* Guest Login */}
+            {/* Continue as Guest */}
             <TouchableOpacity
-              style={styles.guestButton}
+              style={styles.continueGuestButton}
               onPress={handleGuestLogin}
               activeOpacity={0.8}
             >
-              <VectorIcon name="person" size={16} color="#6B7280" />
-              <Text style={styles.guestButtonText}>Login as Guest</Text>
-            </TouchableOpacity>
-
-            {/* Guest Register */}
-            <TouchableOpacity
-              style={styles.guestRegisterButton}
-              onPress={handleGuestRegister}
-              activeOpacity={0.8}
-            >
-              <VectorIcon name="person" size={16} color="#1E40AF" />
-              <Text style={styles.guestRegisterButtonText}>
-                Create Guest Account
+              <VectorIcon name="person" size={18} color="#6B7280" />
+              <Text style={styles.continueGuestButtonText}>
+                Continue as Guest
               </Text>
             </TouchableOpacity>
 
@@ -326,13 +315,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Guest Button
-  guestButton: {
-    backgroundColor: '#F8FAFC',
-    borderColor: '#E2E8F0',
+  // Continue as Guest Button
+  continueGuestButton: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
     borderWidth: 1,
     borderRadius: BORDER_RADIUS.md,
-    paddingVertical: 12,
+    paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -340,28 +329,9 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
 
-  guestButtonText: {
-    color: '#475569',
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
-  },
-
-  // Guest Register Button
-  guestRegisterButton: {
-    backgroundColor: '#EBF4FF',
-    borderColor: '#1E40AF',
-    borderWidth: 1,
-    borderRadius: BORDER_RADIUS.md,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-
-  guestRegisterButtonText: {
-    color: '#1E40AF',
-    fontSize: FONT_SIZES.sm,
+  continueGuestButtonText: {
+    color: '#6B7280',
+    fontSize: FONT_SIZES.md,
     fontWeight: '600',
   },
 
