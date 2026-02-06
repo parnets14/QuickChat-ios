@@ -267,16 +267,16 @@ const ConsultationsScreen = ({ navigation }) => {
   const renderStatsCards = () => (
     <View style={styles.statsContainer}>
       <View style={styles.statsCard}>
-        <View style={[styles.statsIcon, { backgroundColor: '#7C3AED20' }]}>
-          <VectorIcon name="mic" size={18} color="#7C3AED" />
+        <View style={[styles.statsIcon, { backgroundColor: COLORS.primary + '20' }]}>
+          <VectorIcon name="mic" size={18} color={COLORS.primary} />
         </View>
         <Text style={styles.statsNumber}>{stats.audio}</Text>
         <Text style={styles.statsLabel}>{t('consultation.audio')}</Text>
       </View>
 
       <View style={styles.statsCard}>
-        <View style={[styles.statsIcon, { backgroundColor: '#DC262620' }]}>
-          <VectorIcon name="videocam" size={18} color="#DC2626" />
+        <View style={[styles.statsIcon, { backgroundColor: COLORS.secondary + '20' }]}>
+          <VectorIcon name="videocam" size={18} color={COLORS.secondary} />
         </View>
         <Text style={styles.statsNumber}>{stats.video}</Text>
         <Text style={styles.statsLabel}>{t('consultation.video')}</Text>
@@ -293,8 +293,8 @@ const ConsultationsScreen = ({ navigation }) => {
       </View>
 
       <View style={styles.statsCard}>
-        <View style={[styles.statsIcon, { backgroundColor: '#10B98120' }]}>
-          <VectorIcon name="checkmark-circle" size={18} color="#10B981" />
+        <View style={[styles.statsIcon, { backgroundColor: COLORS.success + '20' }]}>
+          <VectorIcon name="checkmark-circle" size={18} color={COLORS.success} />
         </View>
         <Text style={styles.statsNumber}>{stats.completed}</Text>
         <Text style={styles.statsLabel}>{t('consultation.completed')}</Text>
@@ -471,11 +471,11 @@ const ConsultationsScreen = ({ navigation }) => {
   const getTypeColor = type => {
     switch (type) {
       case 'video':
-        return '#DC2626';
+        return COLORS.secondary;
       case 'audio':
-        return '#7C3AED';
+        return COLORS.primary;
       case 'chat':
-        return '#2563EB';
+        return COLORS.info;
       default:
         return COLORS.textSecondary;
     }

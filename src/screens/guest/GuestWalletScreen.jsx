@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
@@ -37,6 +38,8 @@ const GuestWalletScreen = ({ navigation, route }) => {
   // Add Money State
   const [addAmount, setAddAmount] = useState('');
   const [addMoneyLoading, setAddMoneyLoading] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
 
   // Withdrawal State
   const [withdrawalAmount, setWithdrawalAmount] = useState('');
@@ -51,30 +54,53 @@ const GuestWalletScreen = ({ navigation, route }) => {
   const [withdrawalLoading, setWithdrawalLoading] = useState(false);
 
   useEffect(() => {
+    console.log('🎯 GuestWalletScreen mounted');
+    console.log('🎯 Initial tab:', route.params?.tab || 'overview');
     fetchWalletData();
   }, []);
 
+  // Log tab changes
+  useEffect(() => {
+    console.log('📑 Active tab changed to:', activeTab);
+  }, [activeTab]);
+
   const fetchWalletData = async () => {
     try {
+      console.log('🔄 Fetching wallet data...');
+      
       // Fetch wallet balance
       const balanceResponse = await api.get('/guest-wallet/balance');
+      console.log('💰 Balance response:', balanceResponse.data);
+      
       if (balanceResponse.data.success) {
-        setWalletBalance(balanceResponse.data.data.balance || 0);
+        const balance = balanceResponse.data.data.balance || 0;
+        setWalletBalance(balance);
+        console.log('✅ Wallet balance set to:', balance);
       }
 
       // Fetch transactions
       const transactionsResponse = await api.get('/guest-wallet/transactions');
+      console.log('📜 Transactions response:', transactionsResponse.data);
+      
       if (transactionsResponse.data.success) {
-        setTransactions(transactionsResponse.data.data.transactions || []);
+        const txns = transactionsResponse.data.data.transactions || [];
+        setTransactions(txns);
+        console.log('✅ Transactions set, count:', txns.length);
       }
 
       // Fetch withdrawal history
       const withdrawalResponse = await api.get('/guest/withdrawal/history');
+      console.log('📤 Withdrawal response:', withdrawalResponse.data);
+      
       if (withdrawalResponse.data.success) {
-        setWithdrawalHistory(withdrawalResponse.data.data || []);
+        const withdrawals = withdrawalResponse.data.data || [];
+        setWithdrawalHistory(withdrawals);
+        console.log('✅ Withdrawal history set, count:', withdrawals.length);
       }
     } catch (error) {
-      console.error('Error fetching wallet data:', error);
+      console.error('❌ Error fetching wallet data:', error);
+      console.error('❌ Error response:', error.response?.data);
+      console.error('❌ Error status:', error.response?.status);
     }
   };
 
@@ -85,31 +111,120 @@ const GuestWalletScreen = ({ navigation, route }) => {
   };
 
   const handleAddMoney = async () => {
+    console.log('💰 ========== ADD MONEY BUTTON PRESSED ==========');
+    console.log('💰 Amount to add:', addAmount);
+    console.log('💰 Amount type:', typeof addAmount);
+    console.log('💰 Is loading:', addMoneyLoading);
+    
     if (!addAmount || parseFloat(addAmount) <= 0) {
+      console.log('❌ Invalid amount - showing alert');
       Alert.alert('Error', 'Please enter a valid amount');
       return;
     }
 
+    const amountValue = parseFloat(addAmount);
+    console.log('💰 Parsed amount:', amountValue);
+    
+    if (amountValue < 10) {
+      console.log('❌ Amount too low - showing alert');
+      Alert.alert('Error', 'Minimum amount to add is ₹10');
+      return;
+    }
+
+    if (amountValue > 50000) {
+      console.log('❌ Amount too high - showing alert');
+      Alert.alert('Error', 'Maximum amount to add is ₹50,000');
+      return;
+    }
+
+    console.log('✅ Validation passed - adding money directly');
+    // Add money directly without payment modal
+    await processDirectPayment(amountValue, 'demo');
+  };
+
+  const handlePaymentMethodSelect = async (method) => {
+    console.log('💳 Payment method selected:', method);
+    setSelectedPaymentMethod(method);
+    setShowPaymentModal(false);
+
+    const amountValue = parseFloat(addAmount);
+
     try {
       setAddMoneyLoading(true);
+      console.log('💰 Processing payment...');
+      console.log('💰 Request data:', { amount: amountValue, paymentMethod: method });
+      
+      if (method === 'phonepe') {
+        // PhonePe integration
+        Alert.alert(
+          'PhonePe Payment',
+          'PhonePe integration coming soon. For now, money will be added directly.',
+          [
+            {
+              text: 'OK',
+              onPress: () => processDirectPayment(amountValue, 'phonepe'),
+            },
+          ],
+        );
+      } else if (method === 'upi') {
+        // UPI integration
+        Alert.alert(
+          'UPI Payment',
+          'UPI integration coming soon. For now, money will be added directly.',
+          [
+            {
+              text: 'OK',
+              onPress: () => processDirectPayment(amountValue, 'upi'),
+            },
+          ],
+        );
+      } else {
+        // Direct/Demo payment
+        await processDirectPayment(amountValue, method);
+      }
+    } catch (error) {
+      console.error('❌ Error processing payment:', error);
+      setAddMoneyLoading(false);
+    }
+  };
+
+  const processDirectPayment = async (amountValue, paymentMethod) => {
+    try {
       const response = await api.post('/guest-wallet/add-money', {
-        amount: parseFloat(addAmount),
+        amount: amountValue,
+        paymentMethod: paymentMethod || 'demo',
       });
+
+      console.log('💰 Add money response:', response.data);
 
       if (response.data.success) {
         Alert.alert(
           'Success',
           `₹${addAmount} added to your wallet successfully!`,
+          [
+            {
+              text: 'OK',
+              onPress: () => {
+                setAddAmount('');
+                fetchWalletData();
+              },
+            },
+          ],
         );
-        setAddAmount('');
-        await fetchWalletData();
+      } else {
+        throw new Error(response.data.message || 'Failed to add money');
       }
     } catch (error) {
-      console.error('Error adding money:', error);
-      Alert.alert(
-        'Error',
-        error.response?.data?.message || 'Failed to add money to wallet',
-      );
+      console.error('❌ Error adding money:', error);
+      console.error('❌ Error response:', error.response?.data);
+      console.error('❌ Error status:', error.response?.status);
+      
+      const errorMessage = 
+        error.response?.data?.message || 
+        error.message || 
+        'Failed to add money to wallet. Please try again.';
+      
+      Alert.alert('Error', errorMessage);
     } finally {
       setAddMoneyLoading(false);
     }
@@ -273,7 +388,7 @@ const GuestWalletScreen = ({ navigation, route }) => {
 
       {/* Wallet Balance Card */}
       <LinearGradient
-        colors={['#2563EB', '#7C3AED']}
+        colors={['#1BB4AD', '#7C3AED']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.balanceCard}
@@ -295,18 +410,12 @@ const GuestWalletScreen = ({ navigation, route }) => {
         </View>
       </LinearGradient>
 
-      {/* Combined Tab Navigation and Content in Single ScrollView */}
-      <ScrollView
-        style={styles.scrollView}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-      >
-        {/* Tab Navigation Inside ScrollView */}
+      {/* Tab Navigation - Fixed at top */}
+      <View style={styles.tabNavigationContainer}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={styles.tabContainer}
+          contentContainerStyle={styles.tabScrollContent}
         >
           {tabs.map(tab => (
             <TouchableOpacity
@@ -316,7 +425,7 @@ const GuestWalletScreen = ({ navigation, route }) => {
             >
               <VectorIcon
                 name={tab.icon}
-                size={12}
+                size={14}
                 color={activeTab === tab.id ? '#FFFFFF' : '#6B7280'}
               />
               <Text
@@ -330,6 +439,22 @@ const GuestWalletScreen = ({ navigation, route }) => {
             </TouchableOpacity>
           ))}
         </ScrollView>
+      </View>
+
+      {/* Tab Content - Scrollable with Keyboard Handling */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      >
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Overview Tab */}
         {activeTab === 'overview' && (
           <View style={styles.tabContent}>
@@ -447,10 +572,24 @@ const GuestWalletScreen = ({ navigation, route }) => {
               {[100, 500, 1000, 2000].map(amount => (
                 <TouchableOpacity
                   key={amount}
-                  style={styles.quickAmountButton}
-                  onPress={() => setAddAmount(amount.toString())}
+                  style={[
+                    styles.quickAmountButton,
+                    addAmount === amount.toString() && styles.quickAmountButtonActive,
+                  ]}
+                  onPress={() => {
+                    console.log('💰 Quick amount selected:', amount);
+                    setAddAmount(amount.toString());
+                  }}
+                  activeOpacity={0.7}
                 >
-                  <Text style={styles.quickAmountText}>₹{amount}</Text>
+                  <Text
+                    style={[
+                      styles.quickAmountText,
+                      addAmount === amount.toString() && styles.quickAmountTextActive,
+                    ]}
+                  >
+                    ₹{amount}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -462,12 +601,13 @@ const GuestWalletScreen = ({ navigation, route }) => {
               ]}
               onPress={handleAddMoney}
               disabled={!addAmount || addMoneyLoading}
+              activeOpacity={0.8}
             >
               {addMoneyLoading ? (
-                <LoadingSpinner size="small" color={COLORS.white} />
+                <LoadingSpinner size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <VectorIcon name="add" size={20} color={COLORS.white} />
+                  <VectorIcon name="add-circle" size={24} color="#FFFFFF" />
                   <Text style={styles.primaryButtonText}>Add Money</Text>
                 </>
               )}
@@ -781,6 +921,88 @@ const GuestWalletScreen = ({ navigation, route }) => {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Payment Method Modal */}
+      <Modal
+        visible={showPaymentModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowPaymentModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Payment Method</Text>
+              <TouchableOpacity
+                onPress={() => setShowPaymentModal(false)}
+                style={styles.modalCloseButton}
+              >
+                <VectorIcon name="close" size={24} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.paymentMethodsList}>
+              {/* PhonePe */}
+              <TouchableOpacity
+                style={styles.paymentMethodItem}
+                onPress={() => handlePaymentMethodSelect('phonepe')}
+              >
+                <View style={styles.paymentMethodIcon}>
+                  <VectorIcon name="card" size={24} color="#5F259F" />
+                </View>
+                <View style={styles.paymentMethodInfo}>
+                  <Text style={styles.paymentMethodName}>PhonePe</Text>
+                  <Text style={styles.paymentMethodDesc}>
+                    Pay using PhonePe UPI
+                  </Text>
+                </View>
+                <VectorIcon name="chevron-forward" size={20} color="#9CA3AF" />
+              </TouchableOpacity>
+
+              {/* UPI */}
+              <TouchableOpacity
+                style={styles.paymentMethodItem}
+                onPress={() => handlePaymentMethodSelect('upi')}
+              >
+                <View style={styles.paymentMethodIcon}>
+                  <VectorIcon name="qr-code" size={24} color="#FF6B00" />
+                </View>
+                <View style={styles.paymentMethodInfo}>
+                  <Text style={styles.paymentMethodName}>UPI</Text>
+                  <Text style={styles.paymentMethodDesc}>
+                    Pay using any UPI app
+                  </Text>
+                </View>
+                <VectorIcon name="chevron-forward" size={20} color="#9CA3AF" />
+              </TouchableOpacity>
+
+              {/* Demo Payment */}
+              <TouchableOpacity
+                style={styles.paymentMethodItem}
+                onPress={() => handlePaymentMethodSelect('demo')}
+              >
+                <View style={styles.paymentMethodIcon}>
+                  <VectorIcon name="cash" size={24} color="#10B981" />
+                </View>
+                <View style={styles.paymentMethodInfo}>
+                  <Text style={styles.paymentMethodName}>Demo Payment</Text>
+                  <Text style={styles.paymentMethodDesc}>
+                    Add money instantly (for testing)
+                  </Text>
+                </View>
+                <VectorIcon name="chevron-forward" size={20} color="#9CA3AF" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalFooter}>
+              <Text style={styles.modalFooterText}>
+                Amount to add: ₹{addAmount}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -788,7 +1010,7 @@ const GuestWalletScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F0F4FF', // Light blue gradient background
+    backgroundColor: '#F9FAFB',
   },
 
   header: {
@@ -875,6 +1097,24 @@ const styles = StyleSheet.create({
     opacity: 0.3,
   },
 
+  // Tab Navigation Container - Fixed
+  tabNavigationContainer: {
+    backgroundColor: '#FFFFFF',
+    paddingVertical: SPACING.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+  },
+
+  tabScrollContent: {
+    paddingHorizontal: SPACING.md,
+    gap: SPACING.xs,
+  },
+
   tabContainer: {
     paddingHorizontal: SPACING.md,
     paddingVertical: 0, // No vertical padding
@@ -884,32 +1124,33 @@ const styles = StyleSheet.create({
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 6, // Fixed small padding instead of SPACING.xs
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
     marginRight: SPACING.xs,
-    borderRadius: BORDER_RADIUS.sm, // Smaller border radius
-    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: '#F3F4F6',
     borderWidth: 1,
     borderColor: '#E5E7EB',
-    gap: 4, // Fixed small gap
+    gap: SPACING.xs,
     elevation: 1,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 2,
-    minWidth: 70, // Reduced minimum width
-    height: 32, // Fixed height to prevent stretching
+    minWidth: 90,
+    height: 40,
+    justifyContent: 'center',
   },
 
   activeTab: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
-    elevation: 2,
-    shadowOpacity: 0.1,
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+    elevation: 3,
+    shadowOpacity: 0.15,
   },
 
   tabText: {
-    fontSize: 11, // Fixed smaller font size
+    fontSize: FONT_SIZES.sm,
     fontWeight: '600',
     color: '#6B7280',
   },
@@ -920,11 +1161,16 @@ const styles = StyleSheet.create({
 
   scrollView: {
     flex: 1,
+    backgroundColor: '#F9FAFB',
+  },
+
+  scrollContent: {
+    paddingBottom: SPACING.xl,
   },
 
   tabContent: {
     paddingHorizontal: SPACING.md,
-    paddingTop: 0, // No top padding - content immediately after tabs
+    paddingTop: SPACING.md,
     paddingBottom: SPACING.md,
   },
 
@@ -932,10 +1178,8 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.lg,
     fontWeight: '700',
     color: '#1F2937',
-    marginBottom: SPACING.xs, // Minimal margin - title close to content
-    marginTop: 0, // No top margin
-    flexDirection: 'row',
-    alignItems: 'center',
+    marginBottom: SPACING.md,
+    marginTop: 0,
   },
 
   inputContainer: {
@@ -975,27 +1219,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: SPACING.sm,
-    marginBottom: SPACING.md, // Reduced from xl
+    marginBottom: SPACING.lg,
   },
 
   quickAmountButton: {
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
+    flex: 1,
+    minWidth: '45%',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#E5E7EB',
     borderRadius: BORDER_RADIUS.lg,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
-    elevation: 1,
+    paddingVertical: SPACING.md,
+    alignItems: 'center',
+    elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+  },
+
+  quickAmountButtonActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+    elevation: 4,
+    shadowOpacity: 0.2,
   },
 
   quickAmountText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: '600',
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '700',
     color: '#374151',
+  },
+
+  quickAmountTextActive: {
+    color: '#FFFFFF',
   },
 
   paymentMethods: {
@@ -1019,8 +1277,8 @@ const styles = StyleSheet.create({
   },
 
   activePaymentMethod: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
     elevation: 4,
     shadowOpacity: 0.15,
   },
@@ -1067,31 +1325,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#10B981',
-    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: COLORS.primary,
+    borderRadius: BORDER_RADIUS.xl,
     paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
     gap: SPACING.sm,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    elevation: 8,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    marginTop: SPACING.md,
+    minHeight: 56,
   },
 
   withdrawButton: {
-    backgroundColor: '#EF4444',
+    backgroundColor: COLORS.error,
+    shadowColor: COLORS.error,
   },
 
   disabledButton: {
-    opacity: 0.5,
-    elevation: 1,
-    shadowOpacity: 0.05,
+    backgroundColor: '#9CA3AF',
+    opacity: 0.6,
+    elevation: 2,
+    shadowOpacity: 0.1,
   },
 
   primaryButtonText: {
-    fontSize: FONT_SIZES.md,
+    fontSize: FONT_SIZES.lg,
     fontWeight: '700',
     color: '#FFFFFF',
+    letterSpacing: 0.5,
   },
 
   transactionsList: {
@@ -1260,6 +1524,112 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#6B7280',
     marginTop: SPACING.lg,
+  },
+
+  // Payment Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: BORDER_RADIUS.xl,
+    borderTopRightRadius: BORDER_RADIUS.xl,
+    paddingBottom: SPACING.xl,
+    maxHeight: '70%',
+  },
+
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+
+  modalTitle: {
+    fontSize: FONT_SIZES.xl,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  paymentMethodsList: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+
+  paymentMethodItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.lg,
+    marginBottom: SPACING.md,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+  },
+
+  paymentMethodIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: BORDER_RADIUS.lg,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.md,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+  },
+
+  paymentMethodInfo: {
+    flex: 1,
+  },
+
+  paymentMethodName: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: '#1F2937',
+    marginBottom: SPACING.xs,
+  },
+
+  paymentMethodDesc: {
+    fontSize: FONT_SIZES.sm,
+    color: '#6B7280',
+  },
+
+  modalFooter: {
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
+
+  modalFooterText: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '700',
+    color: '#1F2937',
+    textAlign: 'center',
   },
 });
 

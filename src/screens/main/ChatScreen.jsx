@@ -351,7 +351,7 @@ const ChatScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
 
       {/* Header */}
       <View style={styles.header}>
@@ -390,8 +390,8 @@ const ChatScreen = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#0866FF']}
-              tintColor="#0866FF"
+              colors={[COLORS.primary]}
+              tintColor={COLORS.primary}
             />
           }
         >
@@ -416,8 +416,8 @@ const ChatScreen = () => {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={['#0866FF']}
-              tintColor="#0866FF"
+              colors={[COLORS.primary]}
+              tintColor={COLORS.primary}
             />
           }
         />
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff', // White background
   },
   header: {
-    backgroundColor: '#0866FF', // Blue header like in image
+    backgroundColor: COLORS.primary, // Use teal primary color
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     alignItems: 'center', // Center the title since no actions
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
     padding: SPACING.xs,
   },
   searchContainer: {
-    backgroundColor: '#0866FF', // Blue header like in image
+    backgroundColor: COLORS.primary, // Use teal primary color
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.md,
   },
@@ -610,7 +610,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     marginLeft: SPACING.xs,
   },
   timestampContainer: {
@@ -639,7 +639,7 @@ const styles = StyleSheet.create({
     color: '#000000',
   },
   unreadBadge: {
-    backgroundColor: '#0866FF', // Blue unread badge like in image
+    backgroundColor: COLORS.primary, // Use teal primary color
     borderRadius: 10,
     minWidth: 20,
     height: 20,

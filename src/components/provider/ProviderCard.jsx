@@ -240,7 +240,7 @@ const ProviderCard = ({
       {/* Simplified Pricing */}
       <View style={styles.pricingRow}>
         <View style={styles.priceItem}>
-          <VectorIcon name="chatbubble" size={14} color="#2563EB" />
+          <VectorIcon name="chatbubble" size={14} color="#1BB4AD" />
           <Text style={styles.priceLabel}>{t('provider.chat')}</Text>
           <Text style={styles.priceValue}>{t('provider.free')}</Text>
         </View>
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   languageTag: {
-    backgroundColor: '#3B82F6' + '15',
+    backgroundColor: '#1AB5AF' + '15',
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
     borderRadius: BORDER_RADIUS.sm,
@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
   },
   languageText: {
     fontSize: FONT_SIZES.xs,
-    color: '#3B82F6',
+    color: '#1AB5AF',
     fontWeight: '600',
   },
 
@@ -587,7 +587,7 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   chatBtn: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1BB4AD',
   },
   audioBtn: {
     backgroundColor: '#7C3AED',

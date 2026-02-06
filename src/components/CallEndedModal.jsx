@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1AB5AF',
   },
   primaryButtonText: {
     color: '#FFFFFF',

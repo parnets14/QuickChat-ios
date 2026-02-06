@@ -33,6 +33,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import api from '../../services/api';
 import { API_BASE_URL } from '../../config/api';
 import { useTranslation } from 'react-i18next';
+import { applyStatusBarConfig } from '../../utils/statusBar';
 
 const ProviderProfileManagement = ({ navigation }) => {
   const { t } = useTranslation();
@@ -91,6 +92,8 @@ const ProviderProfileManagement = ({ navigation }) => {
   });
 
   useEffect(() => {
+    applyStatusBarConfig('primary');
+    
     if (user) {
       // Initialize rates structure to match web app
       const initialRates = {
@@ -886,7 +889,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             profileData.consultationModes.chat && styles.modeCardActive,
             {
               borderColor: profileData.consultationModes.chat
-                ? '#3B82F6'
+                ? COLORS.primary
                 : '#E5E7EB',
             },
           ]}
@@ -910,7 +913,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             <VectorIcon
               name="chatbubble"
               size={24}
-              color={profileData.consultationModes.chat ? '#3B82F6' : '#9CA3AF'}
+              color={profileData.consultationModes.chat ? COLORS.primary : '#9CA3AF'}
             />
           </View>
           <View style={styles.modeInfo}>
@@ -918,7 +921,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             <Text style={styles.modeDescription}>{t('providerProfile.textBasedMessaging')}</Text>
           </View>
           {profileData.consultationModes.chat && (
-            <VectorIcon name="checkmark-circle" size={24} color="#3B82F6" />
+            <VectorIcon name="checkmark-circle" size={24} color={COLORS.primary} />
           )}
         </TouchableOpacity>
 
@@ -929,7 +932,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             profileData.consultationModes.audio && styles.modeCardActive,
             {
               borderColor: profileData.consultationModes.audio
-                ? '#10B981'
+                ? COLORS.success
                 : '#E5E7EB',
             },
           ]}
@@ -954,7 +957,7 @@ const ProviderProfileManagement = ({ navigation }) => {
               name="mic"
               size={24}
               color={
-                profileData.consultationModes.audio ? '#10B981' : '#9CA3AF'
+                profileData.consultationModes.audio ? COLORS.success : '#9CA3AF'
               }
             />
           </View>
@@ -963,7 +966,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             <Text style={styles.modeDescription}>{t('providerProfile.voiceAdvise')}</Text>
           </View>
           {profileData.consultationModes.audio && (
-            <VectorIcon name="checkmark-circle" size={24} color="#10B981" />
+            <VectorIcon name="checkmark-circle" size={24} color={COLORS.success} />
           )}
         </TouchableOpacity>
 
@@ -1080,7 +1083,7 @@ const ProviderProfileManagement = ({ navigation }) => {
         <View
           style={[
             styles.rateCard,
-            { backgroundColor: '#EBF8FF', borderColor: '#3B82F6' },
+            { backgroundColor: COLORS.primary + '20', borderColor: COLORS.primary },
           ]}
         >
           <View style={styles.rateCardHeader}>
@@ -1118,7 +1121,7 @@ const ProviderProfileManagement = ({ navigation }) => {
                   : '#F8F9FA',
               borderColor:
                 profileData.rates.defaultChargeType === 'per-minute'
-                  ? '#10B981'
+                  ? COLORS.success
                   : '#E5E7EB',
             },
           ]}
@@ -1163,7 +1166,7 @@ const ProviderProfileManagement = ({ navigation }) => {
                   : '#F8F9FA',
               borderColor:
                 profileData.rates.defaultChargeType === 'per-hour'
-                  ? '#3B82F6'
+                  ? COLORS.primary
                   : '#E5E7EB',
             },
           ]}
@@ -1430,7 +1433,7 @@ const ProviderProfileManagement = ({ navigation }) => {
             <VectorIcon
               name="checkmark-circle"
               size={64}
-              color="#10B981"
+              color={COLORS.success}
             />
             <Text style={styles.successText}>{t('providerProfile.profileUpdated')}</Text>
           </View>
@@ -1785,7 +1788,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   freeTag: {
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.success,
     paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderRadius: BORDER_RADIUS.sm,
@@ -1969,7 +1972,7 @@ const styles = StyleSheet.create({
   successText: {
     fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
-    color: '#10B981',
+    color: COLORS.success,
     marginTop: SPACING.lg,
   },
 });

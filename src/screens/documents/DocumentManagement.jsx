@@ -89,7 +89,7 @@ const DocumentManagement = ({ navigation }) => {
       id: 'profile',
       name: t('documents.profilePhoto'),
       icon: 'person',
-      color: '#2563EB',
+      color: '#1BB4AD',
       description: t('documents.profilePhotoDesc'),
       accept: 'image/*',
       endpoint: '/users/profile-photo',
@@ -173,7 +173,7 @@ const DocumentManagement = ({ navigation }) => {
             } else if (fixedUrl) {
               // Fix localhost URLs
               fixedUrl = fixedUrl.replace(
-                'https://skillhub-a00h.onrender.com',
+                'https://quickchatindia.com',
                 API_BASE_URL.replace('/api', ''),
               );
             }
@@ -1011,7 +1011,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F5F5',
   },
   header: {
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     padding: SPACING.lg,
     paddingTop: SPACING.xl,
     elevation: 4,
@@ -1049,7 +1049,7 @@ const styles = StyleSheet.create({
   summaryText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#0866FF',
+    color: COLORS.primary,
   },
   scrollView: {
     flex: 1,
@@ -1226,7 +1226,7 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   viewBtn: {
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     borderBottomLeftRadius: 16,
   },
   editBtn: {

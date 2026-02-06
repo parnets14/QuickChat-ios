@@ -61,7 +61,7 @@ import billingService from '../../services/billingService';
 import webrtcService from '../../services/webrtcService';
 import chatSocketService from '../../services/chatSocket';
 import networkService from '../../services/networkService';
-import { selectUser } from '../../store/slices/authSlice';
+import { selectUser, selectGuest, selectIsGuest } from '../../store/slices/authSlice';
 import { useTranslation } from 'react-i18next';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -85,8 +85,25 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
   const dispatch = useDispatch();
 
-  // Redux state
+  // Redux state - Handle both regular users and guests
   const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
+  const isGuest = useSelector(selectIsGuest);
+  
+  // Use guest data if user is a guest, otherwise use regular user data
+  const currentUser = isGuest ? guest : user;
+  const userId = isGuest ? guest?.id : user?._id;
+  const userName = isGuest ? guest?.name : user?.fullName;
+  
+  console.log('👤 ConsultationRoomScreen - User State:', {
+    isGuest,
+    userId,
+    userName,
+    hasUser: !!user,
+    hasGuest: !!guest,
+    hasCurrentUser: !!currentUser,
+  });
+  
   const { currentConsultation, messages, billingInfo, callState, loading } =
     useSelector(state => state.consultation);
 
@@ -486,12 +503,10 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         socket.emit('consultation:call-request', {
           consultationId: consultationId,
           callType: mode,
-          from: user?._id || user?.id,
-          fromName: user?.fullName || user?.name || 'User',
+          from: userId,
+          fromName: userName || 'User',
           to: providerId,
-          message: `Incoming ${mode} call from ${
-            user?.fullName || user?.name || 'User'
-          }`,
+          message: `Incoming ${mode} call from ${userName || 'User'}`,
         });
 
         showNotification(`${mode} call request sent to provider...`, 'info');
@@ -557,7 +572,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
       socket.emit('consultation:join', {
         consultationId: activeConsultationId,
-        userId: user?._id || user?.id,
+        userId: userId,
       });
     }
 
@@ -716,7 +731,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     socket.on('consultation:call-accepted', data => {
       console.log('📞 MOBILE: Call accepted event received:', {
         isIncomingCall,
-        isProvider: isProvider || user?.isServiceProvider,
+        isProvider: isProvider || currentUser?.isServiceProvider,
         hasWebRTC: !!webrtcService.peerConnection,
         connectionState,
         isInitiator: webrtcService.isInitiator,
@@ -731,7 +746,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       }
 
       // CRITICAL FIX: Don't prevent processing if we're the client who needs to create offer
-      const isProviderRole = isProvider || user?.isServiceProvider;
+      const isProviderRole = isProvider || currentUser?.isServiceProvider;
       const shouldProcessAcceptance = !isProviderRole; // Only client processes acceptance
 
       if (!shouldProcessAcceptance) {
@@ -877,7 +892,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
     // Typing events like web app
     socket.on('chat:typing', ({ isTyping: typing, userId: typingUserId }) => {
-      if (typingUserId !== (user?._id || user?.id)) {
+      if (typingUserId !== userId) {
         setPartnerTyping(typing);
 
         if (typing) {
@@ -1190,7 +1205,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       // CRITICAL FIX: Determine correct role based on call direction
       // For incoming calls (web-to-mobile), mobile should be answerer (isInitiator = false)
       // For outgoing calls (mobile-to-web), mobile should be initiator (isInitiator = true)
-      const isProviderRole = isProvider || user?.isServiceProvider || false;
+      const isProviderRole = isProvider || currentUser?.isServiceProvider || false;
 
       let shouldBeInitiator;
       if (isIncomingCall) {
@@ -1241,7 +1256,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Handle incoming messages like web app
   const handleIncomingMessage = messageData => {
     const senderId = messageData.sender?._id || messageData.sender;
-    const currentUserId = user?._id || user?.id;
+    const currentUserId = userId;
 
     if (senderId !== currentUserId) {
       const message = {
@@ -1294,7 +1309,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         if (socket && socket.connected) {
           socket.emit('consultation:join', {
             consultationId: consultationIdToUse,
-            userId: user?._id || user?.id,
+            userId: userId,
           });
         }
       } catch (error) {
@@ -1309,8 +1324,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       _id: tempId,
       message: messageTextTrimmed,
       sender: {
-        _id: user?._id || user?.id,
-        name: user?.fullName || user?.name || 'You',
+        _id: userId,
+        name: userName || 'You',
       },
       timestamp: new Date().toISOString(),
       status: 'sending',
@@ -1353,7 +1368,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         socket.emit('chat:typing', {
           chatId: activeConsultationId,
           isTyping: true,
-          userId: user?.id || user?._id,
+          userId: userId,
         });
       }
     }
@@ -1373,7 +1388,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         socket.emit('chat:typing', {
           chatId: activeConsultationId,
           isTyping: false,
-          userId: user?.id || user?._id,
+          userId: userId,
         });
       }
     }
@@ -1385,7 +1400,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Start call like web app
   const handleStartCall = async () => {
     try {
-      const isProviderRole = isProvider || user?.isServiceProvider;
+      const isProviderRole = isProvider || currentUser?.isServiceProvider;
 
       // Track that the current user started/accepted the call
       if (isProviderRole) {
@@ -1448,8 +1463,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
         socket.emit('consultation:call-accepted', {
           consultationId: activeConsultationId,
-          acceptedBy: user?._id || user?.id,
-          acceptedByName: user?.fullName || user?.name || 'Provider',
+          acceptedBy: userId,
+          acceptedByName: userName || 'Provider',
         });
 
         // Provider waits for client to create offer
@@ -1465,11 +1480,11 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         socket.emit('consultation:call-request', {
           consultationId: activeConsultationId,
           type: callMode,
-          from: user?._id || user?.id,
-          fromName: user?.fullName || user?.name || 'User',
+          from: userId,
+          fromName: userName || 'User',
           to: providerId,
-          clientName: user?.fullName || user?.name || 'User',
-          clientPhoto: user?.photo || null,
+          clientName: userName || 'User',
+          clientPhoto: currentUser?.photo || null,
           amount: perMinuteRate || 0,
           isFirstMinuteFree: false,
           isFree: perMinuteRate === 0,
@@ -1927,7 +1942,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Render message like web app
   const renderMessage = ({ item, index }) => {
     const senderId = item.sender?._id || item.sender;
-    const currentUserId = user?._id || user?.id;
+    const currentUserId = userId;
 
     const isUser = senderId === currentUserId;
     const showTime =
@@ -2178,7 +2193,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     if (callMode === 'chat') return null;
 
     const webrtcAvailable = webrtcService.isWebRTCAvailable();
-    const isProviderRole = isProvider || user?.isServiceProvider || false;
+    const isProviderRole = isProvider || currentUser?.isServiceProvider || false;
     // Show call controls if WebRTC is available and we're in video/audio mode
     if (!webrtcAvailable) {
       return (
@@ -2353,7 +2368,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
         {/* No consultation ID warning */}
         {!activeConsultationId &&
-          (isProvider || user?.isServiceProvider) &&
+          (isProvider || currentUser?.isServiceProvider) &&
           showCallControls && (
             <View style={styles.warningContainer}>
               <Text style={styles.warningText}>
@@ -2887,7 +2902,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#0866FF', // Gradient-like background
+    backgroundColor: '#1BB4AD', // Gradient-like background
   },
   avatarPlaceholder: {
     width: 120,

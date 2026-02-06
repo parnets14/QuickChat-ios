@@ -284,71 +284,32 @@ export const apiService = {
 
 // Utility function to fix image URLs for mobile
 export const fixImageUrl = url => {
-  console.log('🖼️ fixImageUrl called with:', url);
-  console.log('🖼️ fixImageUrl input type:', typeof url);
-  console.log('🖼️ fixImageUrl input length:', url?.length);
+  if (!url) return null;
 
-  if (!url) {
-    console.log('🖼️ No URL provided, returning null');
-    return null;
+  // If URL is relative, prepend the base URL
+  if (url.startsWith('/uploads/')) {
+    const baseUrl = API_CONFIG.SOCKET_URL;
+    return `${baseUrl}${url}`;
   }
 
-  // Skip blob URLs as they won't work in mobile
-  if (url.startsWith('blob:')) {
-    console.log('🖼️ Blob URL detected, returning null (will show placeholder)');
-    return null;
-  }
-
-  // Skip file:// URLs as they are temporary cache files
-  if (url.startsWith('file://')) {
-    console.log(
-      '🖼️ File URL detected (temporary cache), returning null (will show placeholder)',
-    );
-    return null;
-  }
-
-  let fixedUrl = url;
-
-  // If URL contains localhost or old IPs, replace with the actual host machine IP
+  // If URL contains old IPs, replace with current config
   if (
     url.includes('localhost:5001') ||
-    url.includes('10.0.2.2:5001') ||
+    url.includes('192.168.1.60:5001') ||
     url.includes('192.168.0.127:5001') ||
-    url.includes('172.20.10.2:5001')
+    url.includes('192.168.1.39:5001') ||
+    url.includes('10.0.2.2:5001')
   ) {
-    fixedUrl = url.replace(
-      /localhost:5001|10\.0\.2\.2:5001|192\.168\.0\.127:5001|172\.20\.10\.2:5001/g,
-      '192.168.0.179:5001',
+    const oldPattern =
+      /(localhost|192\.168\.1\.60|192\.168\.0\.127|192\.168\.1\.39|10\.0\.2\.2):5001/g;
+    const newHost = API_CONFIG.SOCKET_URL.replace('http://', '').replace(
+      'https://',
+      '',
     );
-    console.log('🖼️ Replaced localhost/IP with host machine IP:', fixedUrl);
+    return url.replace(oldPattern, newHost);
   }
 
-  // If URL is relative, prepend the base URL with host machine IP
-  if (url.startsWith('/uploads/')) {
-    const baseUrl = __DEV__
-      ? 'https://skillhub-a00h.onrender.com'
-      : 'https://skillhub-a00h.onrender.com';
-    fixedUrl = `${baseUrl}${url}`;
-    console.log('🖼️ Added base URL to relative path:', fixedUrl);
-  }
-
-  // If URL is already absolute and valid, use as is
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    console.log('🖼️ URL is already absolute:', fixedUrl);
-  }
-
-  console.log('🖼️ Final fixed URL:', fixedUrl);
-  console.log('🖼️ Final URL type:', typeof fixedUrl);
-  console.log('🖼️ Final URL length:', fixedUrl?.length);
-
-  // Additional validation
-  if (fixedUrl && !fixedUrl.startsWith('http')) {
-    console.log('⚠️ WARNING: Final URL does not start with http:', fixedUrl);
-    console.log('🖼️ Returning null to show placeholder instead');
-    return null;
-  }
-
-  return fixedUrl;
+  return url;
 };
 
 // Error handler utility

@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { useSelector, useDispatch } from 'react-redux';
 
 import AuthNavigator from './AuthNavigator';
 import MainNavigator from './MainNavigator';
+import SplashScreen from '../screens/auth/SplashScreen';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import IncomingCallProvider from '../components/providers/IncomingCallProvider';
 import {
@@ -13,6 +14,7 @@ import {
   selectAuthLoading,
 } from '../store/slices/authSlice';
 import { autoLogin } from '../store/actions/authActions';
+import { navigationRef } from '../services/navigationService';
 
 const Stack = createStackNavigator();
 
@@ -21,6 +23,8 @@ const AppNavigator = () => {
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const isGuest = useSelector(selectIsGuest);
   const loading = useSelector(selectAuthLoading);
+  const [showSplash, setShowSplash] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
 
   // Debug logging for auth state changes
   useEffect(() => {
@@ -28,36 +32,53 @@ const AppNavigator = () => {
       isAuthenticated,
       isGuest,
       loading,
-      showingNavigator: isAuthenticated
+      showSplash,
+      authChecked,
+      showingNavigator: showSplash 
+        ? 'Splash Screen'
+        : isAuthenticated
         ? 'Main (Regular User)'
         : isGuest
         ? 'GuestMain (Guest User)'
         : 'Auth',
     });
-  }, [isAuthenticated, isGuest, loading]);
+  }, [isAuthenticated, isGuest, loading, showSplash, authChecked]);
 
-  useEffect(() => {
-    // Check for stored credentials on app start
-    // CRITICAL FIX: Only run autoLogin once and not during registration flow
-    console.log('🔍 DEBUG: Dispatching autoLogin on app start');
+  // Handle splash screen completion and auth check
+  const handleSplashComplete = async () => {
+    console.log('🚀 Splash completed, checking authentication...');
+    
+    if (!authChecked) {
+      // Check for stored credentials
+      try {
+        await dispatch(autoLogin()).unwrap();
+        console.log('✅ AutoLogin completed successfully');
+      } catch (error) {
+        console.log('❌ AutoLogin failed or no stored credentials:', error);
+      }
+      setAuthChecked(true);
+    }
+    
+    // Hide splash screen after auth check
+    setShowSplash(false);
+  };
 
-    // Add a small delay to prevent interference with registration flow
-    const autoLoginTimer = setTimeout(() => {
-      dispatch(autoLogin());
-    }, 100);
-
-    return () => {
-      clearTimeout(autoLoginTimer);
-    };
-  }, [dispatch]);
+  // Show splash screen first
+  if (showSplash) {
+    return (
+      <NavigationContainer ref={navigationRef}>
+        <SplashScreen onComplete={handleSplashComplete} />
+      </NavigationContainer>
+    );
+  }
 
   // Show loading screen while checking authentication
-  if (loading) {
+  if (loading && authChecked) {
     return <LoadingSpinner overlay text="Loading..." />;
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <IncomingCallProvider>
         <Stack.Navigator screenOptions={{ headerShown: false }}>
           {isAuthenticated && !isGuest ? (

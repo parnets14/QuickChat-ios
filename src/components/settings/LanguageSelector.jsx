@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   selectedLanguage: {
     backgroundColor: '#e3f2fd',
     borderWidth: 2,
-    borderColor: '#0866FF',
+    borderColor: '#1BB4AD',
   },
   flag: {
     fontSize: 28,
@@ -144,11 +144,11 @@ const styles = StyleSheet.create({
   },
   selectedText: {
     fontWeight: 'bold',
-    color: '#0866FF',
+    color: '#1BB4AD',
   },
   checkmark: {
     fontSize: 24,
-    color: '#0866FF',
+    color: '#1BB4AD',
     fontWeight: 'bold',
   },
 });

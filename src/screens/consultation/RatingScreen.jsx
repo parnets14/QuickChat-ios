@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import VectorIcon from '../../components/common/VectorIcon';
 import {
   COLORS,
@@ -23,6 +23,7 @@ import {
 import { submitRating } from '../../store/actions/consultationActions';
 import Button from '../../components/common/Button';
 import { useTranslation } from 'react-i18next';
+import { selectUser, selectGuest, selectIsGuest } from '../../store/slices/authSlice';
 
 const RatingScreen = ({ route, navigation }) => {
   const { t } = useTranslation();
@@ -35,6 +36,11 @@ const RatingScreen = ({ route, navigation }) => {
     isProvider = false, // Who is doing the rating
   } = route.params;
   const dispatch = useDispatch();
+  
+  // Get user/guest state for debugging
+  const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
+  const isGuest = useSelector(selectIsGuest);
 
   const [rating, setRating] = useState(0);
   const [hoveredRating, setHoveredRating] = useState(0);
@@ -46,6 +52,18 @@ const RatingScreen = ({ route, navigation }) => {
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const scaleAnim = useState(new Animated.Value(0))[0];
+
+  // Log user state on mount for debugging
+  useEffect(() => {
+    console.log('⭐ RatingScreen mounted with user state:', {
+      isGuest,
+      userName: isGuest ? guest?.name : user?.fullName,
+      userId: isGuest ? guest?.id : user?._id,
+      consultationId,
+      participantId,
+      isProvider,
+    });
+  }, []);
 
   // Match web app predefined tags exactly
   const predefinedTags = [
@@ -89,28 +107,45 @@ const RatingScreen = ({ route, navigation }) => {
   };
 
   const handleSubmit = async () => {
+    console.log('⭐ ========== SUBMIT RATING PRESSED ==========');
+    console.log('⭐ Rating:', rating);
+    console.log('⭐ Review:', review);
+    console.log('⭐ Tags:', selectedTags);
+    console.log('⭐ Is Anonymous:', isAnonymous);
+    console.log('⭐ Consultation ID:', consultationId);
+    console.log('⭐ Participant ID:', participantId);
+    console.log('⭐ Is Provider:', isProvider);
+    
     if (rating === 0) {
+      console.log('❌ No rating selected');
       setErrorMessage(t('rating.errors.selectRating'));
       setShowErrorModal(true);
       return;
     }
 
     setLoading(true);
+    console.log('⭐ Submitting rating to API...');
 
     try {
-      await dispatch(
+      const ratingData = {
+        stars: rating,
+        review: review.trim(),
+        tags: selectedTags,
+        isAnonymous,
+        ratedBy: isProvider ? 'provider' : 'client',
+        ratedUserId: participantId,
+      };
+      
+      console.log('⭐ Rating data:', ratingData);
+      
+      const result = await dispatch(
         submitRating({
           consultationId,
-          rating: {
-            stars: rating,
-            review: review.trim(),
-            tags: selectedTags,
-            isAnonymous,
-            ratedBy: isProvider ? 'provider' : 'client', // Who is rating
-            ratedUserId: participantId, // Who is being rated
-          },
+          rating: ratingData,
         }),
       ).unwrap();
+
+      console.log('✅ Rating submitted successfully:', result);
 
       // Show success modal
       setShowSuccessModal(true);
@@ -124,10 +159,18 @@ const RatingScreen = ({ route, navigation }) => {
       }).start();
 
     } catch (error) {
-      setErrorMessage(error || t('rating.errors.submitFailed'));
+      console.error('❌ Rating submission failed:', error);
+      console.error('❌ Error type:', typeof error);
+      console.error('❌ Error details:', JSON.stringify(error, null, 2));
+      
+      const errorMsg = error?.message || error || t('rating.errors.submitFailed');
+      console.error('❌ Showing error:', errorMsg);
+      
+      setErrorMessage(errorMsg);
       setShowErrorModal(true);
     } finally {
       setLoading(false);
+      console.log('⭐ Rating submission complete');
     }
   };
 
@@ -444,7 +487,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#3B82F6', // Blue gradient start color
+    backgroundColor: '#1AB5AF', // Blue gradient start color
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.sm,
@@ -569,7 +612,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: BORDER_RADIUS.lg,
   },
   submitButton: {
-    backgroundColor: '#2563EB', // Blue color like web
+    backgroundColor: '#1BB4AD', // Blue color like web
     borderRadius: BORDER_RADIUS.md,
     paddingVertical: SPACING.sm,
   },

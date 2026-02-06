@@ -403,7 +403,7 @@ const NotificationsScreen = ({ navigation }) => {
               style={styles.markReadButton}
               onPress={() => handleMarkAsRead(notification._id)}
             >
-              <VectorIcon name="checkmark-circle" size={20} color="#3B82F6" />
+              <VectorIcon name="checkmark-circle" size={20} color={COLORS.primary} />
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -443,7 +443,7 @@ const NotificationsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
 
       {renderHeader()}
 
@@ -477,7 +477,7 @@ const NotificationsScreen = ({ navigation }) => {
             {/* Load More Indicator */}
             {loadingMore && (
               <View style={styles.loadMoreContainer}>
-                <ActivityIndicator size="small" color="#3B82F6" />
+                <ActivityIndicator size="small" color={COLORS.primary} />
                 <Text style={styles.loadMoreText}>Loading more...</Text>
               </View>
             )}
@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
 
   // Header
   header: {
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     flexDirection: 'row',
@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   filterButtonActive: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: COLORS.primary,
   },
   filterButtonText: {
     fontSize: FONT_SIZES.sm,
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 4,
-    backgroundColor: '#3B82F6',
+    backgroundColor: COLORS.primary,
   },
 
   // Load More

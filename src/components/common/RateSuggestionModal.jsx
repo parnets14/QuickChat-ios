@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1AB5AF',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.sm,
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.sm,
   },
   continueButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1AB5AF',
     marginTop: SPACING.sm,
   },
 });

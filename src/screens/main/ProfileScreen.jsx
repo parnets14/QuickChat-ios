@@ -34,6 +34,7 @@ import VerificationStatus from '../../components/common/VerificationStatus';
 import { API_CONFIG } from '../../config/constants';
 import { fixImageUrl, apiService } from '../../services/api';
 import { useTranslation } from 'react-i18next';
+import { applyStatusBarConfig } from '../../utils/statusBar';
 
 const { width } = Dimensions.get('window');
 
@@ -95,6 +96,9 @@ const ProfileScreen = () => {
   // Always call all hooks first, before any conditional logic
   useEffect(() => {
     console.log('🚀🚀🚀 PROFILE SCREEN LOADED - NEW VERSION 🚀🚀🚀');
+
+    // Apply status bar configuration
+    applyStatusBarConfig('primary');
 
     // Start loading animations
     const animateLoading = () => {
@@ -453,7 +457,7 @@ const ProfileScreen = () => {
               activeRole === 'provider' && styles.roleButtonActive,
               {
                 backgroundColor:
-                  activeRole === 'provider' ? '#E8F5E9' : '#F5F5F5',
+                  activeRole === 'provider' ? COLORS.success + '20' : '#F5F5F5',
               },
             ]}
             onPress={() => handleRoleChange('provider')}
@@ -461,12 +465,12 @@ const ProfileScreen = () => {
             <VectorIcon
               name="briefcase"
               size={18}
-              color={activeRole === 'provider' ? '#4CAF50' : '#9E9E9E'}
+              color={activeRole === 'provider' ? COLORS.success : '#9E9E9E'}
             />
             <Text
               style={[
                 styles.roleButtonText,
-                { color: activeRole === 'provider' ? '#2E7D32' : '#757575' },
+                { color: activeRole === 'provider' ? COLORS.success : '#757575' },
               ]}
             >
               Provider
@@ -478,7 +482,7 @@ const ProfileScreen = () => {
               styles.roleButton,
               activeRole === 'both' && styles.roleButtonActive,
               {
-                backgroundColor: activeRole === 'both' ? '#10B981' : '#F5F5F5',
+                backgroundColor: activeRole === 'both' ? COLORS.primary : '#F5F5F5',
               },
             ]}
             onPress={() => handleRoleChange('both')}
@@ -504,7 +508,7 @@ const ProfileScreen = () => {
               styles.roleButton,
               activeRole === 'user' && styles.roleButtonActive,
               {
-                backgroundColor: activeRole === 'user' ? '#E3F2FD' : '#F5F5F5',
+                backgroundColor: activeRole === 'user' ? COLORS.primary + '20' : '#F5F5F5',
               },
             ]}
             onPress={() => handleRoleChange('user')}
@@ -512,12 +516,12 @@ const ProfileScreen = () => {
             <VectorIcon
               name="person"
               size={18}
-              color={activeRole === 'user' ? '#0866FF' : '#9E9E9E'}
+              color={activeRole === 'user' ? COLORS.primary : '#9E9E9E'}
             />
             <Text
               style={[
                 styles.roleButtonText,
-                { color: activeRole === 'user' ? '#1976D2' : '#757575' },
+                { color: activeRole === 'user' ? COLORS.primary : '#757575' },
               ]}
             >
               User
@@ -622,7 +626,7 @@ const ProfileScreen = () => {
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <View style={styles.statIconContainer}>
-                <VectorIcon name="people" size={16} color="#0866FF" />
+                <VectorIcon name="people" size={16} color={COLORS.primary} />
               </View>
               <Text style={styles.statNumber}>{totalConsultations}</Text>
               <Text style={styles.statLabel}>Consultations</Text>
@@ -676,7 +680,7 @@ const ProfileScreen = () => {
           label: 'Provider Earnings',
           value: stats.totalEarnings,
           display: formatCurrency(stats.totalEarnings),
-          color: '#3B82F6',
+          color: COLORS.primary,
           bgColor: '#EBF8FF',
           percentage: 75,
           badge: 'Provider',
@@ -789,7 +793,7 @@ const ProfileScreen = () => {
                       styles.statBadge,
                       {
                         backgroundColor:
-                          stat.badge === 'Provider' ? '#2563EB15' : '#7C3AED15',
+                          stat.badge === 'Provider' ? COLORS.primary + '15' : COLORS.secondary + '15',
                       },
                     ]}
                   >
@@ -798,7 +802,7 @@ const ProfileScreen = () => {
                         styles.statBadgeText,
                         {
                           color:
-                            stat.badge === 'Provider' ? '#2563EB' : '#7C3AED',
+                            stat.badge === 'Provider' ? COLORS.primary : COLORS.secondary,
                         },
                       ]}
                     >
@@ -901,7 +905,7 @@ const ProfileScreen = () => {
       <View style={styles.quickActionsGrid}>
         {/* Dashboard */}
         <TouchableOpacity
-          style={[styles.quickActionCard, { backgroundColor: '#0866FF' }]}
+          style={[styles.quickActionCard, { backgroundColor: COLORS.primary }]}
           onPress={() => navigation.navigate('Dashboard')}
           activeOpacity={0.8}
         >
@@ -921,7 +925,7 @@ const ProfileScreen = () => {
 
         {/* Profile Settings */}
         <TouchableOpacity
-          style={[styles.quickActionCard, { backgroundColor: '#0866FF' }]}
+          style={[styles.quickActionCard, { backgroundColor: COLORS.primary }]}
           onPress={() => navigation.navigate('ProviderProfileManagement')}
           activeOpacity={0.8}
         >
@@ -1048,7 +1052,7 @@ const ProfileScreen = () => {
           <VectorIcon
             name="chatbubble"
             size={20}
-            color={profileData.consultationModes?.chat ? '#2563EB' : '#9CA3AF'}
+            color={profileData.consultationModes?.chat ? COLORS.primary : '#9CA3AF'}
           />
           <View style={styles.serviceInfo}>
             <Text style={styles.serviceLabel}>Chat Consultation</Text>
@@ -1073,7 +1077,7 @@ const ProfileScreen = () => {
           <VectorIcon
             name="mic"
             size={20}
-            color={profileData.consultationModes?.audio ? '#7C3AED' : '#9CA3AF'}
+            color={profileData.consultationModes?.audio ? COLORS.secondary : '#9CA3AF'}
           />
           <View style={styles.serviceInfo}>
             <Text style={styles.serviceLabel}>Audio Calls</Text>
@@ -1098,7 +1102,7 @@ const ProfileScreen = () => {
           <VectorIcon
             name="videocam"
             size={20}
-            color={profileData.consultationModes?.video ? '#DC2626' : '#9CA3AF'}
+            color={profileData.consultationModes?.video ? COLORS.error : '#9CA3AF'}
           />
           <View style={styles.serviceInfo}>
             <Text style={styles.serviceLabel}>Video Calls</Text>
@@ -1383,7 +1387,7 @@ const ProfileScreen = () => {
 
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
         <View style={styles.loadingContainer}>
           <View style={styles.loadingCard}>
             <View style={styles.loadingSpinnerContainer}>
@@ -1403,7 +1407,7 @@ const ProfileScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
 
       <ScrollView
         style={styles.scrollView}
@@ -1470,7 +1474,7 @@ const ProfileScreen = () => {
             {/* Stats Cards */}
             <View style={styles.statsCards}>
               <View style={styles.statCard}>
-                <VectorIcon name="people" size={20} color="#0866FF" />
+                <VectorIcon name="people" size={20} color={COLORS.primary} />
                 <Text style={styles.statNumber}>
                   {dashboardData?.stats?.totalConsultations ?? 0}
                 </Text>
@@ -1502,7 +1506,7 @@ const ProfileScreen = () => {
           
           <View style={styles.actionsGrid}>
             <TouchableOpacity
-              style={[styles.actionCard, { backgroundColor: '#0866FF' }]}
+              style={[styles.actionCard, { backgroundColor: COLORS.primary }]}
               onPress={() => navigation.navigate('Dashboard')}
             >
               <VectorIcon name="analytics" size={24} color="#FFFFFF" />
@@ -1542,7 +1546,7 @@ const ProfileScreen = () => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.actionCard, { backgroundColor: '#0866FF' }]}
+              style={[styles.actionCard, { backgroundColor: COLORS.primary }]}
               onPress={() => navigation.navigate('Settings')}
             >
               <VectorIcon name="settings" size={24} color="#FFFFFF" />
@@ -1597,7 +1601,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 180,
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     borderBottomLeftRadius: 30,
     borderBottomRightRadius: 30,
   },
@@ -1633,7 +1637,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#0866FF',
+    color: COLORS.primary,
   },
   editBadge: {
     position: 'absolute',
@@ -1642,7 +1646,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -1764,10 +1768,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     paddingVertical: SPACING.md,
     borderRadius: BORDER_RADIUS.md,
-    shadowColor: '#0866FF',
+    shadowColor: COLORS.primary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.3,
     shadowRadius: 4,
@@ -1809,7 +1813,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: SPACING.xl * 2,
     alignItems: 'center',
-    shadowColor: '#0866FF',
+    shadowColor: COLORS.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 12,
@@ -1832,7 +1836,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   loadingDot1: {
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     opacity: 0.8,
   },
   loadingDot2: {

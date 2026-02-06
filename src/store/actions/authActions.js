@@ -273,8 +273,12 @@ export const registerGuest = createAsyncThunk(
 
       const { guest, token } = response.data.data;
 
-      // Store guest data locally
+      // CRITICAL FIX: Store guest token in both locations for consistency
+      // Store in GUEST_DATA (primary location for guest info)
       await storeGuestData({ ...guest, token });
+      
+      // ALSO store in AUTH_TOKENS for API calls (same format as regular users)
+      await storeAuthTokens({ accessToken: token, token });
 
       dispatch(setGuest({ ...guest, token }));
 
@@ -304,8 +308,12 @@ export const loginGuest = createAsyncThunk(
 
       const { guest, token } = response.data.data;
 
-      // Store guest data locally
+      // CRITICAL FIX: Store guest token in both locations for consistency
+      // Store in GUEST_DATA (primary location for guest info)
       await storeGuestData({ ...guest, token });
+      
+      // ALSO store in AUTH_TOKENS for API calls (same format as regular users)
+      await storeAuthTokens({ accessToken: token, token });
 
       dispatch(setGuest({ ...guest, token }));
 

@@ -33,7 +33,7 @@ const NetworkTest = () => {
       // Test 2: Backend reachability
       console.log('🧪 Testing backend reachability...');
       try {
-        const response = await fetch('https://skillhub-a00h.onrender.com', {
+        const response = await fetch('https://quickchatindia.com', {
           method: 'GET',
           timeout: 5000,
         });
@@ -49,7 +49,7 @@ const NetworkTest = () => {
       try {
         // Test with a simple endpoint that doesn't require auth
         const apiResponse = await fetch(
-          'https://skillhub-a00h.onrender.com/api/categories',
+          'https://quickchatindia.com/api/categories',
           {
             method: 'GET',
             headers: {

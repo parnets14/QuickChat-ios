@@ -1,5 +1,5 @@
 // API Configuration
-export const API_BASE_URL = 'https://skillhub-a00h.onrender.com/api';
+export const API_BASE_URL = 'https://quickchatindia.com/api';
 
 // API Endpoints
 export const API_ENDPOINTS = {

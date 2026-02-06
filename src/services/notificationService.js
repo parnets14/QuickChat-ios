@@ -159,8 +159,8 @@ class NotificationService {
       case 'consultation':
         if (data?.consultationType === 'video') return '#8B5CF6';
         if (data?.consultationType === 'audio') return '#10B981';
-        if (data?.consultationType === 'chat') return '#3B82F6';
-        return '#3B82F6';
+        if (data?.consultationType === 'chat') return '#1AB5AF';
+        return '#1AB5AF';
       case 'wallet':
         return '#10B981';
       case 'system':

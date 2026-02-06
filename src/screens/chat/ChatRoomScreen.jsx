@@ -508,21 +508,29 @@ const ChatRoomScreen = () => {
   const handleIncomingMessage = messageData => {
     console.log('📨 Received incoming message:', messageData);
     
-    const senderId = messageData.sender?._id || messageData.sender;
+    // CRITICAL FIX: Handle sender as both object and string
+    const senderId = messageData.sender?._id || messageData.sender?.id || messageData.sender;
     const currentUserId = currentUser?.id || currentUser?._id;
 
+    console.log('📨 Message sender comparison:', {
+      senderId,
+      currentUserId,
+      senderType: typeof messageData.sender,
+      isObject: typeof messageData.sender === 'object',
+    });
+
     // Only add message if it's not from the current user
-    if (senderId !== currentUserId) {
+    if (senderId !== currentUserId && senderId?.toString() !== currentUserId?.toString()) {
       const message = {
         _id: messageData._id || `msg_${Date.now()}_${Math.random()}`,
         message: messageData.message,
         sender: {
           _id: senderId,
           // FIXED: Use the sender name from the message data or the provider name
-          name: messageData.senderName || name || 'Unknown',
+          name: messageData.senderName || messageData.sender?.name || name || 'Unknown',
         },
-        senderName: messageData.senderName || name || 'Unknown',
-        senderAvatar: messageData.senderAvatar || null, // Include sender avatar
+        senderName: messageData.senderName || messageData.sender?.name || name || 'Unknown',
+        senderAvatar: messageData.senderAvatar || messageData.sender?.avatar || null, // Include sender avatar
         timestamp: messageData.timestamp,
         // CRITICAL FIX: Use the status from the message, don't override to 'delivered'
         // Backend will set correct status based on whether receiver is in room
@@ -618,29 +626,72 @@ const ChatRoomScreen = () => {
       // Get authentication token (works for both regular and guest users)
       let token = null;
 
-      if (isGuest) {
-        // For guest users, check guest data first
+      console.log('🔑 Token retrieval - User type:', { 
+        isGuest, 
+        hasCurrentUser: !!currentUser,
+        currentUserId: currentUser?.id || currentUser?._id 
+      });
+
+      // CRITICAL FIX: Try multiple storage locations for token
+      // Priority: 1. Guest data (for guests), 2. Auth tokens (for both)
+      
+      // Try guest data first if user is a guest
+      if (isGuest || currentUser?.isGuest) {
         const guestData = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
+        console.log('🔑 Guest data from storage:', guestData ? 'Found' : 'Not found');
+        
         if (guestData) {
-          const guestInfo = JSON.parse(guestData);
-          if (guestInfo.token) {
-            token = guestInfo.token;
-            console.log('🔑 Using guest user token for chat message');
+          try {
+            const guestInfo = JSON.parse(guestData);
+            console.log('🔑 Guest info parsed:', { 
+              hasToken: !!guestInfo.token, 
+              guestId: guestInfo.id || guestInfo._id,
+              guestName: guestInfo.name 
+            });
+            
+            if (guestInfo.token) {
+              token = guestInfo.token;
+              console.log('✅ Using guest user token from GUEST_DATA');
+            }
+          } catch (parseError) {
+            console.error('❌ Error parsing guest data:', parseError);
           }
         }
-      } else {
-        // For regular users, check auth tokens
+      }
+      
+      // Fallback: Try AUTH_TOKENS for both guest and regular users
+      if (!token) {
+        console.log('🔑 Trying AUTH_TOKENS storage');
         const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+        
         if (tokens) {
-          const { accessToken } = JSON.parse(tokens);
-          token = accessToken;
-          console.log('🔑 Using regular user token for chat message');
+          try {
+            const parsedTokens = JSON.parse(tokens);
+            token = parsedTokens.accessToken || parsedTokens.token;
+            console.log('✅ Using token from AUTH_TOKENS:', isGuest ? 'for guest user' : 'for regular user');
+          } catch (parseError) {
+            console.error('❌ Error parsing auth tokens:', parseError);
+          }
         }
       }
 
       if (!token) {
-        throw new Error('No authentication token found');
+        // Enhanced error logging
+        const guestDataRaw = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
+        const authTokensRaw = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+        
+        console.error('❌ No authentication token found', {
+          isGuest,
+          isGuestFromUser: currentUser?.isGuest,
+          hasGuestData: !!guestDataRaw,
+          hasAuthTokens: !!authTokensRaw,
+          guestDataPreview: guestDataRaw ? guestDataRaw.substring(0, 100) : null,
+          authTokensPreview: authTokensRaw ? authTokensRaw.substring(0, 100) : null,
+        });
+        throw new Error('No authentication token found. Please login again.');
       }
+      
+      console.log('✅ Token retrieved successfully, length:', token.length);
 
       // Send message using new chat API
       const messageResponse = await fetch(`${API_CONFIG.BASE_URL}/chat/send`, {
@@ -656,7 +707,9 @@ const ChatRoomScreen = () => {
         }),
       });
 
+      console.log('📤 Message API response status:', messageResponse.status);
       const messageData = await messageResponse.json();
+      console.log('📤 Message API response data:', messageData);
 
       if (messageData.success) {
         console.log('✅ Message sent via new chat API');
@@ -685,10 +738,17 @@ const ChatRoomScreen = () => {
         // The backend will automatically update to 'delivered' if receiver is in room
         // No need to manually update here - wait for socket event
       } else {
-        throw new Error(messageData.message || 'Failed to send message');
+        console.error('❌ Backend returned error:', messageData.message || messageData.error);
+        throw new Error(messageData.message || messageData.error || 'Failed to send message');
       }
     } catch (error) {
       console.error('❌ Error sending message:', error);
+      console.error('❌ Error details:', {
+        message: error.message,
+        stack: error.stack,
+        isGuest,
+        providerId,
+      });
       // Update message status to failed
       dispatch(
         updateMessage({ messageId: tempId, updates: { status: 'failed' } }),

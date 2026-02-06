@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   ScrollView,
   TouchableOpacity,
   RefreshControl,
@@ -30,6 +29,7 @@ import VerificationStatus from '../../components/common/VerificationStatus';
 import { API_BASE_URL } from '../../config/api';
 import { apiService } from '../../services/api';
 import { useTranslation } from 'react-i18next';
+import AppStatusBar from '../../utils/statusBar';
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -38,7 +38,7 @@ const CircularProgress = ({
   percentage,
   size = 60,
   strokeWidth = 6,
-  color = '#3B82F6',
+  color = COLORS.primary,
   backgroundColor = '#F3F4F6',
 }) => {
   const radius = (size - strokeWidth) / 2;
@@ -124,6 +124,7 @@ const DashboardScreen = ({ navigation }) => {
   if (isGuest) {
     return (
       <SafeAreaView style={styles.container}>
+        <AppStatusBar theme="primary" />
         <LoadingSpinner text={t('dashboard.redirecting')} />
       </SafeAreaView>
     );
@@ -398,7 +399,7 @@ const DashboardScreen = ({ navigation }) => {
               label: t('dashboard.providerEarnings'),
               value: formatCurrency(stats.totalEarnings),
               percentage: Math.min((stats.totalEarnings / 10000) * 100, 100),
-              color: '#3B82F6',
+              color: COLORS.primary,
               bgColor: '#EBF8FF',
               badge: t('dashboard.provider'),
               change: '+12%',
@@ -531,7 +532,7 @@ const DashboardScreen = ({ navigation }) => {
       {
         label: t('dashboard.consultationRate'),
         value: metrics.consultationRate || 0,
-        color: '#3B82F6',
+        color: COLORS.primary,
       },
       {
         label: t('dashboard.clientSatisfaction'),
@@ -554,7 +555,7 @@ const DashboardScreen = ({ navigation }) => {
       <View style={styles.performanceCard}>
         <View style={styles.performanceHeader}>
           <Text style={styles.performanceTitle}>{t('dashboard.performanceMetrics')}</Text>
-          <VectorIcon name="analytics" size={20} color="#3B82F6" />
+          <VectorIcon name="analytics" size={20} color={COLORS.primary} />
         </View>
 
         <View style={styles.metricsGrid}>
@@ -588,7 +589,7 @@ const DashboardScreen = ({ navigation }) => {
         icon: 'person',
         title: t('dashboard.manageProfile'),
         subtitle: t('dashboard.updateSkillsAvailability'),
-        color: '#3B82F6',
+        color: COLORS.primary,
         onPress: () => navigation.navigate('ProviderProfileManagement'),
       },
       {
@@ -752,7 +753,7 @@ const DashboardScreen = ({ navigation }) => {
                       styles.activityIcon,
                       {
                         backgroundColor:
-                          item.type === 'earning' ? '#10B981' : '#3B82F6',
+                          item.type === 'earning' ? '#10B981' : COLORS.primary,
                       },
                     ]}
                   >
@@ -793,6 +794,7 @@ const DashboardScreen = ({ navigation }) => {
   if (loading && !refreshing) {
     return (
       <SafeAreaView style={styles.container}>
+        <AppStatusBar theme="primary" />
         <LoadingSpinner text={t('dashboard.loadingDashboard')} />
       </SafeAreaView>
     );
@@ -800,7 +802,7 @@ const DashboardScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0866FF" />
+      <AppStatusBar theme="primary" />
 
       {renderHeader()}
 
@@ -852,7 +854,7 @@ const styles = StyleSheet.create({
 
   // Header Styles (Mobile-optimized)
   header: {
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     flexDirection: 'row',
@@ -982,7 +984,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   roleButtonProvider: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: COLORS.primary,
   },
   roleButtonBoth: {
     backgroundColor: '#10B981',
@@ -1207,7 +1209,7 @@ const styles = StyleSheet.create({
   },
   viewAllText: {
     fontSize: 12,
-    color: '#3B82F6',
+    color: COLORS.primary,
     fontWeight: '600',
   },
 
@@ -1226,7 +1228,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#3B82F6',
+    backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,

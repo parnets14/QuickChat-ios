@@ -3,21 +3,27 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { sendGuestOTP, loginGuest } from '../../store/actions/authActions';
 import {
   selectAuthLoading,
   selectAuthError,
   clearError,
 } from '../../store/slices/authSlice';
+import AppStatusBar from '../../utils/statusBar';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -187,7 +193,7 @@ const GuestLoginScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
+      <AppStatusBar theme="primary" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -216,11 +222,10 @@ const GuestLoginScreen = ({ navigation }) => {
             {/* Logo */}
             <View style={styles.logoSection}>
               <View style={styles.logoContainer}>
-                <VectorIcon
-                  name="person"
-                  size={26}
-                  color="#FFFFFF"
-                  filled={true}
+                <Image
+                  source={require('../../assets/logo.jpeg')}
+                  style={styles.logoImage}
+                  resizeMode="cover"
                 />
               </View>
               <Text style={styles.logoText}>Welcome Back!</Text>
@@ -405,6 +410,32 @@ const GuestLoginScreen = ({ navigation }) => {
                 New users will be automatically registered upon OTP verification
               </Text>
             </View>
+
+            {/* Simple Benefits Section - Only for Step 1 */}
+            {step === 1 && (
+              <View style={styles.benefitsSection}>
+                <View style={styles.benefitItem}>
+                  <Text style={styles.benefitIcon}>⚡</Text>
+                  <Text style={styles.benefitText}>Quick & Easy Access</Text>
+                </View>
+                
+                <View style={styles.benefitItem}>
+                  <Text style={styles.benefitIcon}>🛡️</Text>
+                  <Text style={styles.benefitText}>Safe & Secure</Text>
+                </View>
+                
+                <View style={styles.benefitItem}>
+                  <Text style={styles.benefitIcon}>👥</Text>
+                  <Text style={styles.benefitText}>Expert Advisors</Text>
+                </View>
+
+                <View style={styles.trustBadge}>
+                  <Text style={styles.trustText}>
+                    🌟 Trusted by thousands of users
+                  </Text>
+                </View>
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -424,7 +455,7 @@ const GuestLoginScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1E40AF',
+    backgroundColor: COLORS.primary,
   },
 
   // Header
@@ -433,7 +464,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.md,
-    backgroundColor: '#1E40AF',
+    backgroundColor: COLORS.primary,
   },
 
   backButton: {
@@ -491,13 +522,25 @@ const styles = StyleSheet.create({
   },
 
   logoContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: '#1E40AF',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.sm,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+
+  logoImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 40,
   },
 
   logoText: {
@@ -519,7 +562,7 @@ const styles = StyleSheet.create({
 
   // Primary Button
   primaryButton: {
-    backgroundColor: '#1E40AF',
+    backgroundColor: COLORS.primary,
     borderRadius: BORDER_RADIUS.md,
     paddingVertical: 14,
     marginTop: SPACING.sm,
@@ -615,12 +658,12 @@ const styles = StyleSheet.create({
 
   timerValue: {
     fontWeight: '700',
-    color: '#1E40AF',
+    color: COLORS.primary,
   },
 
   resendButton: {
     fontSize: FONT_SIZES.sm,
-    color: '#1E40AF',
+    color: COLORS.primary,
     fontWeight: '700',
   },
 
@@ -660,13 +703,52 @@ const styles = StyleSheet.create({
   infoText: {
     flex: 1,
     fontSize: FONT_SIZES.xs,
-    color: '#1E40AF',
+    color: COLORS.primary,
     lineHeight: 16,
   },
 
   // Error Alert
   errorAlert: {
     marginBottom: SPACING.md,
+  },
+
+  // Simple Benefits Section
+  benefitsSection: {
+    marginTop: SPACING.lg,
+    paddingTop: SPACING.md,
+  },
+
+  benefitItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
+
+  benefitIcon: {
+    fontSize: 16,
+    marginRight: SPACING.sm,
+  },
+
+  benefitText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    fontWeight: '500',
+  },
+
+  trustBadge: {
+    backgroundColor: `${COLORS.primary}08`,
+    borderRadius: BORDER_RADIUS.lg,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    marginTop: SPACING.md,
+    alignItems: 'center',
+  },
+
+  trustText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.primary,
+    fontWeight: '600',
   },
 });
 

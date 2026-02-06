@@ -19,6 +19,7 @@ import VectorIcon from '../../components/common/VectorIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { API_BASE_URL } from '../../config/api';
 import { useTranslation } from 'react-i18next';
+import { applyStatusBarConfig } from '../../utils/statusBar';
 
 const ReviewsScreen = ({ navigation }) => {
   const { t } = useTranslation();
@@ -45,6 +46,7 @@ const ReviewsScreen = ({ navigation }) => {
   };
 
   useEffect(() => {
+    applyStatusBarConfig('primary');
     loadReviews();
   }, []);
 
@@ -346,7 +348,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   header: {
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     padding: SPACING.lg,
     paddingTop: SPACING.xl,
     elevation: 4,
@@ -417,7 +419,7 @@ const styles = StyleSheet.create({
   averageRating: {
     fontSize: 42,
     fontWeight: 'bold',
-    color: '#0866FF',
+    color: COLORS.primary,
     marginBottom: SPACING.sm,
   },
   starsContainer: {
@@ -496,7 +498,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#0866FF',
+    backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: SPACING.md,
@@ -529,7 +531,7 @@ const styles = StyleSheet.create({
   consultationTypeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E3F2FD',
+    backgroundColor: COLORS.primary + '20',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
@@ -537,7 +539,7 @@ const styles = StyleSheet.create({
   },
   consultationTypeText: {
     fontSize: 11,
-    color: '#0866FF',
+    color: COLORS.primary,
     fontWeight: '600',
     textTransform: 'capitalize',
   },
@@ -550,7 +552,7 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     borderRadius: 12,
     borderLeftWidth: 3,
-    borderLeftColor: '#0866FF',
+    borderLeftColor: COLORS.primary,
   },
 
   // Empty State

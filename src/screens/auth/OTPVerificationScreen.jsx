@@ -3,11 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   TouchableOpacity,
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -30,6 +30,7 @@ import {
   selectAuthLoading,
   selectAuthError,
 } from '../../store/slices/authSlice';
+import AppStatusBar from '../../utils/statusBar';
 
 // Import components
 import Button from '../../components/common/Button';
@@ -221,7 +222,7 @@ const OTPVerificationScreen = ({ route, navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <AppStatusBar theme="light" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -230,8 +231,12 @@ const OTPVerificationScreen = ({ route, navigation }) => {
         <View style={styles.content}>
           {/* Header */}
           <View style={styles.header}>
-            <View style={styles.iconContainer}>
-              <Text style={styles.icon}>📱</Text>
+            <View style={styles.logoContainer}>
+              <Image
+                source={require('../../assets/logo.jpeg')}
+                style={styles.logoImage}
+                resizeMode="cover"
+              />
             </View>
             <Text style={styles.title}>Verify OTP</Text>
             <Text style={styles.subtitle}>
@@ -336,7 +341,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.xxl,
   },
-  iconContainer: {
+  logoContainer: {
     width: 80,
     height: 80,
     borderRadius: 40,
@@ -349,9 +354,12 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
+    overflow: 'hidden',
   },
-  icon: {
-    fontSize: 32,
+  logoImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 40,
   },
   title: {
     fontSize: FONT_SIZES.xxxl,

@@ -6,24 +6,24 @@ const NETWORK_CONFIG = {
   development: {
     // Android emulator - use 10.0.2.2 to access host machine
     emulator: {
-      baseUrl: 'http://10.0.2.2:5001/api',
-      socketUrl: 'http://10.0.2.2:5001',
+      baseUrl: 'https://quickchatindia.com/api',
+      socketUrl: 'https://quickchatindia.com',
     },
     // Real device on same network - use actual IP
     device: {
-      baseUrl: 'http://172.20.10.2:5001/api',
-      socketUrl: 'http://172.20.10.2:5001',
+      baseUrl: 'https://quickchatindia.com/api',
+      socketUrl: 'https://quickchatindia.com',
     },
     // Localhost for testing
     localhost: {
-      baseUrl: 'https://skillhub-a00h.onrender.com/api',
-      socketUrl: 'https://skillhub-a00h.onrender.com',
+      baseUrl: 'https://quickchatindia.com/api',
+      socketUrl: 'https://quickchatindia.com',
     },
   },
   // Production URLs
   production: {
-    baseUrl: 'https://skillhub-a00h.onrender.com/api',
-    socketUrl: 'https://skillhub-a00h.onrender.com',
+    baseUrl: 'https://quickchatindia.com/api',
+    socketUrl: 'https://quickchatindia.com',
   },
 };
 
@@ -90,7 +90,7 @@ export const fixImageUrl = url => {
     url.includes('10.0.2.2:5001')
   ) {
     const oldPattern =
-      /(localhost|192\.168\.1\.60|192\.168\.0\.127|10\.0\.2\.2):5001/g;
+      /(localhost|192\.168\.1\.60|192\.168\.0\.127|192\.168\.1\.39|10\.0\.2\.2):5001/g;
     const newHost = currentConfig.socketUrl
       .replace('http://', '')
       .replace('https://', '');

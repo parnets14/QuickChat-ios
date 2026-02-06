@@ -3,11 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -24,6 +24,7 @@ import {
   clearError,
 } from '../../store/slices/authSlice';
 import { validateEmail, validateMobile } from '../../utils/validation';
+import AppStatusBar from '../../utils/statusBar';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -169,10 +170,7 @@ const LoginScreenWebMatch = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor={COLORS.webSecondary[900]}
-      />
+      <AppStatusBar theme="dark" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -186,11 +184,10 @@ const LoginScreenWebMatch = ({ navigation }) => {
           <View style={styles.header}>
             <View style={styles.logoContainer}>
               <View style={styles.logo}>
-                <VectorIcon
-                  name="chatbubble"
-                  size={40}
-                  color={COLORS.textLight}
-                  filled={true}
+                <Image
+                  source={require('../../assets/logo.jpeg')}
+                  style={styles.logoImage}
+                  resizeMode="cover"
                 />
               </View>
               <Text style={styles.logoText}>Quick Chat</Text>
@@ -335,15 +332,21 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: COLORS.webPrimary[500],
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.md,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 8,
+    overflow: 'hidden',
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 40,
   },
   logoText: {
     fontSize: FONT_SIZES.xxl,

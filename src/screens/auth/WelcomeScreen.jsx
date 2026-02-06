@@ -3,14 +3,19 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import { loginWithPassword } from '../../store/actions/authActions';
 import {
   selectAuthLoading,
@@ -18,6 +23,7 @@ import {
   clearError,
 } from '../../store/slices/authSlice';
 import { validateEmail, validateMobile } from '../../utils/validation';
+import AppStatusBar from '../../utils/statusBar';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -105,7 +111,7 @@ const WelcomeScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
+      <AppStatusBar theme="primary" />
 
       {/* Main Content */}
       <KeyboardAvoidingView
@@ -119,11 +125,10 @@ const WelcomeScreen = ({ navigation }) => {
           {/* Logo */}
           <View style={styles.logoSection}>
             <View style={styles.logoContainer}>
-              <VectorIcon
-                name="chatbubble"
-                size={26}
-                color="#FFFFFF"
-                filled={true}
+              <Image
+                source={require('../../assets/logo.jpeg')}
+                style={styles.logoImage}
+                resizeMode="cover"
               />
             </View>
             <Text style={styles.logoText}>Quick Chat</Text>
@@ -224,7 +229,7 @@ const WelcomeScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1E40AF',
+    backgroundColor: COLORS.primary,
   },
 
   // Main Content
@@ -255,13 +260,25 @@ const styles = StyleSheet.create({
   },
 
   logoContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: '#1E40AF',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.sm,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+
+  logoImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 40,
   },
 
   logoText: {
@@ -283,7 +300,7 @@ const styles = StyleSheet.create({
 
   // Login Button
   loginButton: {
-    backgroundColor: '#1E40AF',
+    backgroundColor: COLORS.primary,
     borderRadius: BORDER_RADIUS.md,
     paddingVertical: 14,
     marginTop: SPACING.sm,
@@ -311,7 +328,7 @@ const styles = StyleSheet.create({
 
   forgotPasswordText: {
     fontSize: FONT_SIZES.sm,
-    color: '#1E40AF',
+    color: COLORS.primary,
     fontWeight: '600',
   },
 
@@ -353,7 +370,7 @@ const styles = StyleSheet.create({
 
   registerLinkButton: {
     fontSize: FONT_SIZES.sm,
-    color: '#1E40AF',
+    color: COLORS.primary,
     fontWeight: '700',
   },
 

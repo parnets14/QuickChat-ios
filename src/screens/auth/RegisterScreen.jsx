@@ -3,11 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  StatusBar,
   ScrollView,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -24,6 +24,7 @@ import {
   selectAuthLoading,
   selectAuthError,
 } from '../../store/slices/authSlice';
+import AppStatusBar from '../../utils/statusBar';
 
 // Import components
 import Input from '../../components/common/Input';
@@ -473,7 +474,7 @@ const RegisterScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      <AppStatusBar theme="light" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -487,7 +488,11 @@ const RegisterScreen = ({ navigation }) => {
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.logoContainer}>
-              <Text style={styles.logoText}>QC</Text>
+              <Image
+                source={require('../../assets/logo.jpeg')}
+                style={styles.logoImage}
+                resizeMode="cover"
+              />
             </View>
             <Text style={styles.title}>Create Account</Text>
             <Text style={styles.subtitle}>Join QuickChat today</Text>
@@ -1144,20 +1149,21 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.lg,
     elevation: 4,
-    shadowColor: COLORS.primary,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.1,
     shadowRadius: 8,
+    overflow: 'hidden',
   },
-  logoText: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: COLORS.surface,
+  logoImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 40,
   },
   title: {
     fontSize: FONT_SIZES.xxxl,
@@ -1289,7 +1295,7 @@ const styles = StyleSheet.create({
   // Chat Free Message
   chatFreeMessage: {
     fontSize: FONT_SIZES.xs,
-    color: '#3B82F6',
+    color: '#1AB5AF',
     textAlign: 'center',
     marginTop: SPACING.sm,
     fontWeight: '500',

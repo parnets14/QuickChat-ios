@@ -21,19 +21,19 @@ const getNetworkConfig = () => {
   if (__DEV__) {
     if (isEmulator()) {
       return {
-        baseUrl: 'http://10.0.2.2:5001/api',
-        socketUrl: 'http://10.0.2.2:5001',
+        baseUrl: 'https://quickchatindia.com/api',
+        socketUrl: 'https://quickchatindia.com',
       };
     } else {
       return {
-        baseUrl: 'https://skillhub-a00h.onrender.com/api',
-        socketUrl: 'https://skillhub-a00h.onrender.com',
+        baseUrl: 'https://quickchatindia.com/api',
+        socketUrl: 'https://quickchatindia.com',
       };
     }
   } else {
     return {
-      baseUrl: 'https://skillhub-a00h.onrender.com/api',
-      socketUrl: 'https://skillhub-a00h.onrender.com',
+      baseUrl: 'https://quickchatindia.com/api',
+      socketUrl: 'https://quickchatindia.com',
     };
   }
 };
@@ -68,26 +68,26 @@ export const STORAGE_KEYS = {
   DOCUMENT_CACHE: '@quickchat_document_cache',
 };
 
-// Modern Color Palette - Matching Web App Exactly
+// Modern Color Palette - Using #1AB5AF as Primary
 export const COLORS = {
-  // Primary Brand Colors - Exact match with web app
-  primary: '#0966FF', // Main blue from web
-  primaryLight: '#3399FF',
-  primaryDark: '#0752CC',
-  primaryDarker: '#053D99',
+  // Primary Brand Colors - Using #1AB5AF
+  primary: '#1AB5AF', // Main teal color
+  primaryLight: '#4DD0C7',
+  primaryDark: '#159A8C',
+  primaryDarker: '#0F6B5F',
 
   // Web Primary Colors (for compatibility)
   webPrimary: {
-    50: '#eff6ff',
-    100: '#dbeafe',
-    200: '#bfdbfe',
-    300: '#93c5fd',
-    400: '#60a5fa',
-    500: '#3b82f6', // Main blue
-    600: '#2563eb',
-    700: '#1d4ed8',
-    800: '#1e40af',
-    900: '#1e3a8a',
+    50: '#f0fdfc',
+    100: '#ccfbf1',
+    200: '#99f6e4',
+    300: '#5eead4',
+    400: '#2dd4bf',
+    500: '#1AB5AF', // Main teal
+    600: '#0d9488',
+    700: '#0f766e',
+    800: '#115e59',
+    900: '#134e4a',
   },
 
   // Secondary Colors - Matching web app
@@ -104,7 +104,7 @@ export const COLORS = {
   success: '#22c55e',
   warning: '#f59e0b',
   error: '#ef4444',
-  info: '#3b82f6',
+  info: '#1AB5AF',
 
   // Text Colors
   textPrimary: '#1f2937',
@@ -137,21 +137,21 @@ export const COLORS = {
   successLight: '#dcfce7',
   warning: '#f59e0b',
   warningLight: '#fef3c7',
-  info: '#0966FF',
-  infoLight: '#E6F2FF',
+  info: '#1AB5AF',
+  infoLight: '#f0fdfc',
 
   // Web App Specific Colors
   webPrimary: {
-    50: '#E6F2FF',
-    100: '#CCE5FF',
-    200: '#99CCFF',
-    300: '#66B2FF',
-    400: '#3399FF',
-    500: '#0966FF',
-    600: '#0752CC',
-    700: '#053D99',
-    800: '#042966',
-    900: '#021433',
+    50: '#f0fdfc',
+    100: '#ccfbf1',
+    200: '#99f6e4',
+    300: '#5eead4',
+    400: '#2dd4bf',
+    500: '#1AB5AF',
+    600: '#0d9488',
+    700: '#0f766e',
+    800: '#115e59',
+    900: '#134e4a',
   },
 
   webSecondary: {
@@ -169,11 +169,11 @@ export const COLORS = {
 
   // Gradient Colors for Modern Effects
   gradients: {
-    primary: ['#6366F1', '#8B5CF6'],
+    primary: ['#1AB5AF', '#2dd4bf'],
     secondary: ['#06D6A0', '#22C55E'],
     accent: ['#F472B6', '#FB7185'],
     warm: ['#F59E0B', '#EF4444'],
-    cool: ['#06B6D4', '#3B82F6'],
+    cool: ['#06B6D4', '#1AB5AF'],
     health: ['#22C55E', '#06D6A0'],
     premium: ['#8B5CF6', '#EC4899'],
   },
@@ -188,7 +188,7 @@ export const COLORS = {
 
   // Dark theme colors
   dark: {
-    primary: '#6366F1',
+    primary: '#1AB5AF',
     secondary: '#06D6A0',
     accent: '#F472B6',
     background: '#0F172A',
@@ -198,7 +198,7 @@ export const COLORS = {
     error: '#EF4444',
     success: '#22C55E',
     warning: '#F59E0B',
-    info: '#3B82F6',
+    info: '#1AB5AF',
   },
 };
 

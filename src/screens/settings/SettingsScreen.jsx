@@ -6,14 +6,22 @@ import {
   StyleSheet,
   ScrollView,
   Animated,
+  StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+import {
+  COLORS,
+  SPACING,
+  FONT_SIZES,
+  BORDER_RADIUS,
+} from '../../config/constants';
 import LinearGradient from '../../components/common/LinearGradient';
 import VectorIcon from '../../components/common/VectorIcon';
+import { applyStatusBarConfig } from '../../utils/statusBar';
 
 const LANGUAGES = [
-  { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧', gradient: ['#0866FF', '#764ba2'] },
+  { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧', gradient: [COLORS.primary, '#764ba2'] },
   { code: 'hi', name: 'Hindi', nativeName: 'हिंदी', flag: '🇮🇳', gradient: ['#f093fb', '#f5576c'] },
   { code: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ', flag: '🇮🇳', gradient: ['#4facfe', '#00f2fe'] },
   { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்', flag: '🇮🇳', gradient: ['#43e97b', '#38f9d7'] },
@@ -26,6 +34,11 @@ const LANGUAGES = [
 const SettingsScreen = ({ navigation }) => {
   const { t, i18n } = useTranslation();
   const scaleAnim = React.useRef(new Animated.Value(1)).current;
+
+  // Apply status bar configuration when component mounts
+  React.useEffect(() => {
+    applyStatusBarConfig('primary');
+  }, []);
 
   const handleLanguageChange = async (languageCode) => {
     try {
@@ -58,9 +71,14 @@ const SettingsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
+      <StatusBar 
+            barStyle="light-content" 
+            backgroundColor={COLORS.primary} 
+            translucent={false}
+          />
       {/* Enhanced Header with Gradient */}
       <LinearGradient
-        colors={['#0866FF', '#764ba2']}
+        colors={[COLORS.primary, '#764ba2']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 0 }}
         style={styles.headerGradient}
@@ -86,7 +104,7 @@ const SettingsScreen = ({ navigation }) => {
       >
         {/* Enhanced Subtitle with Icon */}
         <View style={styles.subtitleContainer}>
-          <VectorIcon name="globe" size={20} color="#0866FF" />
+          <VectorIcon name="globe" size={20} color={COLORS.primary} />
           <Text style={styles.subtitle}>
             {'Choose your preferred language'}
           </Text>
@@ -166,7 +184,7 @@ const SettingsScreen = ({ navigation }) => {
 
         {/* Footer Info */}
         <View style={styles.footerInfo}>
-          <VectorIcon name="information-circle" size={18} color="#0866FF" />
+          <VectorIcon name="information-circle" size={18} color="#1BB4AD" />
           <Text style={styles.footerText}>
             Language will be applied immediately across the app
           </Text>
@@ -183,7 +201,7 @@ const styles = StyleSheet.create({
   },
   headerGradient: {
     elevation: 8,
-    shadowColor: '#0866FF',
+    shadowColor: COLORS.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -270,7 +288,7 @@ const styles = StyleSheet.create({
   selectedCard: {
     borderColor: 'transparent',
     elevation: 8,
-    shadowColor: '#0866FF',
+    shadowColor: COLORS.primary,
     shadowOpacity: 0.25,
     shadowRadius: 12,
   },
@@ -336,11 +354,11 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.success,
     justifyContent: 'center',
     alignItems: 'center',
     elevation: 4,
-    shadowColor: '#10B981',
+    shadowColor: COLORS.success,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.4,
     shadowRadius: 4,

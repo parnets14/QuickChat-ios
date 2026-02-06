@@ -49,11 +49,16 @@ import CallRequestModal from '../../components/call/CallRequestModal';
 import { fixImageUrl } from '../../services/api';
 import api from '../../services/api';
 import { useTranslation } from 'react-i18next';
+import * as NavigationService from '../../services/navigationService';
 
 const SearchScreen = ({ route, navigation }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const { category, quickChat } = route.params || {};
+
+  // Get parent navigation to navigate outside of tabs
+  // Try both methods for compatibility
+  const parentNavigation = navigation.getParent?.() || navigation.dangerouslyGetParent?.();
 
   // Selectors
   const providers = useSelector(selectProviders);
@@ -67,6 +72,19 @@ const SearchScreen = ({ route, navigation }) => {
   // Use guest data for guest users, user data for regular users
   const currentUser = isGuest ? guest : user;
   const isUserLoggedIn = isAuthenticated || isGuest; // Both regular users and guests can access features
+
+  // DEBUG: Log auth state changes
+  useEffect(() => {
+    console.log('🔍 AUTH STATE CHANGED:', {
+      isGuest,
+      isAuthenticated,
+      isUserLoggedIn,
+      hasGuest: !!guest,
+      hasUser: !!user,
+      guestName: guest?.name,
+      userName: user?.fullName || user?.name,
+    });
+  }, [isGuest, isAuthenticated, guest, user, isUserLoggedIn]);
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -325,8 +343,20 @@ const SearchScreen = ({ route, navigation }) => {
 
   const handleConsultationPress = useCallback(
     async (provider, mode) => {
+      // DEBUG: Log auth state
+      console.log('=== CONSULTATION PRESS DEBUG ===');
+      console.log('Mode:', mode);
+      console.log('Provider:', provider.fullName || provider.name);
+      console.log('isGuest:', isGuest);
+      console.log('isAuthenticated:', isAuthenticated);
+      console.log('isUserLoggedIn:', isUserLoggedIn);
+      console.log('guest object:', guest ? 'Present' : 'Null');
+      console.log('user object:', user ? 'Present' : 'Null');
+      console.log('================================');
+      
       // Check if user is logged in (either regular user or guest)
       if (!isUserLoggedIn) {
+        console.log('❌ User not logged in - showing login alert');
         Alert.alert(
           t('auth.loginRequired'),
           t('auth.loginRequiredMessage'),
@@ -337,6 +367,8 @@ const SearchScreen = ({ route, navigation }) => {
         );
         return;
       }
+      
+      console.log('✅ User is logged in, proceeding...');
 
       // Handle different consultation types like web version
       if (mode === 'chat') {
@@ -374,47 +406,88 @@ const SearchScreen = ({ route, navigation }) => {
         // Check wallet balance for paid calls (like web app)
         if (providerRate > 0) {
           try {
-           
-
             let userWallet = 0;
+            
+            // Get wallet balance based on user type
             if (isGuest) {
-              const guestWalletResponse = await api.get(
-                '/guest-wallet/balance',
-              );
+              const guestWalletResponse = await api.get('/guest-wallet/balance');
               userWallet = guestWalletResponse.data?.data?.balance || 0;
+              console.log('💰 Guest wallet balance:', userWallet);
             } else {
               const walletResponse = await api.get('/wallet/balance');
               userWallet = walletResponse.data?.data?.walletBalance || 0;
+              console.log('💰 User wallet balance:', userWallet);
             }
 
             // Check first-time status for potential free trial
             let isFirstTime = false;
             try {
-              const freeTrialResponse = await api.get(
-                `/free-trial/check-eligibility`,
-              );
-              isFirstTime =
-                freeTrialResponse.data?.data?.isEligibleForFreeTrial || false;
+              const freeTrialResponse = await api.get(`/free-trial/check-eligibility`);
+              isFirstTime = freeTrialResponse.data?.data?.isEligibleForFreeTrial || false;
+              console.log('🎁 Free trial eligible:', isFirstTime);
             } catch (error) {
               console.log('Could not check free trial eligibility');
             }
 
-        
-
-            // If not first time and insufficient funds, show error
+            // If not first time and insufficient funds, navigate to wallet
             if (!isFirstTime && userWallet < providerRate) {
+              console.log('⚠️ Insufficient balance - showing alert');
+              console.log('💰 Current balance:', userWallet);
+              console.log('💰 Required amount:', providerRate);
+              console.log('👤 Is guest:', isGuest);
+              
               Alert.alert(
-                t('wallet.insufficientBalance'),
-                t('wallet.insufficientBalanceMessage', { amount: providerRate }),
+                'Insufficient Balance',
+                `You need at least ₹${providerRate} to start this consultation. Your current balance is ₹${userWallet}. Please add money to your wallet.`,
                 [
-                  { text: t('common.cancel'), style: 'cancel' },
+                  { text: 'Cancel', style: 'cancel' },
                   {
-                    text: t('wallet.addMoney'),
+                    text: 'Add Money',
                     onPress: () => {
-                      if (isGuest) {
-                        navigation.navigate('GuestWallet');
-                      } else {
-                        navigation.navigate('Wallet');
+                      console.log('💰 Add Money button pressed');
+                      console.log('🔍 Navigation state:', {
+                        hasNavigation: !!navigation,
+                        hasParentNavigation: !!parentNavigation,
+                        isGuest,
+                        targetScreen: isGuest ? 'GuestWallet' : 'Wallet'
+                      });
+                      
+                      const targetScreen = isGuest ? 'GuestWallet' : 'Wallet';
+                      
+                      try {
+                        // Try direct navigation first (works if screen is in same stack)
+                        console.log(`🎯 Attempting direct navigation to ${targetScreen}`);
+                        navigation.navigate(targetScreen);
+                        console.log('✅ Direct navigation succeeded');
+                      } catch (directError) {
+                        console.log('⚠️ Direct navigation failed:', directError.message);
+                        
+                        try {
+                          // Try parent navigation (works if screen is in parent stack)
+                          if (parentNavigation) {
+                            console.log(`🎯 Attempting parent navigation to ${targetScreen}`);
+                            parentNavigation.navigate(targetScreen);
+                            console.log('✅ Parent navigation succeeded');
+                          } else {
+                            throw new Error('No parent navigation available');
+                          }
+                        } catch (parentError) {
+                          console.log('⚠️ Parent navigation failed:', parentError.message);
+                          
+                          try {
+                            // Try navigation service as last resort
+                            console.log(`🎯 Attempting navigation service to ${targetScreen}`);
+                            NavigationService.navigate(targetScreen);
+                            console.log('✅ Navigation service succeeded');
+                          } catch (serviceError) {
+                            console.error('❌ All navigation methods failed:', serviceError.message);
+                            Alert.alert(
+                              'Navigation Error',
+                              'Could not navigate to wallet. Please go to Profile tab and select Wallet from there.',
+                              [{ text: 'OK' }]
+                            );
+                          }
+                        }
                       }
                     },
                   },
@@ -422,11 +495,13 @@ const SearchScreen = ({ route, navigation }) => {
               );
               return;
             }
+            
+            console.log('✅ Wallet balance sufficient or free trial eligible');
           } catch (error) {
-            console.error('Error checking wallet balance:', error);
+            console.error('❌ Error checking wallet balance:', error);
             Alert.alert(
-              t('common.error'),
-              t('errors.checkWalletBalance'),
+              'Error',
+              'Could not check wallet balance. Please try again.',
             );
             return;
           }
@@ -438,7 +513,7 @@ const SearchScreen = ({ route, navigation }) => {
         setShowCallModal(true);
       }
     },
-    [isUserLoggedIn, navigation, currentUser, isGuest],
+    [isUserLoggedIn, navigation, parentNavigation, currentUser, isGuest],
   );
 
   // Sort providers like web version - memoized to prevent re-renders
@@ -725,7 +800,7 @@ const SearchScreen = ({ route, navigation }) => {
             <View style={styles.pricingRow}>
               {/* Chat - Always Free */}
               <View style={styles.priceItem}>
-                <VectorIcon name="chatbubble" size={14} color="#2563EB" />
+                <VectorIcon name="chatbubble" size={14} color={COLORS.primary} />
                 <Text style={styles.priceLabel}>{t('search.chat')}</Text>
                 <Text style={styles.freePriceValue}>{t('search.free')}</Text>
               </View>
@@ -1443,52 +1518,60 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   languageTag: {
-    backgroundColor: '#3B82F6' + '15',
+    backgroundColor: '#1AB5AF' + '15',
     paddingHorizontal: SPACING.sm,
     paddingVertical: SPACING.xs,
     borderRadius: BORDER_RADIUS.sm,
   },
   languageText: {
     fontSize: FONT_SIZES.xs,
-    color: '#3B82F6',
+    color: '#1AB5AF',
     fontWeight: '600',
   },
   pricingSection: {
     marginBottom: SPACING.md,
   },
   pricingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+    flexDirection: 'column',
     backgroundColor: '#F0F9FF',
     borderRadius: BORDER_RADIUS.lg,
     padding: SPACING.md,
+    gap: SPACING.sm,
   },
   priceItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
+    paddingVertical: SPACING.xs,
   },
   callIcons: {
     flexDirection: 'row',
     gap: 2,
+    minWidth: 32,
   },
   priceLabel: {
     fontSize: FONT_SIZES.xs,
     color: COLORS.textSecondary,
     marginLeft: SPACING.sm,
+    flex: 1,
+    flexWrap: 'wrap',
   },
   freePriceValue: {
     fontSize: FONT_SIZES.sm,
     fontWeight: 'bold',
     color: '#10B981',
     marginLeft: SPACING.xs,
+    minWidth: 40,
+    textAlign: 'right',
   },
   paidPriceValue: {
     fontSize: FONT_SIZES.sm,
     fontWeight: 'bold',
     color: COLORS.textPrimary,
     marginLeft: SPACING.xs,
+    minWidth: 60,
+    textAlign: 'right',
+    flexShrink: 0,
   },
   quickActionsSection: {
     marginBottom: SPACING.sm,
@@ -1509,7 +1592,7 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   chatBtn: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1BB4AD',
   },
   audioBtn: {
     backgroundColor: '#7C3AED',

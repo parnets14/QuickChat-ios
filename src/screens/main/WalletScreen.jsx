@@ -418,7 +418,7 @@ const WalletScreen = ({ navigation }) => {
             </View>
 
             <View style={styles.quickStatItem}>
-              <VectorIcon name="calendar" size={16} color="#3B82F6" />
+              <VectorIcon name="calendar" size={16} color={COLORS.primary} />
               <Text style={styles.quickStatLabel}>{t('wallet.thisMonth')}</Text>
               <Text style={styles.quickStatValue}>
                 ₹{stats.thisMonth.toLocaleString()}
@@ -472,7 +472,7 @@ const WalletScreen = ({ navigation }) => {
     <View style={styles.tabContent}>
       <View style={styles.addMoneyCard}>
         <View style={styles.cardHeader}>
-          <VectorIcon name="add" size={24} color="#3B82F6" />
+          <VectorIcon name="add" size={24} color={COLORS.primary} />
           <View style={styles.cardHeaderText}>
             <Text style={styles.cardTitle}>{t('wallet.addMoneyToWallet')}</Text>
             <Text style={styles.cardSubtitle}>
@@ -523,7 +523,7 @@ const WalletScreen = ({ navigation }) => {
         </View>
 
         <View style={styles.infoBox}>
-          <VectorIcon name="info" size={16} color="#3B82F6" />
+          <VectorIcon name="info" size={16} color={COLORS.primary} />
           <Text style={styles.infoText}>
             {t('wallet.manualRechargeInfo')}
           </Text>
@@ -601,7 +601,7 @@ const WalletScreen = ({ navigation }) => {
         </View>
 
         <View style={styles.infoBox}>
-          <VectorIcon name="info" size={16} color="#3B82F6" />
+          <VectorIcon name="info" size={16} color={COLORS.primary} />
           <Text style={styles.infoText}>
             {t('wallet.withdrawalProcessInfo')}
           </Text>
@@ -693,7 +693,7 @@ const WalletScreen = ({ navigation }) => {
       case 'pending':
         return { backgroundColor: '#F59E0B' + '20' };
       case 'processing':
-        return { backgroundColor: '#3B82F6' + '20' };
+        return { backgroundColor: COLORS.primary + '20' };
       default:
         return { backgroundColor: '#EF4444' + '20' };
     }
@@ -706,7 +706,7 @@ const WalletScreen = ({ navigation }) => {
       case 'pending':
         return { color: '#F59E0B' };
       case 'processing':
-        return { color: '#3B82F6' };
+        return { color: COLORS.primary };
       default:
         return { color: '#EF4444' };
     }
@@ -721,11 +721,18 @@ const WalletScreen = ({ navigation }) => {
         </Text>
 
         <View style={styles.guestActions}>
-          <Button
-            title={t('wallet.addFunds')}
-            onPress={() => setActiveTab('addmoney')}
-            style={styles.guestActionButton}
-          />
+          <TouchableOpacity
+            style={styles.guestAddFundsButton}
+            onPress={() => {
+              console.log('💰 Add Funds button pressed in WalletScreen');
+              console.log('💰 Navigating to GuestWallet screen');
+              navigation.navigate('GuestWallet');
+            }}
+            activeOpacity={0.8}
+          >
+            <VectorIcon name="add-circle" size={24} color="#FFFFFF" />
+            <Text style={styles.guestAddFundsText}>{t('wallet.addFunds')}</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -868,7 +875,7 @@ const WalletScreen = ({ navigation }) => {
   const getStatColor = color => {
     const colors = {
       green: '#10B981',
-      blue: '#3B82F6',
+      blue: COLORS.primary,
       indigo: '#6366F1',
       red: '#EF4444',
       purple: '#8B5CF6',
@@ -1416,25 +1423,54 @@ const styles = StyleSheet.create({
   },
   guestBalanceCard: {
     backgroundColor: COLORS.primary,
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.lg,
+    borderRadius: BORDER_RADIUS.xl,
+    padding: SPACING.xl,
     alignItems: 'center',
     marginBottom: SPACING.lg,
+    elevation: 8,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
   guestBalanceLabel: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.md,
     color: COLORS.surface,
     opacity: 0.9,
-    marginBottom: SPACING.xs,
+    marginBottom: SPACING.sm,
+    fontWeight: '600',
   },
   guestBalanceAmount: {
-    fontSize: FONT_SIZES.xxl,
-    fontWeight: 'bold',
+    fontSize: 48,
+    fontWeight: '900',
     color: COLORS.surface,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.xl,
+    letterSpacing: 1,
   },
   guestActions: {
     width: '100%',
+  },
+  guestAddFundsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#10B981',
+    borderRadius: BORDER_RADIUS.xl,
+    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.xl,
+    gap: SPACING.sm,
+    elevation: 6,
+    shadowColor: '#10B981',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    minHeight: 56,
+  },
+  guestAddFundsText: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
   },
   guestActionButton: {
     backgroundColor: COLORS.surface,

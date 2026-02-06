@@ -42,7 +42,12 @@ import {
   selectAffordabilityCheck,
   selectConsultationLoading,
 } from '../../store/slices/consultationSlice';
-import { selectIsGuest, selectUser } from '../../store/slices/authSlice';
+import { 
+  selectIsGuest, 
+  selectUser,
+  selectGuest,
+} from '../../store/slices/authSlice';
+import { applyStatusBarConfig } from '../../utils/statusBar';
 
 // Import components
 import Button from '../../components/common/Button';
@@ -68,6 +73,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   const consultationLoading = useSelector(selectConsultationLoading);
   const isGuest = useSelector(selectIsGuest);
   const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
 
   const [showConsultationModal, setShowConsultationModal] = useState(false);
   const [selectedConsultationType, setSelectedConsultationType] =
@@ -89,18 +95,12 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   };
 
   useEffect(() => {
+    applyStatusBarConfig('primary');
+    
     if (!providerId) {
       setError('Provider ID is missing');
       return;
     }
-
-    // Log navigation params for debugging
-    console.log('🔍 ProviderProfileScreen navigation params:', {
-      providerId,
-      provider: route.params?.provider,
-      showCallOptions: route.params?.showCallOptions,
-      preferredCallType: route.params?.preferredCallType,
-    });
 
     loadProviderData();
   }, [providerId]);
@@ -128,10 +128,21 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   };
 
   const handleConsultationPress = async type => {
-    if (!currentProvider) return;
+    console.log('📞 ========== CONSULTATION PRESS ==========');
+    console.log('📞 Type:', type);
+    console.log('📞 Provider:', currentProvider?.fullName);
+    console.log('📞 Is Guest:', isGuest);
+    console.log('📞 Has User:', !!user);
+    console.log('📞 Has Guest:', !!guest);
+    
+    if (!currentProvider) {
+      console.log('❌ No provider data');
+      return;
+    }
 
-    // Check authentication
-    if (!user) {
+    // Check authentication - allow both regular users and guests
+    if (!user && !guest) {
+      console.log('❌ Not authenticated - showing login alert');
       Alert.alert(
         t('providerProfile.authRequired'),
         t('providerProfile.authRequiredMessage'),
@@ -142,6 +153,8 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       );
       return;
     }
+    
+    console.log('✅ User authenticated, proceeding...');
 
     if (type === CONSULTATION_TYPES.CHAT) {
       // Chat: Navigate directly to chat (like SearchScreen)
@@ -549,13 +562,13 @@ const ProviderProfileScreen = ({ route, navigation }) => {
     return (
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
-          <VectorIcon name="wallet" size={20} color="#10B981" />
+          <VectorIcon name="wallet" size={20} color={COLORS.success} />
           <Text style={styles.sectionTitle}>{t('providerProfile.pricingDetails')}</Text>
         </View>
         <View style={styles.ratesContainer}>
           {/* Chat Pricing */}
           {currentProvider.consultationModes?.chat && (
-            <View style={[styles.rateCard, { borderLeftColor: '#2563EB', borderLeftWidth: 4 }]}>
+            <View style={[styles.rateCard, { borderLeftColor: COLORS.primary, borderLeftWidth: 4 }]}>
               <View style={styles.rateHeader}>
                 <View
                   style={[
@@ -563,7 +576,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                     { backgroundColor: '#DBEAFE' },
                   ]}
                 >
-                  <VectorIcon name="chatbubble" size={20} color="#2563EB" />
+                  <VectorIcon name="chatbubble" size={20} color={COLORS.primary} />
                 </View>
                 <View style={styles.rateInfo}>
                   <Text style={styles.rateType}>{t('providerProfile.chatConsultation')}</Text>
@@ -584,7 +597,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           {/* Audio/Video Pricing */}
           {(currentProvider.consultationModes?.audio ||
             currentProvider.consultationModes?.video) && (
-            <View style={[styles.rateCard, { borderLeftColor: '#7C3AED', borderLeftWidth: 4 }]}>
+            <View style={[styles.rateCard, { borderLeftColor: COLORS.secondary, borderLeftWidth: 4 }]}>
               <View style={styles.rateHeader}>
                 <View
                   style={[
@@ -592,8 +605,8 @@ const ProviderProfileScreen = ({ route, navigation }) => {
                     { backgroundColor: '#EDE9FE' },
                   ]}
                 >
-                  <VectorIcon name="mic" size={16} color="#7C3AED" />
-                  <VectorIcon name="videocam" size={16} color="#7C3AED" />
+                  <VectorIcon name="mic" size={16} color={COLORS.secondary} />
+                  <VectorIcon name="videocam" size={16} color={COLORS.secondary} />
                 </View>
                 <View style={styles.rateInfo}>
                   <Text style={styles.rateType}>{t('providerProfile.audioVideoCalls')}</Text>
@@ -683,7 +696,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             onPress={() => handleConsultationPress(CONSULTATION_TYPES.CHAT)}
           >
             <View style={styles.consultationIconBg}>
-              <VectorIcon name="chatbubble" size={20} color="#2563EB" />
+              <VectorIcon name="chatbubble" size={20} color={COLORS.primary} />
             </View>
             <Text style={styles.consultationCardTitle}>{t('providerProfile.chat')}</Text>
             <View style={styles.freeTag}>
@@ -705,7 +718,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
               <VectorIcon
                 name="mic"
                 size={20}
-                color={isAvailable ? '#7C3AED' : '#9CA3AF'}
+                color={isAvailable ? COLORS.secondary : '#9CA3AF'}
               />
             </View>
             <Text
@@ -745,7 +758,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
               <VectorIcon
                 name="videocam"
                 size={20}
-                color={isAvailable ? '#DC2626' : '#9CA3AF'}
+                color={isAvailable ? COLORS.error : '#9CA3AF'}
               />
             </View>
             <Text
@@ -1206,7 +1219,7 @@ const styles = StyleSheet.create({
     marginRight: SPACING.sm,
   },
   availableDot: {
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.success,
   },
   unavailableDot: {
     backgroundColor: '#EF4444',
@@ -1216,7 +1229,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   availableText: {
-    color: '#10B981',
+    color: COLORS.success,
   },
   unavailableText: {
     color: '#EF4444',
@@ -1355,7 +1368,7 @@ const styles = StyleSheet.create({
     color: COLORS.success,
   },
   freeTagLarge: {
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.success,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs,
     borderRadius: BORDER_RADIUS.md,
@@ -1496,7 +1509,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   freeTag: {
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.success,
     paddingHorizontal: SPACING.sm,
     paddingVertical: 2,
     borderRadius: BORDER_RADIUS.sm,

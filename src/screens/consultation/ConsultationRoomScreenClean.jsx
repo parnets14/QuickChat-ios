@@ -30,7 +30,7 @@ import billingService from '../../services/billingService';
 import api from '../../services/api';
 
 // Redux
-import { selectUser } from '../../store/slices/authSlice';
+import { selectUser, selectGuest, selectIsGuest } from '../../store/slices/authSlice';
 import {
   setCurrentConsultation,
   addMessage,
@@ -54,7 +54,26 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   } = route.params || {};
 
   const dispatch = useDispatch();
+  
+  // Redux state - Handle both regular users and guests
   const user = useSelector(selectUser);
+  const guest = useSelector(selectGuest);
+  const isGuest = useSelector(selectIsGuest);
+  
+  // Use guest data if user is a guest, otherwise use regular user data
+  const currentUser = isGuest ? guest : user;
+  const userId = isGuest ? guest?.id : user?._id;
+  const userName = isGuest ? guest?.name : user?.fullName;
+  
+  console.log('👤 ConsultationRoomScreenClean - User State:', {
+    isGuest,
+    userId,
+    userName,
+    hasUser: !!user,
+    hasGuest: !!guest,
+    hasCurrentUser: !!currentUser,
+  });
+  
   const { currentConsultation, messages } = useSelector(
     state => state.consultation,
   );
@@ -373,14 +392,14 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     });
 
     // Listen for typing
-    socket.on('typing:start', ({ userId }) => {
-      if (userId !== user._id) {
+    socket.on('typing:start', ({ userId: typingUserId }) => {
+      if (typingUserId !== userId) {
         setIsTyping(true);
       }
     });
 
-    socket.on('typing:stop', ({ userId }) => {
-      if (userId !== user._id) {
+    socket.on('typing:stop', ({ userId: typingUserId }) => {
+      if (typingUserId !== userId) {
         setIsTyping(false);
       }
     });
@@ -783,7 +802,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           {/* Messages */}
           <MessageList
             messages={messages}
-            currentUserId={user._id}
+            currentUserId={userId}
             showTypingIndicator={isTyping}
             typingUserName={participantName}
           />
