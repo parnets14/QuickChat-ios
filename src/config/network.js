@@ -81,7 +81,7 @@ export const fixImageUrl = url => {
     return `${baseUrl}${url}`;
   }
 
-  // If URL contains old IPs, replace with current config
+  // If URL contains old IPs or localhost, replace with current config
   if (
     url.includes('localhost:5001') ||
     url.includes('192.168.1.60:5001') ||
@@ -89,12 +89,10 @@ export const fixImageUrl = url => {
     url.includes('192.168.1.39:5001') ||
     url.includes('10.0.2.2:5001')
   ) {
+    // Replace old development URLs with production URL
     const oldPattern =
-      /(localhost|192\.168\.1\.60|192\.168\.0\.127|192\.168\.1\.39|10\.0\.2\.2):5001/g;
-    const newHost = currentConfig.socketUrl
-      .replace('http://', '')
-      .replace('https://', '');
-    return url.replace(oldPattern, newHost);
+      /https?:\/\/(localhost|192\.168\.1\.60|192\.168\.0\.127|192\.168\.1\.39|10\.0\.2\.2):5001/g;
+    return url.replace(oldPattern, currentConfig.socketUrl);
   }
 
   return url;

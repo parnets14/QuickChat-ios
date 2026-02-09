@@ -40,11 +40,9 @@ export const sendOTP = createAsyncThunk(
       console.log('🔍 DEBUG: Regular OTP API Response:', response);
       console.log('🔍 DEBUG: Response data:', response.data);
 
-      // Extract OTP from the correct location
-      const extractedOtp =
-        response.data.data?.otp ||
-        response.data.data?.dummyOtp ||
-        response.data.dummyOtp;
+      // Backend returns: { success: true, message: "...", dummyOtp: "123456" }
+      // Extract OTP from response.data.dummyOtp (not nested in data.data)
+      const extractedOtp = response.data.dummyOtp;
       console.log('🎯 DEBUG: Regular OTP Extracted:', extractedOtp);
 
       return {
@@ -134,9 +132,12 @@ export const registerUser = createAsyncThunk(
       console.log('🔍 DEBUG: Registration completed successfully');
       return { user, tokens: { accessToken: token, refreshToken } };
     } catch (error) {
-      console.log('🔍 DEBUG: Registration failed with error:', error);
+      console.log('❌ DEBUG: Registration failed with error:', error);
+      console.log('❌ DEBUG: Error response:', error.response);
+      console.log('❌ DEBUG: Error response data:', error.response?.data);
+      console.log('❌ DEBUG: Error message:', error.response?.data?.message || error.response?.data?.error);
       const errorMessage = handleApiError(error);
-      console.log('🔍 DEBUG: Processed error message:', errorMessage);
+      console.log('❌ DEBUG: Processed error message:', errorMessage);
       dispatch(setError(errorMessage));
       return rejectWithValue(errorMessage);
     } finally {

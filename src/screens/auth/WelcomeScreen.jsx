@@ -102,7 +102,7 @@ const WelcomeScreen = ({ navigation }) => {
   const handleGuestLogin = () => navigation.navigate('GuestLogin');
   const handleForgotPassword = () => {
     // TODO: Implement forgot password
-    console.log('Forgot password not implemented yet');
+    navigation.navigate('ForgotPassword');
   };
 
   const handleErrorDismiss = () => {

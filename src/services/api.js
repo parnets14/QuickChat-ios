@@ -57,6 +57,24 @@ api.interceptors.request.use(
       fullURL: `${config.baseURL}${config.url}`,
     });
 
+    // Skip auth for public upload endpoints during registration
+    const publicEndpoints = [
+      '/users/upload-profile-photo',
+      '/users/upload-aadhar',
+      '/auth/send-otp',
+      '/auth/verify-otp',
+      '/auth/login',
+    ];
+    
+    const isPublicEndpoint = publicEndpoints.some(endpoint => 
+      config.url?.includes(endpoint)
+    );
+
+    if (isPublicEndpoint) {
+      console.log('🔓 Public endpoint - skipping auth token');
+      return config;
+    }
+
     try {
       // Check for regular user tokens first
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
@@ -188,12 +206,28 @@ export const apiService = {
   searchProviders: params => api.get('/users/search', { params }),
   getProviderProfile: id => api.get(`/users/profile/${id}`),
   updateProfile: data => api.put('/users/profile', data),
+  
+  // Public upload endpoints (for registration - no auth required)
+  uploadProfilePhotoPublic: formData =>
+    api.post('/users/upload-profile-photo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  uploadAadharPublic: formData =>
+    api.post('/users/upload-aadhar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  uploadPortfolioPublic: formData =>
+    api.post('/users/upload-profile-photo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  
+  // Authenticated upload endpoints (for profile updates - auth required)
   uploadProfilePhoto: formData =>
     api.post('/users/profile-photo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
   uploadAadhar: formData =>
-    api.post('/users/aadhar', formData, {
+    api.post('/users/aadhar-upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
   uploadPortfolio: formData =>
@@ -292,7 +326,7 @@ export const fixImageUrl = url => {
     return `${baseUrl}${url}`;
   }
 
-  // If URL contains old IPs, replace with current config
+  // If URL contains old IPs or localhost, replace with current config
   if (
     url.includes('localhost:5001') ||
     url.includes('192.168.1.60:5001') ||
@@ -300,13 +334,10 @@ export const fixImageUrl = url => {
     url.includes('192.168.1.39:5001') ||
     url.includes('10.0.2.2:5001')
   ) {
+    // Replace old development URLs with production URL
     const oldPattern =
-      /(localhost|192\.168\.1\.60|192\.168\.0\.127|192\.168\.1\.39|10\.0\.2\.2):5001/g;
-    const newHost = API_CONFIG.SOCKET_URL.replace('http://', '').replace(
-      'https://',
-      '',
-    );
-    return url.replace(oldPattern, newHost);
+      /https?:\/\/(localhost|192\.168\.1\.60|192\.168\.0\.127|192\.168\.1\.39|10\.0\.2\.2):5001/g;
+    return url.replace(oldPattern, API_CONFIG.SOCKET_URL);
   }
 
   return url;

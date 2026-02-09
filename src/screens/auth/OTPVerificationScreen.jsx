@@ -58,9 +58,12 @@ const OTPVerificationScreen = ({ route, navigation }) => {
 
   // Extract development OTP from route params
   useEffect(() => {
+    console.log('🔍 OTP Screen - Route params:', route.params);
     if (route.params?.dummyOtp) {
       console.log('🎯 DEBUG: Development OTP received:', route.params.dummyOtp);
       setDevelopmentOtp(route.params.dummyOtp);
+    } else {
+      console.log('⚠️ DEBUG: No dummyOtp in route params');
     }
   }, [route.params]);
 
@@ -160,6 +163,10 @@ const OTPVerificationScreen = ({ route, navigation }) => {
 
       // Navigation will be handled automatically by AppNavigator
     } catch (error) {
+      console.log('❌ DEBUG: OTP verification or registration failed:', error);
+      console.log('❌ DEBUG: Error type:', typeof error);
+      console.log('❌ DEBUG: Error details:', JSON.stringify(error, null, 2));
+      
       setAlertConfig({
         type: 'error',
         title: 'Verification Failed',
@@ -244,12 +251,40 @@ const OTPVerificationScreen = ({ route, navigation }) => {
               <Text style={styles.phoneNumber}>+91 {mobile}</Text>
             </Text>
 
-            {/* Development OTP Display */}
-            {developmentOtp && (
-              <Text style={styles.developmentOtp}>
-                Development OTP: {developmentOtp}
+            {/* Development OTP Display - Always show in development */}
+            <View style={styles.developmentOtpContainer}>
+              {developmentOtp && (
+                <>
+                  <Text style={styles.developmentOtp}>
+                    📱 Your OTP: {developmentOtp}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.quickFillButton}
+                    onPress={() => {
+                      const otpDigits = developmentOtp.split('');
+                      setOtp(otpDigits);
+                    }}
+                  >
+                    <Text style={styles.quickFillText}>
+                      ⚡ Quick Fill This OTP
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+              <Text style={styles.bypassOtpNote}>
+                💡 Bypass OTP: 233307 (always works)
               </Text>
-            )}
+              <TouchableOpacity
+                style={styles.bypassButton}
+                onPress={() => {
+                  setOtp(['2', '3', '3', '3', '0', '7']);
+                }}
+              >
+                <Text style={styles.bypassButtonText}>
+                  🔓 Use Bypass OTP
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* OTP Input */}
@@ -377,17 +412,58 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.textPrimary,
   },
+  developmentOtpContainer: {
+    marginTop: SPACING.md,
+    alignItems: 'center',
+  },
   developmentOtp: {
-    fontSize: FONT_SIZES.md,
+    fontSize: FONT_SIZES.lg,
     fontWeight: 'bold',
+    color: '#2E7D32',
+    textAlign: 'center',
+    backgroundColor: '#E8F5E9',
+    padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 2,
+    borderColor: '#66BB6A',
+    marginBottom: SPACING.xs,
+    minWidth: 200,
+  },
+  quickFillButton: {
+    backgroundColor: '#4CAF50',
+    paddingVertical: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    marginBottom: SPACING.md,
+  },
+  quickFillText: {
+    color: '#FFFFFF',
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+  },
+  bypassOtpNote: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
     color: '#FF6B35',
     textAlign: 'center',
-    marginTop: SPACING.sm,
     backgroundColor: '#FFF3E0',
     padding: SPACING.sm,
     borderRadius: BORDER_RADIUS.md,
     borderWidth: 1,
     borderColor: '#FFB74D',
+    minWidth: 200,
+    marginBottom: SPACING.xs,
+  },
+  bypassButton: {
+    backgroundColor: '#FF9800',
+    paddingVertical: SPACING.xs,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+  },
+  bypassButtonText: {
+    color: '#FFFFFF',
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
   },
   otpContainer: {
     marginBottom: SPACING.xl,

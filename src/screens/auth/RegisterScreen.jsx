@@ -86,7 +86,7 @@ const RegisterScreen = ({ navigation }) => {
     },
     rates: {
       chargeType: 'per-minute',
-      callRate: 0,
+      callRate: 1, // Minimum ₹1
     },
 
     // Documents
@@ -172,11 +172,7 @@ const RegisterScreen = ({ navigation }) => {
   };
 
   const handleRegister = async () => {
-    console.log('🔍 DEBUG: handleRegister called, validating form data...');
-    console.log(
-      '🔍 DEBUG: Current form data:',
-      JSON.stringify(formData, null, 2),
-    );
+    
 
     // Comprehensive validation for all required fields
     const validation = validateForm({
@@ -212,12 +208,16 @@ const RegisterScreen = ({ navigation }) => {
         value: formData.profession,
         label: 'Profession',
       },
-      education: {
+      hobbiesSkills: {
         type: 'required',
-        value: formData.education,
-        label: 'Education',
+        value: formData.hobbiesSkills,
+        label: 'Skills & Hobbies',
       },
-      bio: { type: 'required', value: formData.bio, label: 'Bio' },
+      languagesKnown: {
+        type: 'required',
+        value: formData.languagesKnown,
+        label: 'Languages Known',
+      },
       aadharNumber: {
         type: 'required',
         value: formData.aadharNumber,
@@ -254,14 +254,43 @@ const RegisterScreen = ({ navigation }) => {
       );
       setErrors(validation.errors);
 
-      // Show specific error message
+      // Create a user-friendly error message with field names and their errors
       const errorFields = Object.keys(validation.errors);
+      const fieldLabels = {
+        fullName: 'Full Name',
+        email: 'Email Address',
+        mobile: 'Mobile Number',
+        password: 'Password',
+        confirmPassword: 'Confirm Password',
+        dateOfBirth: 'Date of Birth',
+        gender: 'Gender',
+        country: 'Country',
+        state: 'State',
+        city: 'City',
+        village: 'Village/Town',
+        profession: 'Profession',
+        hobbiesSkills: 'Skills & Hobbies',
+        languagesKnown: 'Languages Known',
+        aadharNumber: 'Aadhar Number',
+        accountNumber: 'Account Number',
+        ifscCode: 'IFSC Code',
+        accountHolderName: 'Account Holder Name',
+        bankName: 'Bank Name',
+      };
+
+      // Build a detailed error message
+      const errorList = errorFields
+        .map(field => {
+          const label = fieldLabels[field] || field;
+          const error = validation.errors[field];
+          return `• ${label}: ${error}`;
+        })
+        .join('\n');
+
       setAlertConfig({
         type: 'error',
-        title: 'Please Complete All Fields',
-        message: `Please fill in the following required fields: ${errorFields.join(
-          ', ',
-        )}`,
+        title: `Missing Required Fields (${errorFields.length})`,
+        message: `Please fix the following:\n\n${errorList}`,
       });
       setShowAlert(true);
       return;
@@ -280,7 +309,7 @@ const RegisterScreen = ({ navigation }) => {
       let aadharDocumentUrl = null;
       let portfolioMediaUrls = [];
 
-      // Upload profile photo
+      // Upload profile photo using public endpoint
       if (formData.profilePhoto) {
         console.log('📤 DEBUG: Uploading profile photo...');
         const profileFormData = new FormData();
@@ -290,14 +319,14 @@ const RegisterScreen = ({ navigation }) => {
           name: formData.profilePhoto.name,
         });
 
-        const profileResponse = await apiService.uploadProfilePhoto(
+        const profileResponse = await apiService.uploadProfilePhotoPublic(
           profileFormData,
         );
         profilePhotoUrl = profileResponse.data.data.url;
         console.log('✅ DEBUG: Profile photo uploaded:', profilePhotoUrl);
       }
 
-      // Upload Aadhar document
+      // Upload Aadhar document using public endpoint
       if (formData.aadharDocument) {
         console.log('📤 DEBUG: Uploading Aadhar document...');
         const aadharFormData = new FormData();
@@ -308,12 +337,12 @@ const RegisterScreen = ({ navigation }) => {
         });
         aadharFormData.append('aadharNumber', formData.aadharNumber);
 
-        const aadharResponse = await apiService.uploadAadhar(aadharFormData);
+        const aadharResponse = await apiService.uploadAadharPublic(aadharFormData);
         aadharDocumentUrl = aadharResponse.data.data.front;
         console.log('✅ DEBUG: Aadhar document uploaded:', aadharDocumentUrl);
       }
 
-      // Upload portfolio media
+      // Upload portfolio media using public endpoint
       if (formData.portfolioMedia && formData.portfolioMedia.length > 0) {
         console.log('📤 DEBUG: Uploading portfolio media...');
         for (const media of formData.portfolioMedia) {
@@ -324,7 +353,7 @@ const RegisterScreen = ({ navigation }) => {
             name: media.name,
           });
 
-          const portfolioResponse = await apiService.uploadPortfolio(
+          const portfolioResponse = await apiService.uploadPortfolioPublic(
             portfolioFormData,
           );
           portfolioMediaUrls.push({
@@ -345,9 +374,10 @@ const RegisterScreen = ({ navigation }) => {
         }),
       ).unwrap();
 
-      console.log(
-        '✅ DEBUG: OTP sent successfully, navigating to verification...',
-      );
+      console.log('✅ DEBUG: OTP sent successfully');
+      console.log('🔍 DEBUG: otpResult:', otpResult);
+      console.log('🔍 DEBUG: otpResult.dummyOtp:', otpResult.dummyOtp);
+      console.log('✅ DEBUG: Navigating to verification...');
 
       // Navigate to OTP verification with complete form data
       navigation.navigate('OTPVerification', {
@@ -426,12 +456,15 @@ const RegisterScreen = ({ navigation }) => {
       });
     } catch (error) {
       console.log('❌ DEBUG: OTP sending failed:', error);
+      console.log('❌ DEBUG: Error type:', typeof error);
+      console.log('❌ DEBUG: Error details:', JSON.stringify(error, null, 2));
 
       // Check for specific error types and show appropriate messages
       let errorTitle = 'Registration Failed';
-      let errorMessage = error || 'Failed to send OTP. Please try again.';
+      let errorMessage = 'Failed to send OTP. Please try again.';
 
       if (typeof error === 'string') {
+        errorMessage = error;
         if (error.includes('already registered')) {
           errorTitle = 'Account Already Exists';
           if (error.includes('mobile number')) {
@@ -440,8 +473,6 @@ const RegisterScreen = ({ navigation }) => {
           } else if (error.includes('email')) {
             errorMessage =
               'This email is already registered. Please login instead or use a different email.';
-          } else {
-            errorMessage = error;
           }
         } else if (error.includes('Too many')) {
           errorTitle = 'Too Many Requests';
@@ -450,7 +481,12 @@ const RegisterScreen = ({ navigation }) => {
         } else if (error.includes('Network')) {
           errorTitle = 'Network Error';
           errorMessage = 'Please check your internet connection and try again.';
+        } else if (error.toLowerCase().includes('not valid')) {
+          errorTitle = 'Validation Error';
+          errorMessage = 'Please check all fields and try again. ' + error;
         }
+      } else if (error?.message) {
+        errorMessage = error.message;
       }
 
       setAlertConfig({
@@ -519,8 +555,8 @@ const RegisterScreen = ({ navigation }) => {
                 <Text style={styles.stepTitle}>Basic Information</Text>
 
                 <Input
-                  label="Full Name"
-                  placeholder="Enter your full name"
+                  label="Full Name *"
+                  placeholder="Enter your full name as for adhar card"
                   value={formData.fullName}
                   onChangeText={value => handleInputChange('fullName', value)}
                   error={errors.fullName}
@@ -529,7 +565,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Email Address"
+                  label="Email Address *"
                   placeholder="Enter your email"
                   value={formData.email}
                   onChangeText={value => handleInputChange('email', value)}
@@ -540,7 +576,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Mobile Number"
+                  label="Mobile Number *"
                   placeholder="Enter your mobile number"
                   value={formData.mobile}
                   onChangeText={value => handleInputChange('mobile', value)}
@@ -551,7 +587,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <DatePicker
-                  label="Date of Birth"
+                  label="Date of Birth *"
                   placeholder="Select your date of birth"
                   value={formData.dateOfBirth}
                   onDateChange={value =>
@@ -563,7 +599,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <View style={styles.inputContainer}>
-                  <Text style={styles.inputLabel}>Gender</Text>
+                  <Text style={styles.inputLabel}>Gender *</Text>
                   <View style={styles.genderContainer}>
                     {['male', 'female', 'other'].map(gender => (
                       <TouchableOpacity
@@ -598,7 +634,7 @@ const RegisterScreen = ({ navigation }) => {
                 </Text>
 
                 <Dropdown
-                  label="Country"
+                  label="Country *"
                   placeholder="Select your country"
                   value={selectedCountry?.value}
                   onSelect={option => {
@@ -621,7 +657,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Dropdown
-                  label="State"
+                  label="State *"
                   placeholder={
                     selectedCountry
                       ? 'Select your state'
@@ -679,7 +715,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Dropdown
-                  label="City"
+                  label="City *"
                   placeholder={
                     selectedState ? 'Select your city' : 'Select state first'
                   }
@@ -726,7 +762,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Village/Town"
+                  label="Village/Town *"
                   placeholder={
                     selectedCity
                       ? 'Enter your village or town'
@@ -747,7 +783,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Profession"
+                  label="Profession *"
                   placeholder="e.g., Teacher, Doctor, Engineer"
                   value={formData.profession}
                   onChangeText={value => handleInputChange('profession', value)}
@@ -759,7 +795,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Education"
+                  label="Education (Optional)"
                   placeholder="e.g., Bachelor's in Computer Science"
                   value={formData.education}
                   onChangeText={value => handleInputChange('education', value)}
@@ -771,7 +807,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Skills & Hobbies"
+                  label="Skills & Hobbies *"
                   placeholder="e.g., Programming, Teaching, Music"
                   value={formData.hobbiesSkills}
                   onChangeText={value =>
@@ -784,7 +820,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Languages Known"
+                  label="Languages Known *"
                   placeholder="e.g., English, Hindi, Tamil"
                   value={formData.languagesKnown}
                   onChangeText={value =>
@@ -802,7 +838,7 @@ const RegisterScreen = ({ navigation }) => {
                 <Text style={styles.stepTitle}>Service Details</Text>
 
                 <Input
-                  label="Bio"
+                  label="Bio (Optional)"
                   placeholder="Tell us about yourself and your expertise..."
                   value={formData.bio}
                   onChangeText={value => handleInputChange('bio', value)}
@@ -862,10 +898,10 @@ const RegisterScreen = ({ navigation }) => {
 
                 <Input
                   label="Call Rate (₹ per minute)"
-                  placeholder="Enter your rate per minute"
+                  placeholder="Enter your rate per minute (min: ₹1)"
                   value={formData.rates.callRate.toString()}
                   onChangeText={value => {
-                    const numericValue = parseInt(value) || 0;
+                    const numericValue = Math.max(1, parseInt(value) || 1);
                     handleInputChange('rates', {
                       ...formData.rates,
                       callRate: numericValue,
@@ -882,7 +918,7 @@ const RegisterScreen = ({ navigation }) => {
                   leftIcon={<Text style={styles.currencyIcon}>₹</Text>}
                 />
                 <Text style={styles.rateHelpText}>
-                  Same rate applies to both audio and video calls (₹0 = Free)
+                  Same rate applies to both audio and video calls (Minimum: ₹1)
                 </Text>
               </View>
             )}
@@ -893,7 +929,7 @@ const RegisterScreen = ({ navigation }) => {
                 <Text style={styles.stepTitle}>Documents & Verification</Text>
 
                 <DocumentUpload
-                  label="Profile Photo"
+                  label="Profile Photo *"
                   placeholder="Upload your profile photo"
                   value={formData.profilePhoto}
                   onSelect={file => handleInputChange('profilePhoto', file)}
@@ -902,7 +938,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <DocumentUpload
-                  label="Aadhar Card"
+                  label="Aadhar Card *"
                   placeholder="Upload Aadhar card (front side)"
                   value={formData.aadharDocument}
                   onSelect={file => handleInputChange('aadharDocument', file)}
@@ -911,7 +947,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Aadhar Number"
+                  label="Aadhar Number *"
                   placeholder="Enter 12-digit Aadhar number"
                   value={formData.aadharNumber}
                   onChangeText={value =>
@@ -941,7 +977,7 @@ const RegisterScreen = ({ navigation }) => {
                 <Text style={styles.stepTitle}>Bank Details & Password</Text>
 
                 <Input
-                  label="Account Number"
+                  label="Account Number *"
                   placeholder="Enter bank account number"
                   value={formData.bankDetails.accountNumber}
                   onChangeText={value =>
@@ -955,7 +991,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="IFSC Code"
+                  label="IFSC Code *"
                   placeholder="e.g., SBIN0001234"
                   value={formData.bankDetails.ifscCode}
                   onChangeText={value =>
@@ -970,7 +1006,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Account Holder Name"
+                  label="Account Holder Name *"
                   placeholder="Enter account holder name"
                   value={formData.bankDetails.accountHolderName}
                   onChangeText={value =>
@@ -984,7 +1020,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
 
                 <Input
-                  label="Bank Name"
+                  label="Bank Name *"
                   placeholder="Enter bank name"
                   value={formData.bankDetails.bankName}
                   onChangeText={value =>
@@ -1048,6 +1084,118 @@ const RegisterScreen = ({ navigation }) => {
                       'Condition (currentStep <= 4):',
                       currentStep <= 4,
                     );
+
+                    // Validate current step before moving to next
+                    let stepValidation = { isValid: true, errors: {} };
+
+                    if (currentStep === 1) {
+                      // Step 1: Basic Information
+                      stepValidation = validateForm({
+                        fullName: { type: 'name', value: formData.fullName },
+                        email: { type: 'email', value: formData.email },
+                        mobile: { type: 'mobile', value: formData.mobile },
+                        dateOfBirth: {
+                          type: 'required',
+                          value: formData.dateOfBirth,
+                          label: 'Date of Birth',
+                        },
+                        gender: {
+                          type: 'required',
+                          value: formData.gender,
+                          label: 'Gender',
+                        },
+                      });
+                    } else if (currentStep === 2) {
+                      // Step 2: Location & Professional Details
+                      stepValidation = validateForm({
+                        country: {
+                          type: 'required',
+                          value: formData.place.country,
+                          label: 'Country',
+                        },
+                        state: {
+                          type: 'required',
+                          value: formData.place.state,
+                          label: 'State',
+                        },
+                        city: {
+                          type: 'required',
+                          value: formData.place.city,
+                          label: 'City',
+                        },
+                        village: {
+                          type: 'required',
+                          value: formData.place.village,
+                          label: 'Village/Town',
+                        },
+                        profession: {
+                          type: 'required',
+                          value: formData.profession,
+                          label: 'Profession',
+                        },
+                        hobbiesSkills: {
+                          type: 'required',
+                          value: formData.hobbiesSkills,
+                          label: 'Skills & Hobbies',
+                        },
+                        languagesKnown: {
+                          type: 'required',
+                          value: formData.languagesKnown,
+                          label: 'Languages Known',
+                        },
+                      });
+                    } else if (currentStep === 3) {
+                      // Step 3: Service Details (Bio is optional, no validation needed)
+                      stepValidation = { isValid: true, errors: {} };
+                    } else if (currentStep === 4) {
+                      // Step 4: Documents
+                      stepValidation = validateForm({
+                        aadharNumber: {
+                          type: 'required',
+                          value: formData.aadharNumber,
+                          label: 'Aadhar Number',
+                        },
+                      });
+                    }
+
+                    if (!stepValidation.isValid) {
+                      setErrors(stepValidation.errors);
+                      const errorFields = Object.keys(stepValidation.errors);
+                      const fieldLabels = {
+                        fullName: 'Full Name',
+                        email: 'Email Address',
+                        mobile: 'Mobile Number',
+                        dateOfBirth: 'Date of Birth',
+                        gender: 'Gender',
+                        country: 'Country',
+                        state: 'State',
+                        city: 'City',
+                        village: 'Village/Town',
+                        profession: 'Profession',
+                        hobbiesSkills: 'Skills & Hobbies',
+                        languagesKnown: 'Languages Known',
+                        aadharNumber: 'Aadhar Number',
+                      };
+
+                      const errorList = errorFields
+                        .map(field => {
+                          const label = fieldLabels[field] || field;
+                          const error = stepValidation.errors[field];
+                          return `• ${label}: ${error}`;
+                        })
+                        .join('\n');
+
+                      setAlertConfig({
+                        type: 'error',
+                        title: `Step ${currentStep} - Missing Fields`,
+                        message: `Please complete the following:\n\n${errorList}`,
+                      });
+                      setShowAlert(true);
+                      return;
+                    }
+
+                    // Clear errors and move to next step
+                    setErrors({});
                     setCurrentStep(currentStep + 1);
                   }}
                   style={styles.nextButton}

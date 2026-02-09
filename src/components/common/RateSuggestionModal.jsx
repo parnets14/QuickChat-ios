@@ -41,20 +41,20 @@ const RateSuggestionModal = ({ visible, onClose }) => {
               </TouchableOpacity>
             </View>
 
-            {/* Free Strategy Section */}
+            {/* Competitive Pricing Strategy Section */}
             <View style={styles.strategyCard}>
               <View style={styles.strategyHeader}>
                 <VectorIcon name="heart" size={20} color="#10B981" />
                 <Text style={styles.strategyTitle}>
-                  🎯 Free Consultation Strategy
+                  🎯 Competitive Pricing Strategy
                 </Text>
               </View>
               <Text style={styles.strategyDescription}>
-                Offering{' '}
+                Start with{' '}
                 <Text style={styles.boldText}>
-                  free audio/video consultations (₹0)
+                  affordable rates (minimum ₹1/min)
                 </Text>{' '}
-                is a great way to build trust and attract your first clients!
+                to build trust and attract your first clients!
               </Text>
 
               <View style={styles.benefitsList}>
@@ -68,8 +68,9 @@ const RateSuggestionModal = ({ visible, onClose }) => {
                 <View style={styles.benefitItem}>
                   <View style={styles.bulletPoint} />
                   <Text style={styles.benefitText}>
-                    <Text style={styles.boldText}>Strategy:</Text> Start free,
-                    then gradually increase rates
+                    <Text style={styles.boldText}>Strategy:</Text> Start low
+                    (₹1-5/min), then gradually increase rates as you gain
+                    reviews
                   </Text>
                 </View>
               </View>
