@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Modal,
   Animated,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -65,6 +66,23 @@ const RatingScreen = ({ route, navigation }) => {
     });
   }, []);
 
+  // Prevent back button from closing without rating
+  useEffect(() => {
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        // Prevent back navigation - user must submit rating
+        if (rating === 0) {
+          setErrorMessage(t('rating.errors.selectRating'));
+          setShowErrorModal(true);
+        }
+        return true; // Prevent default back behavior
+      }
+    );
+
+    return () => backHandler.remove();
+  }, [rating]);
+
   // Match web app predefined tags exactly
   const predefinedTags = [
     { id: 'helpful', label: t('rating.tags.helpful'), icon: 'thumb-up' },
@@ -96,14 +114,6 @@ const RatingScreen = ({ route, navigation }) => {
     setSelectedTags(prev =>
       prev.includes(tagId) ? prev.filter(id => id !== tagId) : [...prev, tagId],
     );
-  };
-
-  const handleSkip = () => {
-    // Navigate back to main tab navigator and then to Search screen
-    navigation.reset({
-      index: 0,
-      routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
-    });
   };
 
   const handleSubmit = async () => {
@@ -325,7 +335,7 @@ const RatingScreen = ({ route, navigation }) => {
           </View>
         )}
 
-        {/* Submit and Skip Buttons */}
+        {/* Submit Button */}
         <View style={styles.submitSection}>
           <Button
             title={
@@ -351,14 +361,12 @@ const RatingScreen = ({ route, navigation }) => {
             ]}
           />
           
-          {/* Skip Button */}
-          <TouchableOpacity
-            style={styles.skipButton}
-            onPress={handleSkip}
-            disabled={loading}
-          >
-            <Text style={styles.skipText}>{t('rating.skipForNow')}</Text>
-          </TouchableOpacity>
+          {/* Warning message when no rating selected */}
+          {rating === 0 && (
+            <Text style={styles.warningText}>
+              {t('rating.ratingRequired')}
+            </Text>
+          )}
         </View>
       </ScrollView>
 
@@ -629,6 +637,13 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     fontWeight: '500',
     textDecorationLine: 'underline',
+  },
+  warningText: {
+    fontSize: FONT_SIZES.sm,
+    color: '#EF4444',
+    textAlign: 'center',
+    marginTop: SPACING.sm,
+    fontWeight: '500',
   },
   loadingContainer: {
     flexDirection: 'row',

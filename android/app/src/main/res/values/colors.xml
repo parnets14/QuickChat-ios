@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary brand color for notifications -->
+    <color name="primary">#1AB5AF</color>
+    <color name="primary_dark">#158F8A</color>
+    <color name="accent">#1AB5AF</color>
+    
+    <!-- Notification colors -->
+    <color name="notification_icon_bg">#1AB5AF</color>
+</resources>

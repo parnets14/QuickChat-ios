@@ -10,6 +10,8 @@ import {
   RefreshControl,
   Alert,
   Image,
+  ScrollView,
+  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -56,6 +58,9 @@ const SearchScreen = ({ route, navigation }) => {
   const dispatch = useDispatch();
   const { category, quickChat } = route.params || {};
 
+  // Get screen dimensions for responsive design
+  const [screenDimensions, setScreenDimensions] = useState(Dimensions.get('window'));
+
   // Get parent navigation to navigate outside of tabs
   // Try both methods for compatibility
   const parentNavigation = navigation.getParent?.() || navigation.dangerouslyGetParent?.();
@@ -85,6 +90,20 @@ const SearchScreen = ({ route, navigation }) => {
       userName: user?.fullName || user?.name,
     });
   }, [isGuest, isAuthenticated, guest, user, isUserLoggedIn]);
+
+  // Handle screen dimension changes for responsive design
+  useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenDimensions(window);
+    });
+
+    return () => subscription?.remove();
+  }, []);
+
+  // Calculate responsive values
+  const isSmallScreen = screenDimensions.width < 375;
+  const isMediumScreen = screenDimensions.width >= 375 && screenDimensions.width < 414;
+  const isLargeScreen = screenDimensions.width >= 414;
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -634,17 +653,11 @@ const SearchScreen = ({ route, navigation }) => {
           onPress={() => handleProviderPress(provider)}
           activeOpacity={0.95}
         >
-          {/* Header Section */}
-          <View style={styles.cardHeader}>
+          {/* Top Section - Avatar, Name, Status */}
+          <View style={styles.cardTop}>
             <View style={styles.avatarContainer}>
               {(() => {
                 const validImageUrl = getValidImageUrl(provider.profilePhoto);
-                console.log('🖼️ Image URL for provider:', {
-                  providerId: provider._id,
-                  originalUrl: provider.profilePhoto,
-                  fixedUrl: validImageUrl,
-                });
-
                 return validImageUrl ? (
                   <Image
                     source={{ uri: validImageUrl }}
@@ -655,15 +668,6 @@ const SearchScreen = ({ route, navigation }) => {
                         error: error.nativeEvent.error,
                         provider: provider.fullName || provider.name,
                       });
-                    }}
-                    onLoad={() => {
-                      console.log('✅ Image loaded successfully:', {
-                        url: validImageUrl,
-                        provider: provider.fullName || provider.name,
-                      });
-                    }}
-                    onLoadStart={() => {
-                      console.log('🔄 Image loading started:', validImageUrl);
                     }}
                   />
                 ) : (
@@ -678,163 +682,132 @@ const SearchScreen = ({ route, navigation }) => {
               })()}
               {provider.isVerified && (
                 <View style={styles.verifiedBadge}>
-                  <VectorIcon
-                    name="checkmark"
-                    size={10}
-                    color={COLORS.surface}
-                  />
+                  <VectorIcon name="checkmark" size={8} color={COLORS.surface} />
                 </View>
               )}
             </View>
 
-            <View style={styles.providerInfo}>
-              <Text style={styles.providerName} numberOfLines={1}>
-                {provider.fullName || provider.name}
-              </Text>
+            <View style={styles.providerMainInfo}>
+              <View style={styles.nameRow}>
+                <Text style={styles.providerName} numberOfLines={1}>
+                  {provider.fullName || provider.name}
+                </Text>
+                {/* Status Badge - Inline with name */}
+                {isBlocked ? (
+                  <View style={[styles.statusBadge, styles.blocked]}>
+                    <VectorIcon name="ban" size={8} color="#FF6B6B" />
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      isAvailable ? styles.available : styles.unavailable,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.statusDot,
+                        isAvailable ? styles.availableDot : styles.unavailableDot,
+                      ]}
+                    />
+                  </View>
+                )}
+              </View>
+
               <Text style={styles.profession} numberOfLines={1}>
                 {provider.profession}
               </Text>
 
-              {/* Rating */}
-              <View style={styles.ratingContainer}>
-                <View style={styles.starsContainer}>
-                  {renderStars(getRatingValue())}
+              {/* Rating & Location Row */}
+              <View style={styles.metaRow}>
+                <View style={styles.ratingContainer}>
+                  <VectorIcon name="star" size={12} color="#FFD700" filled />
+                  <Text style={styles.ratingText}>
+                    {getRatingValue().toFixed(1)}
+                  </Text>
+                  <Text style={styles.reviewCount}>({getReviewCount()})</Text>
                 </View>
-                <Text style={styles.ratingText}>
-                  {getRatingValue().toFixed(1)}
-                </Text>
-                <Text style={styles.reviewCount}>({getReviewCount()})</Text>
+
+                {(provider.place || provider.location) && (
+                  <>
+                    <Text style={styles.metaDivider}>•</Text>
+                    <View style={styles.locationContainer}>
+                      <VectorIcon
+                        name="location"
+                        size={11}
+                        color={COLORS.textSecondary}
+                      />
+                      <Text style={styles.locationText} numberOfLines={1}>
+                        {provider.place
+                          ? `${provider.place.city || ''}, ${
+                              provider.place.state || ''
+                            }`
+                              .trim()
+                              .replace(/^,|,$/, '') || 'India'
+                          : provider.location || 'India'}
+                      </Text>
+                    </View>
+                  </>
+                )}
               </View>
-
-              {/* Location */}
-              {(provider.place || provider.location) && (
-                <View style={styles.locationContainer}>
-                  <VectorIcon
-                    name="location"
-                    size={12}
-                    color={COLORS.textSecondary}
-                  />
-                  <Text style={styles.locationText} numberOfLines={1}>
-                    {provider.place
-                      ? `${provider.place.city || ''}, ${
-                          provider.place.state || ''
-                        }`
-                          .trim()
-                          .replace(/^,|,$/, '') || 'India'
-                      : provider.location || 'India'}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {/* Status Badge */}
-            <View style={styles.statusContainer}>
-              {isBlocked ? (
-                <View style={[styles.statusBadge, styles.blocked]}>
-                  <VectorIcon name="ban" size={10} color="#FF6B6B" />
-                  <Text style={[styles.statusText, styles.blockedText]}>
-                    {t('search.blocked')}
-                  </Text>
-                </View>
-              ) : (
-                <View
-                  style={[
-                    styles.statusBadge,
-                    isAvailable ? styles.available : styles.unavailable,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.statusDot,
-                      isAvailable ? styles.availableDot : styles.unavailableDot,
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.statusText,
-                      isAvailable ? styles.availableText : styles.unavailableText,
-                    ]}
-                  >
-                    {isAvailable
-                      ? t('search.available')
-                      : provider.consultationStatus || t('search.offline')}
-                  </Text>
-                </View>
-              )}
             </View>
           </View>
 
           {/* Bio Section */}
           {provider.bio && (
-            <View style={styles.bioSection}>
-              <Text style={styles.bioText} numberOfLines={2}>
-                {provider.bio}
-              </Text>
-            </View>
+            <Text style={styles.bioText} numberOfLines={2}>
+              {provider.bio}
+            </Text>
           )}
 
-          {/* Languages */}
+          {/* Languages Tags */}
           {provider.languagesKnown && provider.languagesKnown.length > 0 && (
-            <View style={styles.languagesSection}>
-              <Text style={styles.sectionLabel}>{t('search.languages')}</Text>
-              <View style={styles.languagesContainer}>
-                {provider.languagesKnown.slice(0, 3).map((language, index) => (
-                  <View key={index} style={styles.languageTag}>
-                    <Text style={styles.languageText}>{language}</Text>
-                  </View>
-                ))}
-                {provider.languagesKnown.length > 3 && (
-                  <View style={styles.languageTag}>
-                    <Text style={styles.languageText}>
-                      +{provider.languagesKnown.length - 3}
-                    </Text>
-                  </View>
-                )}
-              </View>
+            <View style={styles.languagesContainer}>
+              {provider.languagesKnown.slice(0, 4).map((language, index) => (
+                <View key={index} style={styles.languageTag}>
+                  <Text style={styles.languageText}>{language}</Text>
+                </View>
+              ))}
+              {provider.languagesKnown.length > 4 && (
+                <View style={styles.languageTag}>
+                  <Text style={styles.languageText}>
+                    +{provider.languagesKnown.length - 4}
+                  </Text>
+                </View>
+              )}
             </View>
           )}
 
-          {/* Pricing Section */}
-          <View style={styles.pricingSection}>
-            <Text style={styles.sectionLabel}>{t('search.pricing')}</Text>
-            <View style={styles.pricingRow}>
-              {/* Chat - Always Free */}
-              <View style={styles.priceItem}>
-                <VectorIcon name="chatbubble" size={14} color={COLORS.primary} />
-                <Text style={styles.priceLabel}>{t('search.chat')}</Text>
-                <Text style={styles.freePriceValue}>{t('search.free')}</Text>
+          {/* Pricing & Actions Combined */}
+          <View style={styles.bottomSection}>
+            {/* Pricing Info */}
+            <View style={styles.pricingInfo}>
+              <View style={styles.priceTag}>
+                <VectorIcon name="chatbubble" size={12} color="#10B981" />
+                <Text style={styles.priceText}>{t('search.free')}</Text>
               </View>
-
-              {/* Audio & Video */}
               {(provider.consultationModes?.audio ||
                 provider.consultationModes?.video) && (
-                <View style={styles.priceItem}>
-                  <View style={styles.callIcons}>
-                    <VectorIcon name="mic" size={12} color="#7C3AED" />
-                    <VectorIcon name="videocam" size={12} color="#DC2626" />
-                  </View>
-                  <Text style={styles.priceLabel}>{t('search.audioAndVideo')}</Text>
-                  <Text style={styles.paidPriceValue}>
+                <View style={styles.priceTag}>
+                  <VectorIcon name="call" size={12} color={COLORS.primary} />
+                  <Text style={styles.priceText}>
                     ₹
                     {provider.rates?.perMinute?.audioVideo ??
                       provider.rates?.perMinute?.audio ??
                       provider.rates?.audio ??
                       provider.rates?.video ??
                       50}
-                    {t('search.perMinute')}
+                    /{t('search.perMinute')}
                   </Text>
                 </View>
               )}
             </View>
-          </View>
 
-          {/* Quick Actions */}
-          <View style={styles.quickActionsSection}>
-            <Text style={styles.sectionLabel}>{t('search.quickStart')}</Text>
+            {/* Quick Actions */}
             {isBlocked ? (
-              <View style={styles.blockedActionsContainer}>
-                <VectorIcon name="ban" size={20} color="#FF6B6B" />
-                <Text style={styles.blockedActionsText}>
+              <View style={styles.blockedBanner}>
+                <VectorIcon name="ban" size={14} color="#FF6B6B" />
+                <Text style={styles.blockedText}>
                   {isBlockedByMe
                     ? t('search.blockedByYou')
                     : t('search.blockedByThem')}
@@ -844,14 +817,10 @@ const SearchScreen = ({ route, navigation }) => {
               <View style={styles.quickActionsRow}>
                 {provider.consultationModes?.chat && (
                   <TouchableOpacity
-                    style={[
-                      styles.quickActionBtn,
-                      styles.chatBtn,
-                      // Chat is always available (messages work offline)
-                    ]}
+                    style={[styles.quickActionBtn, styles.chatBtn]}
                     onPress={() => handleConsultationPress(provider, 'chat')}
                   >
-                    <VectorIcon name="chatbubble" size={16} color="#FFFFFF" />
+                    <VectorIcon name="chatbubble" size={14} color="#FFFFFF" />
                     <Text style={styles.actionBtnText}>{t('search.chat')}</Text>
                   </TouchableOpacity>
                 )}
@@ -868,7 +837,7 @@ const SearchScreen = ({ route, navigation }) => {
                     }
                     disabled={!isAvailable}
                   >
-                    <VectorIcon name="mic" size={16} color="#FFFFFF" />
+                    <VectorIcon name="mic" size={14} color="#FFFFFF" />
                     <Text
                       style={[
                         styles.actionBtnText,
@@ -892,7 +861,7 @@ const SearchScreen = ({ route, navigation }) => {
                     }
                     disabled={!isAvailable}
                   >
-                    <VectorIcon name="videocam" size={16} color="#FFFFFF" />
+                    <VectorIcon name="videocam" size={14} color="#FFFFFF" />
                     <Text
                       style={[
                         styles.actionBtnText,
@@ -918,7 +887,11 @@ const SearchScreen = ({ route, navigation }) => {
   };
 
   const renderHeader = () => (
-    <View style={styles.header}>
+    <View style={[
+      styles.header,
+      isSmallScreen && styles.headerSmall,
+      isMediumScreen && styles.headerMedium,
+    ]}>
       <TouchableOpacity
         style={styles.backButton}
         onPress={() => navigation.goBack()}
@@ -926,7 +899,12 @@ const SearchScreen = ({ route, navigation }) => {
         <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
       </TouchableOpacity>
 
-      <Text style={styles.headerTitle}>{t('search.searchProviders')}</Text>
+      <Text style={[
+        styles.headerTitle,
+        isSmallScreen && styles.headerTitleSmall,
+      ]} numberOfLines={1}>
+        {t('search.searchProviders')}
+      </Text>
 
       {/* Status Toggle for Service Providers - Only show for authenticated service providers */}
       {currentUser?.isServiceProvider && isUserLoggedIn && (
@@ -940,9 +918,15 @@ const SearchScreen = ({ route, navigation }) => {
   );
 
   const renderSearchSection = () => (
-    <View style={styles.searchSection}>
+    <View style={[
+      styles.searchSection,
+      isSmallScreen && styles.searchSectionSmall,
+    ]}>
       {/* Search Bar */}
-      <View style={styles.searchContainer}>
+      <View style={[
+        styles.searchContainer,
+        isSmallScreen && styles.searchContainerSmall,
+      ]}>
         <View style={styles.searchBar}>
           <VectorIcon
             name="search"
@@ -969,45 +953,54 @@ const SearchScreen = ({ route, navigation }) => {
         </View>
       </View>
 
-      {/* Sort Options - Like Web */}
+      {/* Sort Options - Clean Horizontal Tabs */}
       <View style={styles.sortRow}>
-        <View style={styles.sortHeader}>
-          <Text style={styles.sortTitle}>{t('search.sortBy')}:</Text>
-        </View>
-        <View style={styles.sortOptionsContainer}>
+        <Text style={[
+          styles.sortLabel,
+          isSmallScreen && styles.sortLabelSmall,
+        ]}>
+          {t('search.sortBy')}
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.sortScrollContent}
+        >
           {[
-            { value: 'name', label: t('common.name'), icon: 'person' },
-            { value: 'language', label: t('profile.languages'), icon: 'chatbubble' },
+            { value: 'fees', label: t('search.feesLowToHigh'), icon: 'trending-down' },
             { value: 'rating', label: t('search.rating'), icon: 'star' },
-            { value: 'fees', label: t('search.feesLowToHigh'), icon: 'wallet' },
+            { value: 'name', label: t('common.name'), icon: 'person' },
+            { value: 'language', label: t('profile.languages'), icon: 'language' },
             { value: 'place', label: t('search.location'), icon: 'location' },
-          ].map(option => (
+          ].map((option, index) => (
             <TouchableOpacity
               key={option.value}
               onPress={() => setSortBy(option.value)}
               style={[
-                styles.sortOption,
-                sortBy === option.value && styles.sortOptionActive,
+                styles.sortTab,
+                sortBy === option.value && styles.sortTabActive,
+                index === 0 && styles.sortTabFirst,
+                isSmallScreen && styles.sortTabSmall,
               ]}
+              activeOpacity={0.7}
             >
               <VectorIcon
                 name={option.icon}
-                size={14}
-                color={
-                  sortBy === option.value ? COLORS.surface : COLORS.primary
-                }
+                size={isSmallScreen ? 14 : 16}
+                color={sortBy === option.value ? COLORS.primary : COLORS.textSecondary}
               />
               <Text
                 style={[
-                  styles.sortOptionText,
-                  sortBy === option.value && styles.sortOptionTextActive,
+                  styles.sortTabText,
+                  sortBy === option.value && styles.sortTabTextActive,
+                  isSmallScreen && styles.sortTabTextSmall,
                 ]}
               >
                 {option.label}
               </Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </ScrollView>
       </View>
     </View>
   );
@@ -1021,8 +1014,14 @@ const SearchScreen = ({ route, navigation }) => {
   };
 
   const renderResultsHeader = () => (
-    <View style={styles.resultsHeader}>
-      <Text style={styles.resultsCount}>
+    <View style={[
+      styles.resultsHeader,
+      isSmallScreen && styles.resultsHeaderSmall,
+    ]}>
+      <Text style={[
+        styles.resultsCount,
+        isSmallScreen && styles.resultsCountSmall,
+      ]}>
         {loading
           ? t('search.searching')
           : t('search.showingResults', { count: sortedProviders.length, total: pagination?.total || 0 })}
@@ -1177,21 +1176,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm, // Reduced from SPACING.md
+    paddingVertical: SPACING.sm,
     backgroundColor: COLORS.surface,
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
+    minHeight: 56,
+  },
+  headerSmall: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+    minHeight: 48,
+  },
+  headerMedium: {
+    paddingVertical: SPACING.xs + 2,
+    minHeight: 52,
   },
   backButton: {
     padding: SPACING.sm,
+    marginRight: SPACING.xs,
   },
   headerTitle: {
     fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
     color: COLORS.textPrimary,
+    flex: 1,
+  },
+  headerTitleSmall: {
+    fontSize: FONT_SIZES.lg,
   },
   statusToggle: {
     marginLeft: SPACING.sm,
@@ -1214,10 +1228,19 @@ const styles = StyleSheet.create({
   searchSection: {
     backgroundColor: '#F8FAFC',
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md, // Reduced from SPACING.lg
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+  searchSectionSmall: {
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.xs,
   },
   searchContainer: {
-    marginBottom: SPACING.sm, // Reduced from SPACING.md
+    marginBottom: SPACING.md,
+  },
+  searchContainerSmall: {
+    marginBottom: SPACING.sm,
   },
   searchBar: {
     flexDirection: 'row',
@@ -1225,7 +1248,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: BORDER_RADIUS.xl,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm, // Reduced from SPACING.md
+    paddingVertical: SPACING.sm,
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -1233,93 +1256,99 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     borderWidth: 2,
     borderColor: '#E5E7EB',
+    minHeight: 48,
   },
   searchIcon: {
     marginRight: SPACING.md,
   },
   searchInput: {
     flex: 1,
-    fontSize: FONT_SIZES.md, // Reduced from FONT_SIZES.lg
+    fontSize: FONT_SIZES.md,
     color: COLORS.textPrimary,
-    paddingVertical: SPACING.xs, // Reduced padding
+    paddingVertical: SPACING.xs,
   },
   clearButton: {
     padding: SPACING.sm,
     marginLeft: SPACING.sm,
   },
 
-  // Sort Row
+  // Sort Row - Clean Horizontal Tabs
   sortRow: {
-    marginTop: SPACING.sm, // Reduced from SPACING.md
+    marginBottom: SPACING.xs,
   },
-  sortHeader: {
-    marginBottom: SPACING.sm,
+  sortLabel: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.xs,
+    paddingLeft: SPACING.xs,
   },
-  sortTitle: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    textAlign: 'center',
-  },
-  sortScrollView: {
-    flex: 1,
+  sortLabelSmall: {
+    fontSize: FONT_SIZES.xs - 1,
+    marginBottom: 4,
   },
   sortScrollContent: {
-    paddingHorizontal: SPACING.lg,
-    gap: SPACING.sm,
+    paddingRight: SPACING.md,
+    gap: 6,
   },
-  sortOptionsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: SPACING.lg,
-    gap: SPACING.sm,
-    justifyContent: 'center',
-  },
-  sortOptions: {
-    flexDirection: 'row',
-    paddingHorizontal: SPACING.lg,
-    gap: SPACING.sm,
-  },
-  sortOption: {
+  sortTab: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: BORDER_RADIUS.lg,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+    borderRadius: BORDER_RADIUS.md,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: '#E5E7EB',
-    gap: SPACING.xs,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    gap: 4,
+    marginRight: 6,
+    minHeight: 32,
   },
-  sortOptionActive: {
-    backgroundColor: COLORS.primary,
+  sortTabSmall: {
+    paddingHorizontal: SPACING.xs,
+    paddingVertical: 4,
+    gap: 3,
+    minHeight: 28,
+  },
+  sortTabFirst: {
+    marginLeft: 0,
+  },
+  sortTabActive: {
+    backgroundColor: COLORS.primary + '10',
     borderColor: COLORS.primary,
+    borderWidth: 2,
   },
-  sortOptionText: {
+  sortTabText: {
     fontSize: FONT_SIZES.xs,
     fontWeight: '500',
-    color: COLORS.textPrimary,
+    color: COLORS.textSecondary,
   },
-  sortOptionTextActive: {
-    color: COLORS.surface,
+  sortTabTextSmall: {
+    fontSize: FONT_SIZES.xs - 1,
+  },
+  sortTabTextActive: {
+    color: COLORS.primary,
+    fontWeight: '700',
   },
 
   // Results
   resultsHeader: {
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm, // Reduced from SPACING.md
+    paddingVertical: SPACING.xs,
     backgroundColor: '#F8FAFC',
+  },
+  resultsHeaderSmall: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 4,
   },
   resultsCount: {
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
     textAlign: 'center',
     fontWeight: '500',
+  },
+  resultsCountSmall: {
+    fontSize: FONT_SIZES.xs,
   },
 
   // Content
@@ -1329,129 +1358,139 @@ const styles = StyleSheet.create({
   },
   providerCard: {
     backgroundColor: COLORS.surface,
-    borderRadius: BORDER_RADIUS.xl,
-    padding: SPACING.lg,
-    marginHorizontal: SPACING.lg,
-    marginBottom: SPACING.md, // Reduced from SPACING.lg
-    elevation: 8,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+    marginHorizontal: SPACING.md,
+    marginBottom: SPACING.md,
+    elevation: 3,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
   },
 
-  // Avatar styles for inline cards
+  // Card Top Section
+  cardTop: {
+    flexDirection: 'row',
+    marginBottom: SPACING.sm,
+  },
   avatarContainer: {
     position: 'relative',
-    marginRight: SPACING.md,
+    marginRight: SPACING.sm,
   },
   avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: BORDER_RADIUS.xl,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: '#F3F4F6',
   },
   avatarPlaceholder: {
-    width: 64,
-    height: 64,
-    borderRadius: BORDER_RADIUS.xl,
-    backgroundColor: '#F3F4F6',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: COLORS.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
     fontSize: FONT_SIZES.xl,
     fontWeight: 'bold',
-    color: COLORS.textSecondary,
+    color: COLORS.primary,
   },
   verifiedBadge: {
     position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    bottom: 0,
+    right: 0,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: COLORS.success,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: COLORS.surface,
   },
 
-  // Enhanced card styles
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: SPACING.md,
-  },
-  providerInfo: {
+  // Provider Main Info
+  providerMainInfo: {
     flex: 1,
-    marginRight: SPACING.sm,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 2,
   },
   providerName: {
-    fontSize: FONT_SIZES.lg,
-    fontWeight: 'bold',
+    fontSize: FONT_SIZES.md,
+    fontWeight: '700',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    flex: 1,
+    marginRight: SPACING.xs,
   },
   profession: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: FONT_SIZES.xs,
     color: COLORS.textSecondary,
-    marginBottom: SPACING.xs,
+    marginBottom: 4,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  metaDivider: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+    marginHorizontal: 6,
   },
   ratingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: SPACING.xs,
-  },
-  starsContainer: {
-    flexDirection: 'row',
-    marginRight: SPACING.xs,
-    alignItems: 'center',
   },
   ratingText: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: 'bold',
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '700',
     color: COLORS.textPrimary,
-    marginRight: SPACING.xs,
+    marginLeft: 3,
+    marginRight: 2,
   },
   reviewCount: {
-    fontSize: FONT_SIZES.xs,
+    fontSize: FONT_SIZES.xs - 1,
     color: COLORS.textSecondary,
   },
   locationContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  locationText: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    marginLeft: SPACING.xs,
     flex: 1,
   },
-  statusContainer: {
-    alignItems: 'flex-end',
+  locationText: {
+    fontSize: FONT_SIZES.xs - 1,
+    color: COLORS.textSecondary,
+    marginLeft: 2,
+    flex: 1,
   },
+
+  // Status Badge - Compact
   statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
-    borderRadius: BORDER_RADIUS.lg,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginLeft: SPACING.xs,
   },
   available: {
-    backgroundColor: '#10B981' + '20',
+    backgroundColor: '#10B981',
   },
   unavailable: {
-    backgroundColor: '#EF4444' + '20',
+    backgroundColor: '#EF4444',
+  },
+  blocked: {
+    backgroundColor: '#FF6B6B',
   },
   statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: SPACING.xs,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
   availableDot: {
     backgroundColor: '#10B981',
@@ -1459,140 +1498,79 @@ const styles = StyleSheet.create({
   unavailableDot: {
     backgroundColor: '#EF4444',
   },
-  statusText: {
-    fontSize: FONT_SIZES.xs,
-    fontWeight: 'bold',
-  },
-  availableText: {
-    color: '#10B981',
-  },
-  unavailableText: {
-    color: '#EF4444',
-  },
-  blocked: {
-    backgroundColor: '#FF6B6B' + '20',
-  },
-  blockedText: {
-    color: '#FF6B6B',
-  },
-  blockedActionsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: SPACING.md,
-    backgroundColor: '#FFF5F5',
-    borderRadius: BORDER_RADIUS.lg,
-    gap: SPACING.sm,
-  },
-  blockedActionsText: {
-    fontSize: FONT_SIZES.sm,
-    color: '#FF6B6B',
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  bioSection: {
-    marginBottom: SPACING.md,
-    paddingBottom: SPACING.md,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-  },
+
+  // Bio
   bioText: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.textSecondary,
-    lineHeight: 20,
-  },
-  languagesSection: {
-    marginBottom: SPACING.md,
-  },
-  sectionLabel: {
     fontSize: FONT_SIZES.xs,
-    fontWeight: 'bold',
     color: COLORS.textSecondary,
-    letterSpacing: 0.5,
-    marginBottom: SPACING.xs,
-    textTransform: 'uppercase',
+    lineHeight: 16,
+    marginBottom: SPACING.sm,
   },
+
+  // Languages
   languagesContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: SPACING.xs,
+    gap: 6,
+    marginBottom: SPACING.sm,
   },
   languageTag: {
-    backgroundColor: '#1AB5AF' + '15',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.xs,
+    backgroundColor: COLORS.primary + '15',
+    paddingHorizontal: SPACING.xs,
+    paddingVertical: 3,
     borderRadius: BORDER_RADIUS.sm,
   },
   languageText: {
-    fontSize: FONT_SIZES.xs,
-    color: '#1AB5AF',
+    fontSize: FONT_SIZES.xs - 1,
+    color: COLORS.primary,
     fontWeight: '600',
   },
-  pricingSection: {
-    marginBottom: SPACING.md,
+
+  // Bottom Section
+  bottomSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+    paddingTop: SPACING.sm,
   },
-  pricingRow: {
-    flexDirection: 'column',
-    backgroundColor: '#F0F9FF',
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
-    gap: SPACING.sm,
-  },
-  priceItem: {
+  pricingInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingVertical: SPACING.xs,
-  },
-  callIcons: {
-    flexDirection: 'row',
-    gap: 2,
-    minWidth: 32,
-  },
-  priceLabel: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    marginLeft: SPACING.sm,
-    flex: 1,
-    flexWrap: 'wrap',
-  },
-  freePriceValue: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: 'bold',
-    color: '#10B981',
-    marginLeft: SPACING.xs,
-    minWidth: 40,
-    textAlign: 'right',
-  },
-  paidPriceValue: {
-    fontSize: FONT_SIZES.sm,
-    fontWeight: 'bold',
-    color: COLORS.textPrimary,
-    marginLeft: SPACING.xs,
-    minWidth: 60,
-    textAlign: 'right',
-    flexShrink: 0,
-  },
-  quickActionsSection: {
     marginBottom: SPACING.sm,
+    gap: SPACING.sm,
   },
+  priceTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: BORDER_RADIUS.sm,
+    gap: 4,
+  },
+  priceText: {
+    fontSize: FONT_SIZES.xs,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+
+  // Quick Actions
   quickActionsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    gap: SPACING.sm,
+    gap: SPACING.xs,
   },
   quickActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    borderRadius: BORDER_RADIUS.lg,
-    flex: 1,
     justifyContent: 'center',
-    gap: SPACING.xs,
+    paddingVertical: SPACING.xs,
+    paddingHorizontal: SPACING.sm,
+    borderRadius: BORDER_RADIUS.md,
+    flex: 1,
+    gap: 4,
+    minHeight: 34,
   },
   chatBtn: {
-    backgroundColor: '#1BB4AD',
+    backgroundColor: '#10B981',
   },
   audioBtn: {
     backgroundColor: '#7C3AED',
@@ -1602,15 +1580,31 @@ const styles = StyleSheet.create({
   },
   disabledBtn: {
     backgroundColor: '#9CA3AF',
-    opacity: 0.6,
+    opacity: 0.5,
   },
   actionBtnText: {
     fontSize: FONT_SIZES.xs,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   disabledText: {
-    color: '#9CA3AF',
+    color: '#D1D5DB',
+  },
+
+  // Blocked Banner
+  blockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.sm,
+    backgroundColor: '#FEE2E2',
+    borderRadius: BORDER_RADIUS.md,
+    gap: SPACING.xs,
+  },
+  blockedText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#DC2626',
+    fontWeight: '600',
   },
 
   // Loading & Empty States

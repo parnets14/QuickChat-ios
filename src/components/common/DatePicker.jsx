@@ -140,7 +140,7 @@ const DatePicker = ({
               <TouchableOpacity onPress={handleCancel}>
                 <Text style={styles.cancelButton}>Cancel</Text>
               </TouchableOpacity>
-              <Text style={styles.modalTitle}>Select Date of Birth</Text>
+              <Text style={styles.modalTitle}>DOB</Text>
               <TouchableOpacity onPress={handleConfirm}>
                 <Text style={styles.confirmButton}>Done</Text>
               </TouchableOpacity>

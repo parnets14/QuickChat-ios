@@ -34,9 +34,22 @@ const IncomingCallModal = ({
   const [countdown, setCountdown] = useState(60);
   const [isRinging, setIsRinging] = useState(false);
 
+  // Responsive dimensions
+  const [screenDimensions, setScreenDimensions] = useState(Dimensions.get('window'));
+  
+  useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenDimensions(window);
+    });
+    return () => subscription?.remove();
+  }, []);
+
+  const isSmallScreen = screenDimensions.width < 375 || screenDimensions.height < 667;
+  const isMediumScreen = screenDimensions.width >= 375 && screenDimensions.width < 414;
+
   // Animation values
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const slideAnim = useRef(new Animated.Value(screenHeight)).current;
+  const slideAnim = useRef(new Animated.Value(screenDimensions.height)).current;
   const ringAnim = useRef(new Animated.Value(0)).current;
 
   // Refs for cleanup
@@ -252,42 +265,65 @@ const IncomingCallModal = ({
         <Animated.View
           style={[
             styles.ringIndicator,
+            isSmallScreen && styles.ringIndicatorSmall,
             {
               opacity: ringAnim,
             },
           ]}
         >
-          <VectorIcon name="call" size={24} color={COLORS.surface} />
-          <Text style={styles.ringText}>{t('callComponents.incomingCall')}</Text>
+          <VectorIcon name="call" size={isSmallScreen ? 20 : 24} color={COLORS.surface} />
+          <Text style={[
+            styles.ringText,
+            isSmallScreen && styles.ringTextSmall
+          ]}>{t('callComponents.incomingCall')}</Text>
         </Animated.View>
 
         {/* Main call modal */}
         <Animated.View
           style={[
             styles.callModal,
+            isSmallScreen && styles.callModalSmall,
             {
               transform: [{ translateY: slideAnim }],
             },
           ]}
         >
           {/* Header */}
-          <View style={styles.header}>
-            <Text style={styles.headerText}>
+          <View style={[
+            styles.header,
+            isSmallScreen && styles.headerSmall
+          ]}>
+            <Text style={[
+              styles.headerText,
+              isSmallScreen && styles.headerTextSmall
+            ]}>
               {t('callComponents.incoming')} {callType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}
             </Text>
-            <Text style={styles.countdownText}>
+            <Text style={[
+              styles.countdownText,
+              isSmallScreen && styles.countdownTextSmall
+            ]}>
               {t('callComponents.autoRejectIn', { seconds: countdown })}
             </Text>
           </View>
 
           {/* Caller Info */}
-          <View style={styles.callerInfo}>
+          <View style={[
+            styles.callerInfo,
+            isSmallScreen && styles.callerInfoSmall
+          ]}>
             <View style={styles.avatarContainer}>
               {callerPhoto ? (
-                <Image source={{ uri: callerPhoto }} style={styles.avatar} />
+                <Image source={{ uri: callerPhoto }} style={[
+                  styles.avatar,
+                  isSmallScreen && styles.avatarSmall
+                ]} />
               ) : (
-                <View style={styles.avatarPlaceholder}>
-                  <VectorIcon name="person" size={40} color={COLORS.surface} />
+                <View style={[
+                  styles.avatarPlaceholder,
+                  isSmallScreen && styles.avatarPlaceholderSmall
+                ]}>
+                  <VectorIcon name="person" size={isSmallScreen ? 32 : 40} color={COLORS.surface} />
                 </View>
               )}
 
@@ -295,6 +331,7 @@ const IncomingCallModal = ({
               <Animated.View
                 style={[
                   styles.ringCircle,
+                  isSmallScreen && styles.ringCircleSmall,
                   {
                     opacity: ringAnim,
                     transform: [
@@ -310,54 +347,80 @@ const IncomingCallModal = ({
               />
             </View>
 
-            <Text style={styles.callerName}>{callerName}</Text>
+            <Text style={[
+              styles.callerName,
+              isSmallScreen && styles.callerNameSmall
+            ]}>{callerName}</Text>
 
             <View style={styles.callDetails}>
               <VectorIcon
                 name={callType === 'video' ? 'videocam' : 'call'}
-                size={16}
+                size={isSmallScreen ? 14 : 16}
                 color={COLORS.textSecondary}
               />
-              <Text style={styles.callType}>
+              <Text style={[
+                styles.callType,
+                isSmallScreen && styles.callTypeSmall
+              ]}>
                 {callType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}
               </Text>
               {amount > 0 && (
                 <>
                   <Text style={styles.separator}>•</Text>
-                  <Text style={styles.rate}>₹{amount}/{t('callComponents.min')}</Text>
+                  <Text style={[
+                    styles.rate,
+                    isSmallScreen && styles.rateSmall
+                  ]}>₹{amount}/{t('callComponents.min')}</Text>
                 </>
               )}
             </View>
 
             {amount === 0 && (
-              <View style={styles.freeCallBadge}>
-                <Text style={styles.freeCallText}>{t('callComponents.freeCall')}</Text>
+              <View style={[
+                styles.freeCallBadge,
+                isSmallScreen && styles.freeCallBadgeSmall
+              ]}>
+                <Text style={[
+                  styles.freeCallText,
+                  isSmallScreen && styles.freeCallTextSmall
+                ]}>{t('callComponents.freeCall')}</Text>
               </View>
             )}
           </View>
 
           {/* Action Buttons */}
-          <View style={styles.actionButtons}>
+          <View style={[
+            styles.actionButtons,
+            isSmallScreen && styles.actionButtonsSmall
+          ]}>
             {/* Reject Button */}
             <TouchableOpacity
-              style={[styles.actionButton, styles.rejectButton]}
+              style={[
+                styles.actionButton,
+                styles.rejectButton,
+                isSmallScreen && styles.actionButtonSmall
+              ]}
               onPress={handleReject}
               activeOpacity={0.8}
             >
               <VectorIcon
                 name="call-outline"
-                size={28}
+                size={isSmallScreen ? 24 : 28}
                 color={COLORS.surface}
               />
             </TouchableOpacity>
 
             {/* Ignore Button */}
             <TouchableOpacity
-              style={[styles.actionButton, styles.ignoreButton]}
+              style={[
+                styles.actionButton,
+                styles.ignoreButton,
+                isSmallScreen && styles.actionButtonSmall
+              ]}
               onPress={handleIgnore}
               activeOpacity={0.8}
             >
-              <VectorIcon name="close" size={28} color={COLORS.surface} />
+              <VectorIcon name="close" size={isSmallScreen ? 24 : 28} color={COLORS.surface} />
             </TouchableOpacity>
 
             {/* Accept Button */}
@@ -370,13 +433,17 @@ const IncomingCallModal = ({
               ]}
             >
               <TouchableOpacity
-                style={[styles.actionButton, styles.acceptButton]}
+                style={[
+                  styles.actionButton,
+                  styles.acceptButton,
+                  isSmallScreen && styles.actionButtonSmall
+                ]}
                 onPress={handleAccept}
                 activeOpacity={0.8}
               >
                 <VectorIcon
                   name={callType === 'video' ? 'videocam' : 'call'}
-                  size={28}
+                  size={isSmallScreen ? 24 : 28}
                   color={COLORS.surface}
                 />
               </TouchableOpacity>
@@ -384,15 +451,33 @@ const IncomingCallModal = ({
           </View>
 
           {/* Button Labels */}
-          <View style={styles.buttonLabels}>
-            <Text style={styles.buttonLabel}>{t('callComponents.decline')}</Text>
-            <Text style={styles.buttonLabel}>{t('callComponents.ignore')}</Text>
-            <Text style={styles.buttonLabel}>{t('callComponents.accept')}</Text>
+          <View style={[
+            styles.buttonLabels,
+            isSmallScreen && styles.buttonLabelsSmall
+          ]}>
+            <Text style={[
+              styles.buttonLabel,
+              isSmallScreen && styles.buttonLabelSmall
+            ]}>{t('callComponents.decline')}</Text>
+            <Text style={[
+              styles.buttonLabel,
+              isSmallScreen && styles.buttonLabelSmall
+            ]}>{t('callComponents.ignore')}</Text>
+            <Text style={[
+              styles.buttonLabel,
+              isSmallScreen && styles.buttonLabelSmall
+            ]}>{t('callComponents.accept')}</Text>
           </View>
 
           {/* Quick Info */}
-          <View style={styles.quickInfo}>
-            <Text style={styles.quickInfoText}>
+          <View style={[
+            styles.quickInfo,
+            isSmallScreen && styles.quickInfoSmall
+          ]}>
+            <Text style={[
+              styles.quickInfoText,
+              isSmallScreen && styles.quickInfoTextSmall
+            ]}>
               {amount > 0
                 ? t('callComponents.chargedAtRate', { rate: amount })
                 : t('callComponents.freeConsultation')}
@@ -423,11 +508,19 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.xl,
     gap: SPACING.sm,
   },
+  ringIndicatorSmall: {
+    top: 40,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+  },
 
   ringText: {
     color: COLORS.surface,
     fontSize: FONT_SIZES.sm,
     fontWeight: '600',
+  },
+  ringTextSmall: {
+    fontSize: FONT_SIZES.xs,
   },
 
   callModal: {
@@ -444,10 +537,18 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 20,
   },
+  callModalSmall: {
+    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.md,
+    width: screenWidth - SPACING.md * 2,
+  },
 
   header: {
     alignItems: 'center',
     marginBottom: SPACING.xl,
+  },
+  headerSmall: {
+    marginBottom: SPACING.lg,
   },
 
   headerText: {
@@ -456,15 +557,24 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginBottom: SPACING.xs,
   },
+  headerTextSmall: {
+    fontSize: FONT_SIZES.md,
+  },
 
   countdownText: {
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
   },
+  countdownTextSmall: {
+    fontSize: FONT_SIZES.xs,
+  },
 
   callerInfo: {
     alignItems: 'center',
     marginBottom: SPACING.xl,
+  },
+  callerInfoSmall: {
+    marginBottom: SPACING.lg,
   },
 
   avatarContainer: {
@@ -478,6 +588,11 @@ const styles = StyleSheet.create({
     borderRadius: 50,
     backgroundColor: COLORS.primary,
   },
+  avatarSmall: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+  },
 
   avatarPlaceholder: {
     width: 100,
@@ -486,6 +601,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  avatarPlaceholderSmall: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
   },
 
   ringCircle: {
@@ -498,6 +618,14 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: COLORS.primary,
   },
+  ringCircleSmall: {
+    top: -8,
+    left: -8,
+    right: -8,
+    bottom: -8,
+    borderRadius: 48,
+    borderWidth: 2,
+  },
 
   callerName: {
     fontSize: FONT_SIZES.xl,
@@ -505,6 +633,9 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginBottom: SPACING.sm,
     textAlign: 'center',
+  },
+  callerNameSmall: {
+    fontSize: FONT_SIZES.lg,
   },
 
   callDetails: {
@@ -518,6 +649,9 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     color: COLORS.textSecondary,
   },
+  callTypeSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
 
   separator: {
     fontSize: FONT_SIZES.md,
@@ -529,6 +663,9 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: '600',
   },
+  rateSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
 
   freeCallBadge: {
     backgroundColor: COLORS.success,
@@ -536,11 +673,18 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs,
     borderRadius: BORDER_RADIUS.md,
   },
+  freeCallBadgeSmall: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+  },
 
   freeCallText: {
     color: COLORS.surface,
     fontSize: FONT_SIZES.xs,
     fontWeight: 'bold',
+  },
+  freeCallTextSmall: {
+    fontSize: FONT_SIZES.xs - 1,
   },
 
   actionButtons: {
@@ -549,6 +693,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     marginBottom: SPACING.md,
+  },
+  actionButtonsSmall: {
+    marginBottom: SPACING.sm,
   },
 
   actionButton: {
@@ -562,6 +709,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
+  },
+  actionButtonSmall: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
   },
 
   rejectButton: {
@@ -586,6 +738,9 @@ const styles = StyleSheet.create({
     width: '100%',
     marginBottom: SPACING.lg,
   },
+  buttonLabelsSmall: {
+    marginBottom: SPACING.md,
+  },
 
   buttonLabel: {
     fontSize: FONT_SIZES.xs,
@@ -593,6 +748,10 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     width: 64,
     textAlign: 'center',
+  },
+  buttonLabelSmall: {
+    fontSize: FONT_SIZES.xs - 1,
+    width: 56,
   },
 
   quickInfo: {
@@ -602,12 +761,20 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.md,
     alignItems: 'center',
   },
+  quickInfoSmall: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
+  },
 
   quickInfoText: {
     fontSize: FONT_SIZES.xs,
     color: COLORS.info,
     textAlign: 'center',
     lineHeight: 16,
+  },
+  quickInfoTextSmall: {
+    fontSize: FONT_SIZES.xs - 1,
+    lineHeight: 14,
   },
 });
 

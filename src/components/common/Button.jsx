@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from '../../config/constants';
+import { scaleFont, Spacing } from '../../utils/responsive';
 
 const Button = ({
   title,

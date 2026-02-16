@@ -162,6 +162,66 @@ const ChatRoomScreen = () => {
     };
   }, [providerId, conversationId, consultationId, dispatch]);
 
+  // Track when user enters/exits this chat screen for push notification control
+  useEffect(() => {
+    const chatId = consultationId || conversationId || currentChat.chatId;
+    
+    // Emit room-focus when screen is mounted and chat ID is available
+    if (chatId) {
+      const socket = chatSocketService.getSocket();
+      if (socket && socket.connected) {
+        socket.emit('consultation:room-focus', {
+          consultationId: chatId,
+          userId: currentUser?.id || currentUser?._id,
+        });
+        console.log(`👁️ MOBILE CHAT: Emitted room-focus for chat ${chatId}`);
+      }
+    }
+
+    // Setup navigation focus/blur listeners
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      if (chatId) {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:room-focus', {
+            consultationId: chatId,
+            userId: currentUser?.id || currentUser?._id,
+          });
+          console.log(`👁️ MOBILE CHAT: Screen focused - emitted room-focus for chat ${chatId}`);
+        }
+      }
+    });
+
+    const unsubscribeBlur = navigation.addListener('blur', () => {
+      if (chatId) {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:room-blur', {
+            consultationId: chatId,
+            userId: currentUser?.id || currentUser?._id,
+          });
+          console.log(`👁️ MOBILE CHAT: Screen blurred - emitted room-blur for chat ${chatId}`);
+        }
+      }
+    });
+
+    // Cleanup: emit room-blur when component unmounts
+    return () => {
+      if (chatId) {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:room-blur', {
+            consultationId: chatId,
+            userId: currentUser?.id || currentUser?._id,
+          });
+          console.log(`👁️ MOBILE CHAT: Component unmounting - emitted room-blur for chat ${chatId}`);
+        }
+      }
+      unsubscribeFocus();
+      unsubscribeBlur();
+    };
+  }, [consultationId, conversationId, currentChat.chatId, navigation, currentUser]);
+
   const checkUserOnlineStatus = async () => {
     try {
       // Fetch the actual provider status from the API

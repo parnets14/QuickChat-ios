@@ -31,7 +31,7 @@ const safeColors = {
   ...COLORS,
 };
 
-const { width: screenWidth } = Dimensions.get('window');
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
 const CallRequestModal = ({
   visible,
@@ -51,6 +51,19 @@ const CallRequestModal = ({
   const [isBlockedByMe, setIsBlockedByMe] = useState(false);
   const [isBlockedByThem, setIsBlockedByThem] = useState(false);
   const [checkingBlockStatus, setCheckingBlockStatus] = useState(true);
+
+  // Responsive dimensions
+  const [screenDimensions, setScreenDimensions] = useState(Dimensions.get('window'));
+  
+  useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenDimensions(window);
+    });
+    return () => subscription?.remove();
+  }, []);
+
+  const isSmallScreen = screenDimensions.width < 375 || screenDimensions.height < 667;
+  const isMediumScreen = screenDimensions.width >= 375 && screenDimensions.width < 414;
 
   // Ensure callType is always a valid string
   const safeCallType = String(callType || 'audio').toLowerCase();
@@ -331,47 +344,75 @@ const CallRequestModal = ({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={styles.modalContainer}>
+        <View style={[
+          styles.modalContainer,
+          isSmallScreen && styles.modalContainerSmall,
+          { maxHeight: screenDimensions.height * 0.9 }
+        ]}>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[
+            styles.header,
+            isSmallScreen && styles.headerSmall
+          ]}>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <VectorIcon
                 name="close"
-                size={24}
+                size={isSmallScreen ? 20 : 24}
                 color={safeColors.textSecondary}
               />
             </TouchableOpacity>
           </View>
 
           {/* Provider Info */}
-          <View style={styles.providerInfo}>
-            <View style={styles.avatarContainer}>
+          <View style={[
+            styles.providerInfo,
+            isSmallScreen && styles.providerInfoSmall
+          ]}>
+            <View style={[
+              styles.avatarContainer,
+              isSmallScreen && styles.avatarContainerSmall
+            ]}>
               {provider?.profilePhoto ? (
                 <Image
                   source={{ uri: provider.profilePhoto }}
-                  style={styles.avatar}
+                  style={[
+                    styles.avatar,
+                    isSmallScreen && styles.avatarSmall
+                  ]}
                 />
               ) : (
-                <View style={styles.avatarPlaceholder}>
+                <View style={[
+                  styles.avatarPlaceholder,
+                  isSmallScreen && styles.avatarPlaceholderSmall
+                ]}>
                   <VectorIcon
                     name="person"
-                    size={40}
+                    size={isSmallScreen ? 32 : 40}
                     color={safeColors.surface}
                   />
                 </View>
               )}
             </View>
 
-            <Text style={styles.providerName}>{safeProviderName}</Text>
+            <Text style={[
+              styles.providerName,
+              isSmallScreen && styles.providerNameSmall
+            ]}>{safeProviderName}</Text>
 
-            <Text style={styles.providerProfession}>
+            <Text style={[
+              styles.providerProfession,
+              isSmallScreen && styles.providerProfessionSmall
+            ]}>
               {safeProviderProfession}
             </Text>
 
             {provider?.rating?.average && provider?.rating?.count && (
               <View style={styles.ratingContainer}>
-                <VectorIcon name="star" size={16} color={safeColors.warning} />
-                <Text style={styles.ratingText}>
+                <VectorIcon name="star" size={isSmallScreen ? 14 : 16} color={safeColors.warning} />
+                <Text style={[
+                  styles.ratingText,
+                  isSmallScreen && styles.ratingTextSmall
+                ]}>
                   {String(provider.rating.average.toFixed(1))} ({String(provider.rating.count)}{' '}
                   {t('callComponents.reviews')})
                 </Text>
@@ -380,15 +421,24 @@ const CallRequestModal = ({
           </View>
 
           {/* Call Type Info */}
-          <View style={styles.callTypeContainer}>
-            <View style={styles.callTypeIcon}>
+          <View style={[
+            styles.callTypeContainer,
+            isSmallScreen && styles.callTypeContainerSmall
+          ]}>
+            <View style={[
+              styles.callTypeIcon,
+              isSmallScreen && styles.callTypeIconSmall
+            ]}>
               <VectorIcon
                 name={safeCallType === 'video' ? 'videocam' : 'call'}
-                size={24}
+                size={isSmallScreen ? 20 : 24}
                 color={safeColors.primary}
               />
             </View>
-            <Text style={styles.callTypeText}>
+            <Text style={[
+              styles.callTypeText,
+              isSmallScreen && styles.callTypeTextSmall
+            ]}>
               {safeCallType === 'video' ? t('callComponents.videoCall') : t('callComponents.audioCall')}
             </Text>
           </View>
@@ -566,11 +616,18 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 20,
   },
+  modalContainerSmall: {
+    padding: SPACING.lg,
+    width: screenWidth - SPACING.md * 2,
+  },
 
   header: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     marginBottom: SPACING.lg,
+  },
+  headerSmall: {
+    marginBottom: SPACING.md,
   },
 
   closeButton: {
@@ -581,9 +638,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.xl,
   },
+  providerInfoSmall: {
+    marginBottom: SPACING.lg,
+  },
 
   avatarContainer: {
     marginBottom: SPACING.md,
+  },
+  avatarContainerSmall: {
+    marginBottom: SPACING.sm,
   },
 
   avatar: {
@@ -591,6 +654,11 @@ const styles = StyleSheet.create({
     height: 80,
     borderRadius: 40,
     backgroundColor: safeColors.primary,
+  },
+  avatarSmall: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
   },
 
   avatarPlaceholder: {
@@ -601,6 +669,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  avatarPlaceholderSmall: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+  },
 
   providerName: {
     fontSize: FONT_SIZES.xl,
@@ -609,12 +682,18 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xs,
     textAlign: 'center',
   },
+  providerNameSmall: {
+    fontSize: FONT_SIZES.lg,
+  },
 
   providerProfession: {
     fontSize: FONT_SIZES.md,
     color: safeColors.textSecondary,
     marginBottom: SPACING.sm,
     textAlign: 'center',
+  },
+  providerProfessionSmall: {
+    fontSize: FONT_SIZES.sm,
   },
 
   ratingContainer: {
@@ -627,6 +706,9 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.sm,
     color: COLORS.textSecondary,
   },
+  ratingTextSmall: {
+    fontSize: FONT_SIZES.xs,
+  },
 
   callTypeContainer: {
     flexDirection: 'row',
@@ -634,6 +716,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: SPACING.lg,
     gap: SPACING.sm,
+  },
+  callTypeContainerSmall: {
+    marginBottom: SPACING.md,
   },
 
   callTypeIcon: {
@@ -644,11 +729,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  callTypeIconSmall: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
 
   callTypeText: {
     fontSize: FONT_SIZES.lg,
     fontWeight: '600',
     color: COLORS.textPrimary,
+  },
+  callTypeTextSmall: {
+    fontSize: FONT_SIZES.md,
   },
 
   pricingContainer: {

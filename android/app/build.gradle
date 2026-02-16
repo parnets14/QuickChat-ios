@@ -57,7 +57,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -86,6 +86,14 @@ android {
         versionName "1.0"
         manifestPlaceholders = [usesCleartextTraffic:"true"]
     }
+    
+    // Lint options to prevent memory issues
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+        disable 'MissingTranslation'
+    }
+    
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -93,17 +101,29 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            // Release keystore must be configured in gradle.properties
+            if (project.hasProperty('QUICKCHAT_RELEASE_STORE_FILE')) {
+                storeFile file(QUICKCHAT_RELEASE_STORE_FILE)
+                storePassword QUICKCHAT_RELEASE_STORE_PASSWORD
+                keyAlias QUICKCHAT_RELEASE_KEY_ALIAS
+                keyPassword QUICKCHAT_RELEASE_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            debuggable true
+            minifyEnabled false
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
+            debuggable false
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // Shrink resources to reduce APK size
+            shrinkResources enableProguardInReleaseBuilds
         }
     }
 }
@@ -117,4 +137,16 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+
+    // Firebase BoM (Bill of Materials) - manages all Firebase versions
+    implementation platform('com.google.firebase:firebase-bom:34.9.0')
+    
+    // Firebase Cloud Messaging (version managed by BoM)
+    implementation 'com.google.firebase:firebase-messaging'
+    
+    // Firebase Analytics (optional but recommended)
+    implementation 'com.google.firebase:firebase-analytics'
 }
+
+// IMPORTANT: Apply Google Services plugin at the end
+apply plugin: 'com.google.gms.google-services'

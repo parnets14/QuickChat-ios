@@ -1,527 +1,74 @@
-// Location data for country, state, city dropdowns
-// Simplified version focusing on India and major countries
+// Location data using country-state-city library
+import { Country, State, City } from 'country-state-city';
 
-export const countries = [
-  { value: 'IN', label: '🇮🇳 India', name: 'India' },
-  { value: 'US', label: '🇺🇸 United States', name: 'United States' },
-  { value: 'GB', label: '🇬🇧 United Kingdom', name: 'United Kingdom' },
-  { value: 'CA', label: '🇨🇦 Canada', name: 'Canada' },
-  { value: 'AU', label: '🇦🇺 Australia', name: 'Australia' },
-  { value: 'DE', label: '🇩🇪 Germany', name: 'Germany' },
-  { value: 'FR', label: '🇫🇷 France', name: 'France' },
-  { value: 'JP', label: '🇯🇵 Japan', name: 'Japan' },
-  { value: 'SG', label: '🇸🇬 Singapore', name: 'Singapore' },
-  { value: 'AE', label: '🇦🇪 UAE', name: 'UAE' },
-];
-
-export const states = {
-  IN: [
-    { value: 'AP', label: 'Andhra Pradesh', name: 'Andhra Pradesh' },
-    { value: 'AR', label: 'Arunachal Pradesh', name: 'Arunachal Pradesh' },
-    { value: 'AS', label: 'Assam', name: 'Assam' },
-    { value: 'BR', label: 'Bihar', name: 'Bihar' },
-    { value: 'CT', label: 'Chhattisgarh', name: 'Chhattisgarh' },
-    { value: 'GA', label: 'Goa', name: 'Goa' },
-    { value: 'GJ', label: 'Gujarat', name: 'Gujarat' },
-    { value: 'HR', label: 'Haryana', name: 'Haryana' },
-    { value: 'HP', label: 'Himachal Pradesh', name: 'Himachal Pradesh' },
-    { value: 'JH', label: 'Jharkhand', name: 'Jharkhand' },
-    { value: 'KA', label: 'Karnataka', name: 'Karnataka' },
-    { value: 'KL', label: 'Kerala', name: 'Kerala' },
-    { value: 'MP', label: 'Madhya Pradesh', name: 'Madhya Pradesh' },
-    { value: 'MH', label: 'Maharashtra', name: 'Maharashtra' },
-    { value: 'MN', label: 'Manipur', name: 'Manipur' },
-    { value: 'ML', label: 'Meghalaya', name: 'Meghalaya' },
-    { value: 'MZ', label: 'Mizoram', name: 'Mizoram' },
-    { value: 'NL', label: 'Nagaland', name: 'Nagaland' },
-    { value: 'OR', label: 'Odisha', name: 'Odisha' },
-    { value: 'PB', label: 'Punjab', name: 'Punjab' },
-    { value: 'RJ', label: 'Rajasthan', name: 'Rajasthan' },
-    { value: 'SK', label: 'Sikkim', name: 'Sikkim' },
-    { value: 'TN', label: 'Tamil Nadu', name: 'Tamil Nadu' },
-    { value: 'TG', label: 'Telangana', name: 'Telangana' },
-    { value: 'TR', label: 'Tripura', name: 'Tripura' },
-    { value: 'UP', label: 'Uttar Pradesh', name: 'Uttar Pradesh' },
-    { value: 'UT', label: 'Uttarakhand', name: 'Uttarakhand' },
-    { value: 'WB', label: 'West Bengal', name: 'West Bengal' },
-    {
-      value: 'AN',
-      label: 'Andaman and Nicobar Islands',
-      name: 'Andaman and Nicobar Islands',
-    },
-    { value: 'CH', label: 'Chandigarh', name: 'Chandigarh' },
-    {
-      value: 'DN',
-      label: 'Dadra and Nagar Haveli',
-      name: 'Dadra and Nagar Haveli',
-    },
-    { value: 'DD', label: 'Daman and Diu', name: 'Daman and Diu' },
-    { value: 'DL', label: 'Delhi', name: 'Delhi' },
-    { value: 'JK', label: 'Jammu and Kashmir', name: 'Jammu and Kashmir' },
-    { value: 'LA', label: 'Ladakh', name: 'Ladakh' },
-    { value: 'LD', label: 'Lakshadweep', name: 'Lakshadweep' },
-    { value: 'PY', label: 'Puducherry', name: 'Puducherry' },
-  ],
-  US: [
-    { value: 'AL', label: 'Alabama', name: 'Alabama' },
-    { value: 'AK', label: 'Alaska', name: 'Alaska' },
-    { value: 'AZ', label: 'Arizona', name: 'Arizona' },
-    { value: 'AR', label: 'Arkansas', name: 'Arkansas' },
-    { value: 'CA', label: 'California', name: 'California' },
-    { value: 'CO', label: 'Colorado', name: 'Colorado' },
-    { value: 'CT', label: 'Connecticut', name: 'Connecticut' },
-    { value: 'DE', label: 'Delaware', name: 'Delaware' },
-    { value: 'FL', label: 'Florida', name: 'Florida' },
-    { value: 'GA', label: 'Georgia', name: 'Georgia' },
-    { value: 'HI', label: 'Hawaii', name: 'Hawaii' },
-    { value: 'ID', label: 'Idaho', name: 'Idaho' },
-    { value: 'IL', label: 'Illinois', name: 'Illinois' },
-    { value: 'IN', label: 'Indiana', name: 'Indiana' },
-    { value: 'IA', label: 'Iowa', name: 'Iowa' },
-    { value: 'KS', label: 'Kansas', name: 'Kansas' },
-    { value: 'KY', label: 'Kentucky', name: 'Kentucky' },
-    { value: 'LA', label: 'Louisiana', name: 'Louisiana' },
-    { value: 'ME', label: 'Maine', name: 'Maine' },
-    { value: 'MD', label: 'Maryland', name: 'Maryland' },
-    { value: 'MA', label: 'Massachusetts', name: 'Massachusetts' },
-    { value: 'MI', label: 'Michigan', name: 'Michigan' },
-    { value: 'MN', label: 'Minnesota', name: 'Minnesota' },
-    { value: 'MS', label: 'Mississippi', name: 'Mississippi' },
-    { value: 'MO', label: 'Missouri', name: 'Missouri' },
-    { value: 'MT', label: 'Montana', name: 'Montana' },
-    { value: 'NE', label: 'Nebraska', name: 'Nebraska' },
-    { value: 'NV', label: 'Nevada', name: 'Nevada' },
-    { value: 'NH', label: 'New Hampshire', name: 'New Hampshire' },
-    { value: 'NJ', label: 'New Jersey', name: 'New Jersey' },
-    { value: 'NM', label: 'New Mexico', name: 'New Mexico' },
-    { value: 'NY', label: 'New York', name: 'New York' },
-    { value: 'NC', label: 'North Carolina', name: 'North Carolina' },
-    { value: 'ND', label: 'North Dakota', name: 'North Dakota' },
-    { value: 'OH', label: 'Ohio', name: 'Ohio' },
-    { value: 'OK', label: 'Oklahoma', name: 'Oklahoma' },
-    { value: 'OR', label: 'Oregon', name: 'Oregon' },
-    { value: 'PA', label: 'Pennsylvania', name: 'Pennsylvania' },
-    { value: 'RI', label: 'Rhode Island', name: 'Rhode Island' },
-    { value: 'SC', label: 'South Carolina', name: 'South Carolina' },
-    { value: 'SD', label: 'South Dakota', name: 'South Dakota' },
-    { value: 'TN', label: 'Tennessee', name: 'Tennessee' },
-    { value: 'TX', label: 'Texas', name: 'Texas' },
-    { value: 'UT', label: 'Utah', name: 'Utah' },
-    { value: 'VT', label: 'Vermont', name: 'Vermont' },
-    { value: 'VA', label: 'Virginia', name: 'Virginia' },
-    { value: 'WA', label: 'Washington', name: 'Washington' },
-    { value: 'WV', label: 'West Virginia', name: 'West Virginia' },
-    { value: 'WI', label: 'Wisconsin', name: 'Wisconsin' },
-    { value: 'WY', label: 'Wyoming', name: 'Wyoming' },
-  ],
-  // Add more countries as needed
-  GB: [
-    { value: 'ENG', label: 'England', name: 'England' },
-    { value: 'SCT', label: 'Scotland', name: 'Scotland' },
-    { value: 'WLS', label: 'Wales', name: 'Wales' },
-    { value: 'NIR', label: 'Northern Ireland', name: 'Northern Ireland' },
-  ],
-  CA: [
-    { value: 'AB', label: 'Alberta', name: 'Alberta' },
-    { value: 'BC', label: 'British Columbia', name: 'British Columbia' },
-    { value: 'MB', label: 'Manitoba', name: 'Manitoba' },
-    { value: 'NB', label: 'New Brunswick', name: 'New Brunswick' },
-    {
-      value: 'NL',
-      label: 'Newfoundland and Labrador',
-      name: 'Newfoundland and Labrador',
-    },
-    { value: 'NS', label: 'Nova Scotia', name: 'Nova Scotia' },
-    { value: 'ON', label: 'Ontario', name: 'Ontario' },
-    {
-      value: 'PE',
-      label: 'Prince Edward Island',
-      name: 'Prince Edward Island',
-    },
-    { value: 'QC', label: 'Quebec', name: 'Quebec' },
-    { value: 'SK', label: 'Saskatchewan', name: 'Saskatchewan' },
-    {
-      value: 'NT',
-      label: 'Northwest Territories',
-      name: 'Northwest Territories',
-    },
-    { value: 'NU', label: 'Nunavut', name: 'Nunavut' },
-    { value: 'YT', label: 'Yukon', name: 'Yukon' },
-  ],
-};
-
-export const cities = {
-  // Karnataka cities
-  KA: [
-    { value: 'bangalore', label: 'Bangalore', name: 'Bangalore' },
-    { value: 'mysore', label: 'Mysore', name: 'Mysore' },
-    { value: 'hubli', label: 'Hubli', name: 'Hubli' },
-    { value: 'dharwad', label: 'Dharwad', name: 'Dharwad' },
-    { value: 'mangalore', label: 'Mangalore', name: 'Mangalore' },
-    { value: 'belgaum', label: 'Belgaum', name: 'Belgaum' },
-    { value: 'gulbarga', label: 'Gulbarga', name: 'Gulbarga' },
-    { value: 'davanagere', label: 'Davanagere', name: 'Davanagere' },
-    { value: 'bellary', label: 'Bellary', name: 'Bellary' },
-    { value: 'bijapur', label: 'Bijapur', name: 'Bijapur' },
-    { value: 'shimoga', label: 'Shimoga', name: 'Shimoga' },
-    { value: 'tumkur', label: 'Tumkur', name: 'Tumkur' },
-    { value: 'raichur', label: 'Raichur', name: 'Raichur' },
-    { value: 'bidar', label: 'Bidar', name: 'Bidar' },
-    { value: 'hospet', label: 'Hospet', name: 'Hospet' },
-    { value: 'hassan', label: 'Hassan', name: 'Hassan' },
-    { value: 'mandya', label: 'Mandya', name: 'Mandya' },
-    { value: 'chitradurga', label: 'Chitradurga', name: 'Chitradurga' },
-    { value: 'kolar', label: 'Kolar', name: 'Kolar' },
-    { value: 'udupi', label: 'Udupi', name: 'Udupi' },
-  ],
-  // Maharashtra cities
-  MH: [
-    { value: 'mumbai', label: 'Mumbai', name: 'Mumbai' },
-    { value: 'pune', label: 'Pune', name: 'Pune' },
-    { value: 'nagpur', label: 'Nagpur', name: 'Nagpur' },
-    { value: 'nashik', label: 'Nashik', name: 'Nashik' },
-    { value: 'aurangabad', label: 'Aurangabad', name: 'Aurangabad' },
-    { value: 'solapur', label: 'Solapur', name: 'Solapur' },
-    { value: 'amravati', label: 'Amravati', name: 'Amravati' },
-    { value: 'kolhapur', label: 'Kolhapur', name: 'Kolhapur' },
-    { value: 'sangli', label: 'Sangli', name: 'Sangli' },
-    { value: 'malegaon', label: 'Malegaon', name: 'Malegaon' },
-    { value: 'jalgaon', label: 'Jalgaon', name: 'Jalgaon' },
-    { value: 'akola', label: 'Akola', name: 'Akola' },
-    { value: 'latur', label: 'Latur', name: 'Latur' },
-    { value: 'dhule', label: 'Dhule', name: 'Dhule' },
-    { value: 'ahmednagar', label: 'Ahmednagar', name: 'Ahmednagar' },
-    { value: 'chandrapur', label: 'Chandrapur', name: 'Chandrapur' },
-    { value: 'parbhani', label: 'Parbhani', name: 'Parbhani' },
-    { value: 'ichalkaranji', label: 'Ichalkaranji', name: 'Ichalkaranji' },
-    { value: 'jalna', label: 'Jalna', name: 'Jalna' },
-    { value: 'ambajogai', label: 'Ambajogai', name: 'Ambajogai' },
-  ],
-  // Delhi
-  DL: [
-    { value: 'new-delhi', label: 'New Delhi', name: 'New Delhi' },
-    { value: 'delhi', label: 'Delhi', name: 'Delhi' },
-    { value: 'gurgaon', label: 'Gurgaon', name: 'Gurgaon' },
-    { value: 'faridabad', label: 'Faridabad', name: 'Faridabad' },
-    { value: 'noida', label: 'Noida', name: 'Noida' },
-    { value: 'ghaziabad', label: 'Ghaziabad', name: 'Ghaziabad' },
-    { value: 'greater-noida', label: 'Greater Noida', name: 'Greater Noida' },
-    { value: 'dwarka', label: 'Dwarka', name: 'Dwarka' },
-    { value: 'rohini', label: 'Rohini', name: 'Rohini' },
-    { value: 'janakpuri', label: 'Janakpuri', name: 'Janakpuri' },
-  ],
-  // Tamil Nadu cities
-  TN: [
-    { value: 'chennai', label: 'Chennai', name: 'Chennai' },
-    { value: 'coimbatore', label: 'Coimbatore', name: 'Coimbatore' },
-    { value: 'madurai', label: 'Madurai', name: 'Madurai' },
-    {
-      value: 'tiruchirappalli',
-      label: 'Tiruchirappalli',
-      name: 'Tiruchirappalli',
-    },
-    { value: 'salem', label: 'Salem', name: 'Salem' },
-    { value: 'tirunelveli', label: 'Tirunelveli', name: 'Tirunelveli' },
-    { value: 'tiruppur', label: 'Tiruppur', name: 'Tiruppur' },
-    { value: 'vellore', label: 'Vellore', name: 'Vellore' },
-    { value: 'erode', label: 'Erode', name: 'Erode' },
-    { value: 'thoothukkudi', label: 'Thoothukkudi', name: 'Thoothukkudi' },
-    { value: 'dindigul', label: 'Dindigul', name: 'Dindigul' },
-    { value: 'thanjavur', label: 'Thanjavur', name: 'Thanjavur' },
-    { value: 'ranipet', label: 'Ranipet', name: 'Ranipet' },
-    { value: 'sivakasi', label: 'Sivakasi', name: 'Sivakasi' },
-    { value: 'karur', label: 'Karur', name: 'Karur' },
-    { value: 'hosur', label: 'Hosur', name: 'Hosur' },
-    { value: 'nagercoil', label: 'Nagercoil', name: 'Nagercoil' },
-    { value: 'kanchipuram', label: 'Kanchipuram', name: 'Kanchipuram' },
-    { value: 'kumarakonam', label: 'Kumarakonam', name: 'Kumarakonam' },
-    { value: 'pollachi', label: 'Pollachi', name: 'Pollachi' },
-  ],
-  // Uttar Pradesh cities
-  UP: [
-    { value: 'lucknow', label: 'Lucknow', name: 'Lucknow' },
-    { value: 'kanpur', label: 'Kanpur', name: 'Kanpur' },
-    { value: 'ghaziabad', label: 'Ghaziabad', name: 'Ghaziabad' },
-    { value: 'agra', label: 'Agra', name: 'Agra' },
-    { value: 'meerut', label: 'Meerut', name: 'Meerut' },
-    { value: 'varanasi', label: 'Varanasi', name: 'Varanasi' },
-    { value: 'allahabad', label: 'Allahabad', name: 'Allahabad' },
-    { value: 'bareilly', label: 'Bareilly', name: 'Bareilly' },
-    { value: 'aligarh', label: 'Aligarh', name: 'Aligarh' },
-    { value: 'moradabad', label: 'Moradabad', name: 'Moradabad' },
-    { value: 'saharanpur', label: 'Saharanpur', name: 'Saharanpur' },
-    { value: 'gorakhpur', label: 'Gorakhpur', name: 'Gorakhpur' },
-    { value: 'noida', label: 'Noida', name: 'Noida' },
-    { value: 'firozabad', label: 'Firozabad', name: 'Firozabad' },
-    { value: 'jhansi', label: 'Jhansi', name: 'Jhansi' },
-    { value: 'muzaffarnagar', label: 'Muzaffarnagar', name: 'Muzaffarnagar' },
-    { value: 'mathura', label: 'Mathura', name: 'Mathura' },
-    { value: 'rampur', label: 'Rampur', name: 'Rampur' },
-    { value: 'shahjahanpur', label: 'Shahjahanpur', name: 'Shahjahanpur' },
-    { value: 'farrukhabad', label: 'Farrukhabad', name: 'Farrukhabad' },
-  ],
-  // West Bengal cities
-  WB: [
-    { value: 'kolkata', label: 'Kolkata', name: 'Kolkata' },
-    { value: 'howrah', label: 'Howrah', name: 'Howrah' },
-    { value: 'durgapur', label: 'Durgapur', name: 'Durgapur' },
-    { value: 'asansol', label: 'Asansol', name: 'Asansol' },
-    { value: 'siliguri', label: 'Siliguri', name: 'Siliguri' },
-    { value: 'malda', label: 'Malda', name: 'Malda' },
-    { value: 'barrackpur', label: 'Barrackpur', name: 'Barrackpur' },
-    { value: 'bhatpara', label: 'Bhatpara', name: 'Bhatpara' },
-    { value: 'panihati', label: 'Panihati', name: 'Panihati' },
-    { value: 'kamarhati', label: 'Kamarhati', name: 'Kamarhati' },
-  ],
-  // Gujarat cities
-  GJ: [
-    { value: 'ahmedabad', label: 'Ahmedabad', name: 'Ahmedabad' },
-    { value: 'surat', label: 'Surat', name: 'Surat' },
-    { value: 'vadodara', label: 'Vadodara', name: 'Vadodara' },
-    { value: 'rajkot', label: 'Rajkot', name: 'Rajkot' },
-    { value: 'bhavnagar', label: 'Bhavnagar', name: 'Bhavnagar' },
-    { value: 'jamnagar', label: 'Jamnagar', name: 'Jamnagar' },
-    { value: 'junagadh', label: 'Junagadh', name: 'Junagadh' },
-    { value: 'gandhinagar', label: 'Gandhinagar', name: 'Gandhinagar' },
-    { value: 'anand', label: 'Anand', name: 'Anand' },
-    { value: 'navsari', label: 'Navsari', name: 'Navsari' },
-  ],
-  // Rajasthan cities
-  RJ: [
-    { value: 'jaipur', label: 'Jaipur', name: 'Jaipur' },
-    { value: 'jodhpur', label: 'Jodhpur', name: 'Jodhpur' },
-    { value: 'kota', label: 'Kota', name: 'Kota' },
-    { value: 'bikaner', label: 'Bikaner', name: 'Bikaner' },
-    { value: 'udaipur', label: 'Udaipur', name: 'Udaipur' },
-    { value: 'ajmer', label: 'Ajmer', name: 'Ajmer' },
-    { value: 'bhilwara', label: 'Bhilwara', name: 'Bhilwara' },
-    { value: 'alwar', label: 'Alwar', name: 'Alwar' },
-    { value: 'bharatpur', label: 'Bharatpur', name: 'Bharatpur' },
-    { value: 'pali', label: 'Pali', name: 'Pali' },
-  ],
-  // Madhya Pradesh cities
-  MP: [
-    { value: 'indore', label: 'Indore', name: 'Indore' },
-    { value: 'bhopal', label: 'Bhopal', name: 'Bhopal' },
-    { value: 'jabalpur', label: 'Jabalpur', name: 'Jabalpur' },
-    { value: 'gwalior', label: 'Gwalior', name: 'Gwalior' },
-    { value: 'ujjain', label: 'Ujjain', name: 'Ujjain' },
-    { value: 'sagar', label: 'Sagar', name: 'Sagar' },
-    { value: 'dewas', label: 'Dewas', name: 'Dewas' },
-    { value: 'satna', label: 'Satna', name: 'Satna' },
-    { value: 'ratlam', label: 'Ratlam', name: 'Ratlam' },
-    { value: 'rewa', label: 'Rewa', name: 'Rewa' },
-  ],
-  // Andhra Pradesh cities
-  AP: [
-    { value: 'visakhapatnam', label: 'Visakhapatnam', name: 'Visakhapatnam' },
-    { value: 'vijayawada', label: 'Vijayawada', name: 'Vijayawada' },
-    { value: 'guntur', label: 'Guntur', name: 'Guntur' },
-    { value: 'nellore', label: 'Nellore', name: 'Nellore' },
-    { value: 'kurnool', label: 'Kurnool', name: 'Kurnool' },
-    { value: 'rajahmundry', label: 'Rajahmundry', name: 'Rajahmundry' },
-    { value: 'tirupati', label: 'Tirupati', name: 'Tirupati' },
-    { value: 'kakinada', label: 'Kakinada', name: 'Kakinada' },
-    { value: 'anantapur', label: 'Anantapur', name: 'Anantapur' },
-    { value: 'chittoor', label: 'Chittoor', name: 'Chittoor' },
-  ],
-  // Telangana cities
-  TG: [
-    { value: 'hyderabad', label: 'Hyderabad', name: 'Hyderabad' },
-    { value: 'warangal', label: 'Warangal', name: 'Warangal' },
-    { value: 'nizamabad', label: 'Nizamabad', name: 'Nizamabad' },
-    { value: 'khammam', label: 'Khammam', name: 'Khammam' },
-    { value: 'karimnagar', label: 'Karimnagar', name: 'Karimnagar' },
-    { value: 'ramagundam', label: 'Ramagundam', name: 'Ramagundam' },
-    { value: 'mahbubnagar', label: 'Mahbubnagar', name: 'Mahbubnagar' },
-    { value: 'nalgonda', label: 'Nalgonda', name: 'Nalgonda' },
-    { value: 'adilabad', label: 'Adilabad', name: 'Adilabad' },
-    { value: 'suryapet', label: 'Suryapet', name: 'Suryapet' },
-  ],
-  // Kerala cities
-  KL: [
-    {
-      value: 'thiruvananthapuram',
-      label: 'Thiruvananthapuram',
-      name: 'Thiruvananthapuram',
-    },
-    { value: 'kochi', label: 'Kochi', name: 'Kochi' },
-    { value: 'kozhikode', label: 'Kozhikode', name: 'Kozhikode' },
-    { value: 'thrissur', label: 'Thrissur', name: 'Thrissur' },
-    { value: 'kollam', label: 'Kollam', name: 'Kollam' },
-    { value: 'palakkad', label: 'Palakkad', name: 'Palakkad' },
-    { value: 'alappuzha', label: 'Alappuzha', name: 'Alappuzha' },
-    { value: 'malappuram', label: 'Malappuram', name: 'Malappuram' },
-    { value: 'kannur', label: 'Kannur', name: 'Kannur' },
-    { value: 'kottayam', label: 'Kottayam', name: 'Kottayam' },
-  ],
-  // Punjab cities
-  PB: [
-    { value: 'ludhiana', label: 'Ludhiana', name: 'Ludhiana' },
-    { value: 'amritsar', label: 'Amritsar', name: 'Amritsar' },
-    { value: 'jalandhar', label: 'Jalandhar', name: 'Jalandhar' },
-    { value: 'patiala', label: 'Patiala', name: 'Patiala' },
-    { value: 'bathinda', label: 'Bathinda', name: 'Bathinda' },
-    { value: 'mohali', label: 'Mohali', name: 'Mohali' },
-    { value: 'pathankot', label: 'Pathankot', name: 'Pathankot' },
-    { value: 'hoshiarpur', label: 'Hoshiarpur', name: 'Hoshiarpur' },
-    { value: 'batala', label: 'Batala', name: 'Batala' },
-    { value: 'moga', label: 'Moga', name: 'Moga' },
-  ],
-  // Haryana cities
-  HR: [
-    { value: 'faridabad', label: 'Faridabad', name: 'Faridabad' },
-    { value: 'gurgaon', label: 'Gurgaon', name: 'Gurgaon' },
-    { value: 'panipat', label: 'Panipat', name: 'Panipat' },
-    { value: 'ambala', label: 'Ambala', name: 'Ambala' },
-    { value: 'yamunanagar', label: 'Yamunanagar', name: 'Yamunanagar' },
-    { value: 'rohtak', label: 'Rohtak', name: 'Rohtak' },
-    { value: 'hisar', label: 'Hisar', name: 'Hisar' },
-    { value: 'karnal', label: 'Karnal', name: 'Karnal' },
-    { value: 'sonipat', label: 'Sonipat', name: 'Sonipat' },
-    { value: 'panchkula', label: 'Panchkula', name: 'Panchkula' },
-  ],
-  // Bihar cities
-  BR: [
-    { value: 'patna', label: 'Patna', name: 'Patna' },
-    { value: 'gaya', label: 'Gaya', name: 'Gaya' },
-    { value: 'bhagalpur', label: 'Bhagalpur', name: 'Bhagalpur' },
-    { value: 'muzaffarpur', label: 'Muzaffarpur', name: 'Muzaffarpur' },
-    { value: 'darbhanga', label: 'Darbhanga', name: 'Darbhanga' },
-    { value: 'bihar-sharif', label: 'Bihar Sharif', name: 'Bihar Sharif' },
-    { value: 'arrah', label: 'Arrah', name: 'Arrah' },
-    { value: 'begusarai', label: 'Begusarai', name: 'Begusarai' },
-    { value: 'katihar', label: 'Katihar', name: 'Katihar' },
-    { value: 'munger', label: 'Munger', name: 'Munger' },
-  ],
-  // Odisha cities
-  OR: [
-    { value: 'bhubaneswar', label: 'Bhubaneswar', name: 'Bhubaneswar' },
-    { value: 'cuttack', label: 'Cuttack', name: 'Cuttack' },
-    { value: 'rourkela', label: 'Rourkela', name: 'Rourkela' },
-    { value: 'brahmapur', label: 'Brahmapur', name: 'Brahmapur' },
-    { value: 'sambalpur', label: 'Sambalpur', name: 'Sambalpur' },
-    { value: 'puri', label: 'Puri', name: 'Puri' },
-    { value: 'balasore', label: 'Balasore', name: 'Balasore' },
-    { value: 'baripada', label: 'Baripada', name: 'Baripada' },
-    { value: 'bhadrak', label: 'Bhadrak', name: 'Bhadrak' },
-    { value: 'jharsuguda', label: 'Jharsuguda', name: 'Jharsuguda' },
-  ],
-  // Jharkhand cities
-  JH: [
-    { value: 'ranchi', label: 'Ranchi', name: 'Ranchi' },
-    { value: 'jamshedpur', label: 'Jamshedpur', name: 'Jamshedpur' },
-    { value: 'dhanbad', label: 'Dhanbad', name: 'Dhanbad' },
-    { value: 'bokaro', label: 'Bokaro', name: 'Bokaro' },
-    { value: 'deoghar', label: 'Deoghar', name: 'Deoghar' },
-    { value: 'phusro', label: 'Phusro', name: 'Phusro' },
-    { value: 'hazaribagh', label: 'Hazaribagh', name: 'Hazaribagh' },
-    { value: 'giridih', label: 'Giridih', name: 'Giridih' },
-    { value: 'ramgarh', label: 'Ramgarh', name: 'Ramgarh' },
-    { value: 'medininagar', label: 'Medininagar', name: 'Medininagar' },
-  ],
-  // Assam cities
-  AS: [
-    { value: 'guwahati', label: 'Guwahati', name: 'Guwahati' },
-    { value: 'silchar', label: 'Silchar', name: 'Silchar' },
-    { value: 'dibrugarh', label: 'Dibrugarh', name: 'Dibrugarh' },
-    { value: 'jorhat', label: 'Jorhat', name: 'Jorhat' },
-    { value: 'nagaon', label: 'Nagaon', name: 'Nagaon' },
-    { value: 'tinsukia', label: 'Tinsukia', name: 'Tinsukia' },
-    { value: 'tezpur', label: 'Tezpur', name: 'Tezpur' },
-    { value: 'bongaigaon', label: 'Bongaigaon', name: 'Bongaigaon' },
-    { value: 'karimganj', label: 'Karimganj', name: 'Karimganj' },
-    { value: 'diphu', label: 'Diphu', name: 'Diphu' },
-  ],
-  // Chhattisgarh cities
-  CT: [
-    { value: 'raipur', label: 'Raipur', name: 'Raipur' },
-    { value: 'bhilai', label: 'Bhilai', name: 'Bhilai' },
-    { value: 'korba', label: 'Korba', name: 'Korba' },
-    { value: 'bilaspur', label: 'Bilaspur', name: 'Bilaspur' },
-    { value: 'durg', label: 'Durg', name: 'Durg' },
-    { value: 'rajnandgaon', label: 'Rajnandgaon', name: 'Rajnandgaon' },
-    { value: 'jagdalpur', label: 'Jagdalpur', name: 'Jagdalpur' },
-    { value: 'raigarh', label: 'Raigarh', name: 'Raigarh' },
-    { value: 'ambikapur', label: 'Ambikapur', name: 'Ambikapur' },
-    { value: 'mahasamund', label: 'Mahasamund', name: 'Mahasamund' },
-  ],
-  // Uttarakhand cities
-  UT: [
-    { value: 'dehradun', label: 'Dehradun', name: 'Dehradun' },
-    { value: 'haridwar', label: 'Haridwar', name: 'Haridwar' },
-    { value: 'roorkee', label: 'Roorkee', name: 'Roorkee' },
-    { value: 'haldwani', label: 'Haldwani', name: 'Haldwani' },
-    { value: 'rudrapur', label: 'Rudrapur', name: 'Rudrapur' },
-    { value: 'kashipur', label: 'Kashipur', name: 'Kashipur' },
-    { value: 'rishikesh', label: 'Rishikesh', name: 'Rishikesh' },
-    { value: 'kotdwar', label: 'Kotdwar', name: 'Kotdwar' },
-    { value: 'pithoragarh', label: 'Pithoragarh', name: 'Pithoragarh' },
-    { value: 'almora', label: 'Almora', name: 'Almora' },
-  ],
-  // Himachal Pradesh cities
-  HP: [
-    { value: 'shimla', label: 'Shimla', name: 'Shimla' },
-    { value: 'solan', label: 'Solan', name: 'Solan' },
-    { value: 'mandi', label: 'Mandi', name: 'Mandi' },
-    { value: 'palampur', label: 'Palampur', name: 'Palampur' },
-    { value: 'una', label: 'Una', name: 'Una' },
-    { value: 'hamirpur', label: 'Hamirpur', name: 'Hamirpur' },
-    { value: 'kullu', label: 'Kullu', name: 'Kullu' },
-    { value: 'dharamshala', label: 'Dharamshala', name: 'Dharamshala' },
-    { value: 'bilaspur', label: 'Bilaspur', name: 'Bilaspur' },
-    { value: 'chamba', label: 'Chamba', name: 'Chamba' },
-  ],
-  // For other countries, add major cities
-  'CA-ON': [
-    { value: 'toronto', label: 'Toronto', name: 'Toronto' },
-    { value: 'ottawa', label: 'Ottawa', name: 'Ottawa' },
-    { value: 'hamilton', label: 'Hamilton', name: 'Hamilton' },
-    { value: 'london', label: 'London', name: 'London' },
-    { value: 'kitchener', label: 'Kitchener', name: 'Kitchener' },
-  ],
-  'US-CA': [
-    { value: 'los-angeles', label: 'Los Angeles', name: 'Los Angeles' },
-    { value: 'san-francisco', label: 'San Francisco', name: 'San Francisco' },
-    { value: 'san-diego', label: 'San Diego', name: 'San Diego' },
-    { value: 'sacramento', label: 'Sacramento', name: 'Sacramento' },
-    { value: 'san-jose', label: 'San Jose', name: 'San Jose' },
-  ],
-  'US-NY': [
-    { value: 'new-york', label: 'New York', name: 'New York' },
-    { value: 'buffalo', label: 'Buffalo', name: 'Buffalo' },
-    { value: 'rochester', label: 'Rochester', name: 'Rochester' },
-    { value: 'yonkers', label: 'Yonkers', name: 'Yonkers' },
-    { value: 'syracuse', label: 'Syracuse', name: 'Syracuse' },
-  ],
-};
+// Get all countries with flag emojis
+export const countries = Country.getAllCountries().map(country => ({
+  value: country.isoCode,
+  label: `${country.flag} ${country.name}`,
+  name: country.name,
+  isoCode: country.isoCode,
+}));
 
 // Helper functions
 export const getStatesForCountry = countryCode => {
   console.log('Getting states for country:', countryCode);
-  const countryStates = states[countryCode] || [];
-  console.log('Found states:', countryStates.length);
-  return countryStates;
+  const states = State.getStatesOfCountry(countryCode).map(state => ({
+    value: state.isoCode,
+    label: state.name,
+    name: state.name,
+    isoCode: state.isoCode,
+    countryCode: state.countryCode,
+  }));
+  console.log('Found states:', states.length);
+  return states;
 };
 
 export const getCitiesForState = (countryCode, stateCode) => {
   console.log('Getting cities for:', countryCode, stateCode);
-  const key = `${countryCode}-${stateCode}`;
-  const stateCities = cities[key] || cities[stateCode] || [];
-  console.log('Found cities:', stateCities.length);
-  return stateCities;
+  const cities = City.getCitiesOfState(countryCode, stateCode).map((city, index) => ({
+    value: `${city.name.toLowerCase().replace(/\s+/g, '-')}-${index}`,
+    label: city.name,
+    name: city.name,
+    stateCode: city.stateCode,
+    countryCode: city.countryCode,
+  }));
+  console.log('Found cities:', cities.length);
+  return cities;
 };
 
 export const getCountryByCode = code => {
-  return countries.find(country => country.value === code);
+  const country = Country.getCountryByCode(code);
+  if (!country) return null;
+  return {
+    value: country.isoCode,
+    label: `${country.flag} ${country.name}`,
+    name: country.name,
+    isoCode: country.isoCode,
+  };
 };
 
 export const getStateByCode = (countryCode, stateCode) => {
-  const countryStates = getStatesForCountry(countryCode);
-  return countryStates.find(state => state.value === stateCode);
+  const states = State.getStatesOfCountry(countryCode);
+  const state = states.find(s => s.isoCode === stateCode);
+  if (!state) return null;
+  return {
+    value: state.isoCode,
+    label: state.name,
+    name: state.name,
+    isoCode: state.isoCode,
+    countryCode: state.countryCode,
+  };
 };
 
-export const getCityByCode = (countryCode, stateCode, cityCode) => {
-  const stateCities = getCitiesForState(countryCode, stateCode);
-  return stateCities.find(city => city.value === cityCode);
+export const getCityByCode = (countryCode, stateCode, cityValue) => {
+  const cities = City.getCitiesOfState(countryCode, stateCode);
+  // Extract the city name from the value (remove the index suffix)
+  const cityName = cityValue ? cityValue.replace(/-\d+$/, '').replace(/-/g, ' ') : '';
+  const city = cities.find(c => c.name.toLowerCase() === cityName.toLowerCase());
+  if (!city) return null;
+  return {
+    value: cityValue,
+    label: city.name,
+    name: city.name,
+  };
 };

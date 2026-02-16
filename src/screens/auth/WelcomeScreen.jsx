@@ -1,12 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  KeyboardAvoidingView,
+  ScrollView,
   Platform,
   Image,
+  Animated,
+  TextInput,
+  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -26,7 +30,6 @@ import { validateEmail, validateMobile } from '../../utils/validation';
 import AppStatusBar from '../../utils/statusBar';
 
 // Import components
-import Input from '../../components/common/Input';
 import InlineAlert from '../../components/common/InlineAlert';
 import VectorIcon from '../../components/common/VectorIcon';
 import NetworkTest from '../../components/debug/NetworkTest';
@@ -37,6 +40,12 @@ const WelcomeScreen = ({ navigation }) => {
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
   const error = useSelector(selectAuthError);
+  const { width, height } = useWindowDimensions();
+
+  // Responsive breakpoints
+  const isSmallDevice = width < 375;
+  const isTablet = width >= 768;
+  const isLargeTablet = width >= 1024;
 
   const [formData, setFormData] = useState({
     emailOrMobile: '',
@@ -44,8 +53,123 @@ const WelcomeScreen = ({ navigation }) => {
   });
   const [validationErrors, setValidationErrors] = useState({});
 
+  // Animation values
+  const fadeAnim = useRef(new Animated.Value(1)).current; // Start visible
+  const slideUpPromo = useRef(new Animated.Value(0)).current; // Start in position
+  const slideUpLogin = useRef(new Animated.Value(0)).current; // Start in position
+  const scaleIcon = useRef(new Animated.Value(1)).current; // Start at full scale
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const shimmerAnim = useRef(new Animated.Value(0)).current;
+  const buttonScale = useRef(new Animated.Value(1)).current;
+  const iconFloat = useRef(new Animated.Value(0)).current; // For floating effect
+  const iconRotate = useRef(new Animated.Value(0)).current; // For rotation
+  const registerButtonScale = useRef(new Animated.Value(1)).current; // Separate for register button
+
   useEffect(() => {
+    console.log('WelcomeScreen mounted');
+    console.log('Navigation object:', navigation);
     setValidationErrors({});
+
+    try {
+      // Start animations
+      Animated.parallel([
+        // Fade in everything
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 800,
+          useNativeDriver: true,
+        }),
+        // Slide up promo card
+        Animated.spring(slideUpPromo, {
+          toValue: 0,
+          tension: 50,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+        // Slide up login card with delay
+        Animated.spring(slideUpLogin, {
+          toValue: 0,
+          tension: 50,
+          friction: 8,
+          delay: 200,
+          useNativeDriver: true,
+        }),
+        // Scale icon
+        Animated.spring(scaleIcon, {
+          toValue: 1,
+          tension: 50,
+          friction: 5,
+          delay: 300,
+          useNativeDriver: true,
+        }),
+      ]).start();
+
+      // Pulse animation for register button
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.05,
+            duration: 1500,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 1500,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Shimmer animation for card overlay (using opacity with native driver)
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(shimmerAnim, {
+            toValue: 1,
+            duration: 1500,
+            useNativeDriver: true, // Now we can use native driver with opacity
+          }),
+          Animated.timing(shimmerAnim, {
+            toValue: 0,
+            duration: 1500,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Floating animation for icon
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(iconFloat, {
+            toValue: -10,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(iconFloat, {
+            toValue: 0,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+
+      // Subtle rotation for icon
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(iconRotate, {
+            toValue: 1,
+            duration: 3000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(iconRotate, {
+            toValue: 0,
+            duration: 3000,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } catch (error) {
+      console.error('Animation error:', error);
+    }
   }, []);
 
   const handleInputChange = (field, value) => {
@@ -84,6 +208,21 @@ const WelcomeScreen = ({ navigation }) => {
 
   const handleLogin = async () => {
     if (!validateForm()) return;
+
+    // Animate button press
+    Animated.sequence([
+      Animated.timing(buttonScale, {
+        toValue: 0.95,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(buttonScale, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
     try {
       const isEmail = formData.emailOrMobile.includes('@');
       const loginData = {
@@ -98,11 +237,63 @@ const WelcomeScreen = ({ navigation }) => {
     }
   };
 
-  const handleRegister = () => navigation.navigate('Register');
-  const handleGuestLogin = () => navigation.navigate('GuestLogin');
+  const handleRegister = () => {
+    try {
+      console.log('Navigating to Register screen...');
+      
+      // Animate button press with better feedback
+      Animated.sequence([
+        Animated.spring(registerButtonScale, {
+          toValue: 0.92,
+          tension: 300,
+          friction: 10,
+          useNativeDriver: true,
+        }),
+        Animated.spring(registerButtonScale, {
+          toValue: 1,
+          tension: 300,
+          friction: 10,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        // Navigate after animation completes
+        if (navigation && typeof navigation.navigate === 'function') {
+          setTimeout(() => {
+            navigation.navigate('Register');
+          }, 100);
+        } else {
+          console.error('Navigation object is not available or invalid');
+        }
+      });
+    } catch (error) {
+      console.error('Error navigating to Register:', error);
+    }
+  };
+  
+  const handleGuestLogin = () => {
+    try {
+      console.log('Navigating to GuestLogin screen...');
+      if (navigation && typeof navigation.navigate === 'function') {
+        navigation.navigate('GuestLogin');
+      } else {
+        console.error('Navigation object is not available or invalid');
+      }
+    } catch (error) {
+      console.error('Error navigating to GuestLogin:', error);
+    }
+  };
+  
   const handleForgotPassword = () => {
-    // TODO: Implement forgot password
-    navigation.navigate('ForgotPassword');
+    try {
+      console.log('Navigating to ForgotPassword screen...');
+      if (navigation && typeof navigation.navigate === 'function') {
+        navigation.navigate('ForgotPassword');
+      } else {
+        console.error('Navigation object is not available or invalid');
+      }
+    } catch (error) {
+      console.error('Error navigating to ForgotPassword:', error);
+    }
   };
 
   const handleErrorDismiss = () => {
@@ -113,27 +304,114 @@ const WelcomeScreen = ({ navigation }) => {
     <SafeAreaView style={styles.container} edges={['top']}>
       <AppStatusBar theme="primary" />
 
-      {/* Main Content */}
-      <KeyboardAvoidingView
-        style={styles.mainContent}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
       >
-        {/* Debug Panel - Remove in production */}
-        {/* {__DEV__ && <NetworkTest />} */}
+        {/* Registration Promotion Card */}
+        <Animated.View 
+          style={[
+            styles.registerPromoCard,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideUpPromo }],
+            },
+          ]}
+        >
+          {/* Shimmer overlay effect */}
+          <Animated.View 
+            style={[
+              styles.shimmerOverlay,
+              {
+                opacity: shimmerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.3, 0.6],
+                }),
+              },
+            ]}
+          />
+          
+          {/* Animated Icon with floating and rotation */}
+          <Animated.View 
+            style={[
+              styles.registerIconContainer,
+              {
+                transform: [
+                  { scale: scaleIcon },
+                  { translateY: iconFloat },
+                  { 
+                    rotate: iconRotate.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['0deg', '5deg'],
+                    })
+                  },
+                ],
+              },
+            ]}
+          >
+            <VectorIcon name="person-add" size={32} color="#FFFFFF" />
+          </Animated.View>
+          
+          <Text style={styles.registerPromoTitle}>
+            Register Chat and Start Earning
+          </Text>
+          <Text style={styles.registerPromoSubtitle}>
+            Share your expertise and start earning today
+          </Text>
+          
+          {/* Register Button with separate animation */}
+          <Animated.View 
+            style={{ 
+              transform: [
+                { scale: pulseAnim },
+                { scale: registerButtonScale }
+              ] 
+            }}
+          >
+            <TouchableOpacity
+              style={styles.registerPromoButton}
+              onPress={handleRegister}
+              activeOpacity={0.9}
+            >
+              <Text style={styles.registerPromoButtonText}>Register Now</Text>
+              <VectorIcon name="arrow-forward" size={18} color={COLORS.primary} />
+            </TouchableOpacity>
+          </Animated.View>
+        </Animated.View>
 
-        <View style={styles.loginCard}>
+        {/* Login Card */}
+        <Animated.View 
+          style={[
+            styles.loginCard,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideUpLogin }],
+            },
+          ]}
+        >
           {/* Logo */}
           <View style={styles.logoSection}>
-            <View style={styles.logoContainer}>
+            <Animated.View 
+              style={[
+                styles.logoContainer,
+                {
+                  transform: [{ scale: scaleIcon }],
+                },
+              ]}
+            >
               <Image
                 source={require('../../assets/logo.jpeg')}
                 style={styles.logoImage}
                 resizeMode="cover"
               />
-            </View>
-            <Text style={styles.logoText}>Quick Chat</Text>
-            <Text style={styles.logoSubtext}>Talk & Earn</Text>
+            </Animated.View>
+            {/* <Text style={styles.logoText}>QUICKCHAT</Text> */}
           </View>
+
+          <Text style={styles.loginSubtitle}>
+            Connect instantly with verified advisers
+          </Text>
 
           {error && (
             <InlineAlert
@@ -146,47 +424,74 @@ const WelcomeScreen = ({ navigation }) => {
 
           {/* Form */}
           <View style={styles.form}>
-            <Input
-              label="Mobile No. or Email"
-              placeholder="Enter your email or mobile"
-              value={formData.emailOrMobile}
-              onChangeText={value => handleInputChange('emailOrMobile', value)}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              error={validationErrors.emailOrMobile}
-              leftIcon={<VectorIcon name="person" size={18} color="#6B7280" />}
-            />
+            <View style={styles.inputGroup}>
+              <View style={styles.inputLabelRow}>
+                <VectorIcon name="call" size={18} color={COLORS.primary} />
+                <Text style={styles.inputLabel}>Mobile or Email</Text>
+              </View>
+              <View style={[
+                styles.inputWrapper,
+                validationErrors.emailOrMobile && styles.inputWrapperError
+              ]}>
+                <VectorIcon name="mail" size={18} color="#9CA3AF" style={styles.inputIcon} />
+                <TextInput
+                  placeholder="Enter your Email Id"
+                  placeholderTextColor="#9CA3AF"
+                  value={formData.emailOrMobile}
+                  onChangeText={value => handleInputChange('emailOrMobile', value)}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  style={styles.inputField}
+                />
+              </View>
+              {validationErrors.emailOrMobile && (
+                <Text style={styles.errorText}>{validationErrors.emailOrMobile}</Text>
+              )}
+            </View>
 
-            <Input
-              label="Password"
-              placeholder="Enter your password"
-              value={formData.password}
-              onChangeText={value => handleInputChange('password', value)}
-              secureTextEntry={true}
-              error={validationErrors.password}
-              leftIcon={
-                <VectorIcon name="lock-closed" size={18} color="#6B7280" />
-              }
-              rightIcon={<VectorIcon name="eye" size={18} color="#6B7280" />}
-            />
+            <View style={styles.inputGroup}>
+              <View style={styles.inputLabelRow}>
+                <VectorIcon name="shield-checkmark" size={18} color={COLORS.primary} />
+                <Text style={styles.inputLabel}>Password</Text>
+              </View>
+              <View style={[
+                styles.inputWrapper,
+                validationErrors.password && styles.inputWrapperError
+              ]}>
+                <VectorIcon name="lock-closed" size={18} color="#9CA3AF" style={styles.inputIcon} />
+                <TextInput
+                  placeholder="Enter your password"
+                  placeholderTextColor="#9CA3AF"
+                  value={formData.password}
+                  onChangeText={value => handleInputChange('password', value)}
+                  secureTextEntry={true}
+                  style={styles.inputField}
+                />
+              </View>
+              {validationErrors.password && (
+                <Text style={styles.errorText}>{validationErrors.password}</Text>
+              )}
+            </View>
 
             {/* Login Button */}
-            <TouchableOpacity
-              style={[
-                styles.loginButton,
-                loading && styles.loginButtonDisabled,
-              ]}
-              onPress={handleLogin}
-              disabled={loading}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.loginButtonText}>
-                {loading ? 'Signing In...' : 'Login'}
-              </Text>
-              {!loading && (
-                <VectorIcon name="arrow-forward" size={18} color="#FFFFFF" />
-              )}
-            </TouchableOpacity>
+            <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
+              <TouchableOpacity
+                style={[
+                  styles.loginButton,
+                  loading && styles.loginButtonDisabled,
+                ]}
+                onPress={handleLogin}
+                disabled={loading}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.loginButtonText}>
+                  {loading ? 'Signing In...' : 'Login'}
+                </Text>
+                {!loading && (
+                  <VectorIcon name="arrow-forward" size={18} color="#FFFFFF" />
+                )}
+              </TouchableOpacity>
+            </Animated.View>
 
             {/* Forgot Password */}
             <TouchableOpacity
@@ -209,19 +514,9 @@ const WelcomeScreen = ({ navigation }) => {
                 Continue as Guest
               </Text>
             </TouchableOpacity>
-
-            {/* Register Link */}
-            <View style={styles.registerLinkContainer}>
-              <Text style={styles.registerLinkText}>
-                Don't have an account?{' '}
-              </Text>
-              <TouchableOpacity onPress={handleRegister}>
-                <Text style={styles.registerLinkButton}>Register Now</Text>
-              </TouchableOpacity>
-            </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </Animated.View>
+      </ScrollView>
     </SafeAreaView>
   );
 };
@@ -232,17 +527,105 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
   },
 
-  // Main Content
-  mainContent: {
+  scrollView: {
     flex: 1,
+  },
+
+  scrollContent: {
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
+    paddingVertical: SPACING.lg,
+  },
+
+  scrollContentTablet: {
+    paddingHorizontal: SPACING.xl * 2,
+    paddingVertical: SPACING.xl,
+  },
+
+  scrollContentLargeTablet: {
+    paddingHorizontal: SPACING.xl * 4,
+  },
+
+  contentWrapper: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+  },
+
+  contentWrapperTablet: {
+    maxWidth: 600,
+  },
+
+  contentWrapperLargeTablet: {
+    maxWidth: 700,
+  },
+
+  // Registration Promotion Card
+  registerPromoCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: BORDER_RADIUS.xl,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.xl * 1.5,
+    alignItems: 'center',
+    marginBottom: SPACING.lg,
+    overflow: 'hidden',
+  },
+
+  shimmerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: BORDER_RADIUS.xl,
+  },
+
+  registerIconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    backgroundColor: COLORS.primary,
     justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+  },
+
+  registerPromoTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: SPACING.xs,
+  },
+
+  registerPromoSubtitle: {
+    fontSize: FONT_SIZES.md,
+    color: 'rgba(255, 255, 255, 0.85)',
+    textAlign: 'center',
+    marginBottom: SPACING.lg,
+  },
+
+  registerPromoButton: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.lg,
+    paddingVertical: 14,
+    paddingHorizontal: SPACING.xl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+
+  registerPromoButtonText: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
 
   // Login Card
   loginCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F3F4F6',
     borderRadius: BORDER_RADIUS.xl,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.xl,
@@ -256,21 +639,21 @@ const styles = StyleSheet.create({
   // Logo
   logoSection: {
     alignItems: 'center',
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.md,
   },
 
   logoContainer: {
     width: 80,
     height: 80,
-    borderRadius: 40,
-    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SPACING.sm,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 4,
   },
@@ -278,24 +661,76 @@ const styles = StyleSheet.create({
   logoImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 40,
+    borderRadius: 16,
   },
 
   logoText: {
-    fontSize: 24,
+    fontSize: 18,
     fontWeight: '700',
     color: '#1F2937',
+    letterSpacing: 1,
   },
 
-  logoSubtext: {
-    fontSize: FONT_SIZES.sm,
+  loginSubtitle: {
+    fontSize: FONT_SIZES.md,
     color: '#6B7280',
+    textAlign: 'center',
+    marginBottom: SPACING.lg,
     fontWeight: '500',
   },
 
   // Form
   form: {
     width: '100%',
+  },
+
+  inputGroup: {
+    marginBottom: SPACING.md,
+  },
+
+  inputLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    marginBottom: SPACING.xs,
+  },
+
+  inputLabel: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: '#374151',
+  },
+
+  inputWrapper: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: BORDER_RADIUS.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.md,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+
+  inputWrapperError: {
+    borderColor: '#EF4444',
+  },
+
+  inputIcon: {
+    marginRight: SPACING.sm,
+  },
+
+  inputField: {
+    flex: 1,
+    paddingVertical: 14,
+    fontSize: FONT_SIZES.md,
+    color: '#1F2937',
+  },
+
+  errorText: {
+    fontSize: FONT_SIZES.sm,
+    color: '#EF4444',
+    marginTop: SPACING.xs,
+    marginLeft: SPACING.xs,
   },
 
   // Login Button
@@ -307,6 +742,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
   },
 
   loginButtonDisabled: {
@@ -334,8 +774,8 @@ const styles = StyleSheet.create({
 
   // Continue as Guest Button
   continueGuestButton: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#D1D5DB',
     borderWidth: 1,
     borderRadius: BORDER_RADIUS.md,
     paddingVertical: 14,
@@ -343,7 +783,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.sm,
-    marginBottom: SPACING.sm,
   },
 
   continueGuestButtonText: {
@@ -352,31 +791,132 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // Register Link
-  registerLinkContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: SPACING.lg,
-    paddingTop: SPACING.md,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-  },
-
-  registerLinkText: {
-    fontSize: FONT_SIZES.sm,
-    color: '#6B7280',
-  },
-
-  registerLinkButton: {
-    fontSize: FONT_SIZES.sm,
-    color: COLORS.primary,
-    fontWeight: '700',
-  },
-
   // Error Alert
   errorAlert: {
     marginBottom: SPACING.md,
+  },
+
+  // Responsive Styles - Small Devices
+  registerPromoCardSmall: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.lg,
+  },
+
+  registerIconContainerSmall: {
+    width: 56,
+    height: 56,
+  },
+
+  registerPromoTitleSmall: {
+    fontSize: 18,
+  },
+
+  registerPromoSubtitleSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+
+  registerPromoButtonSmall: {
+    paddingVertical: 12,
+    paddingHorizontal: SPACING.lg,
+  },
+
+  loginCardSmall: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.lg,
+  },
+
+  logoContainerSmall: {
+    width: 70,
+    height: 70,
+  },
+
+  logoTextSmall: {
+    fontSize: 16,
+  },
+
+  loginSubtitleSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+
+  // Responsive Styles - Tablets
+  registerPromoCardTablet: {
+    paddingHorizontal: SPACING.xl * 1.5,
+    paddingVertical: SPACING.xl * 2,
+  },
+
+  registerIconContainerTablet: {
+    width: 80,
+    height: 80,
+    borderRadius: 20,
+  },
+
+  registerPromoTitleTablet: {
+    fontSize: 26,
+  },
+
+  registerPromoSubtitleTablet: {
+    fontSize: FONT_SIZES.lg,
+  },
+
+  registerPromoButtonTablet: {
+    paddingVertical: 16,
+    paddingHorizontal: SPACING.xl * 1.5,
+  },
+
+  registerPromoButtonTextTablet: {
+    fontSize: FONT_SIZES.lg,
+  },
+
+  loginCardTablet: {
+    paddingHorizontal: SPACING.xl * 1.5,
+    paddingVertical: SPACING.xl * 1.5,
+  },
+
+  logoContainerTablet: {
+    width: 100,
+    height: 100,
+    borderRadius: 20,
+  },
+
+  logoTextTablet: {
+    fontSize: 22,
+  },
+
+  loginSubtitleTablet: {
+    fontSize: FONT_SIZES.lg,
+  },
+
+  inputLabelTablet: {
+    fontSize: FONT_SIZES.lg,
+  },
+
+  inputWrapperTablet: {
+    paddingHorizontal: SPACING.lg,
+  },
+
+  inputFieldTablet: {
+    paddingVertical: 16,
+    fontSize: FONT_SIZES.lg,
+  },
+
+  loginButtonTablet: {
+    paddingVertical: 16,
+  },
+
+  loginButtonTextTablet: {
+    fontSize: FONT_SIZES.lg,
+  },
+
+  forgotPasswordTextTablet: {
+    fontSize: FONT_SIZES.md,
+  },
+
+  continueGuestButtonTablet: {
+    paddingVertical: 16,
+  },
+
+  continueGuestButtonTextTablet: {
+    fontSize: FONT_SIZES.lg,
   },
 });
 

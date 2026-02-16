@@ -14,9 +14,20 @@ import {
   SPACING,
   FONT_SIZES,
 } from '../../config/constants';
+import permissionService from '../../services/permissionService';
 
 const { width, height } = Dimensions.get('window');
 const statusBarHeight = Platform.OS === 'android' ? StatusBar.currentHeight : 0;
+
+// Responsive sizing based on screen dimensions
+const isSmallDevice = width < 375;
+const isMediumDevice = width >= 375 && width < 414;
+
+// Logo size calculation (responsive)
+const logoSize = isSmallDevice ? width * 0.5 : isMediumDevice ? width * 0.55 : width * 0.6;
+const maxLogoSize = 280;
+const minLogoSize = 180;
+const responsiveLogoSize = Math.min(Math.max(logoSize, minLogoSize), maxLogoSize);
 
 const SplashScreen = ({ onComplete }) => {
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -32,7 +43,7 @@ const SplashScreen = ({ onComplete }) => {
     
     // Sequence of animations for professional look
     const animationSequence = Animated.sequence([
-      // Phase 1: Logo entrance (0-1.5s) - No rotation, just elegant scale and fade
+      // Phase 1: Logo entrance (0-1.5s)
       Animated.parallel([
         Animated.timing(fadeAnim, {
           toValue: 1,
@@ -83,13 +94,21 @@ const SplashScreen = ({ onComplete }) => {
     animationSequence.start();
     pulseAnimation.start();
 
-    // Loading text changes
-    const textTimer1 = setTimeout(() => setLoadingText('Loading resources...'), 1500);
-    const textTimer2 = setTimeout(() => setLoadingText('Preparing experience...'), 3000);
-    const textTimer3 = setTimeout(() => setLoadingText('Almost ready...'), 4000);
+    // Loading text changes with permission requests
+    const textTimer1 = setTimeout(() => setLoadingText('Loading resources...'), 1000);
+    
+    // Request permissions at 1.5s
+    const permissionTimer = setTimeout(async () => {
+      setLoadingText('Requesting permissions...');
+      console.log('🔐 Requesting permissions during splash...');
+      await permissionService.requestAllPermissions();
+      setLoadingText('Setting up...');
+    }, 1500);
+    
+    const textTimer2 = setTimeout(() => setLoadingText('Almost ready...'), 4000);
 
     // Complete splash screen after 5 seconds
-    const timer = setTimeout(() => {
+    const completeTimer = setTimeout(() => {
       console.log('🚀 Professional Splash: Completing...');
       pulseAnimation.stop();
       if (onComplete) {
@@ -99,13 +118,13 @@ const SplashScreen = ({ onComplete }) => {
 
     return () => {
       console.log('🧹 Professional Splash: Cleaning up');
-      clearTimeout(timer);
       clearTimeout(textTimer1);
+      clearTimeout(permissionTimer);
       clearTimeout(textTimer2);
-      clearTimeout(textTimer3);
+      clearTimeout(completeTimer);
       pulseAnimation.stop();
     };
-  }, [onComplete]);
+  }, [onComplete, fadeAnim, scaleAnim, textSlideAnim, progressAnim, pulseAnim]);
 
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1],
@@ -116,7 +135,7 @@ const SplashScreen = ({ onComplete }) => {
     <View style={styles.container}>
       <StatusBar 
         barStyle="light-content" 
-        backgroundColor={COLORS.primary} 
+        backgroundColor="#1AB5AF"
         translucent={false}
       />
       
@@ -240,39 +259,40 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   circle1: {
-    width: 300,
-    height: 300,
-    top: -150,
-    right: -150,
+    width: width * 0.8,
+    height: width * 0.8,
+    top: -width * 0.4,
+    right: -width * 0.4,
   },
   circle2: {
-    width: 200,
-    height: 200,
-    bottom: 50,
-    left: -100,
+    width: width * 0.5,
+    height: width * 0.5,
+    bottom: height * 0.05,
+    left: -width * 0.25,
   },
   circle3: {
-    width: 120,
-    height: 120,
+    width: width * 0.3,
+    height: width * 0.3,
     top: height * 0.25,
-    right: 30,
+    right: width * 0.08,
   },
   content: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: 'space-evenly',
     alignItems: 'center',
     paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.xl * 2,
     position: 'relative',
     zIndex: 1,
   },
   logoSection: {
     alignItems: 'center',
-    marginBottom: SPACING.xl * 2,
+    marginBottom: height * 0.02,
   },
   logoContainer: {
-    width: 300,
-    height: 300,
-    borderRadius: 90,
+    width: responsiveLogoSize,
+    height: responsiveLogoSize,
+    borderRadius: responsiveLogoSize / 2,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -281,31 +301,22 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 25,
     elevation: 20,
-    padding: 10,
+    padding: responsiveLogoSize * 0.03,
   },
   logo: {
-    width: 300,
-    height: 280,
-    borderRadius: 80,
+    width: responsiveLogoSize * 0.95,
+    height: responsiveLogoSize * 0.95,
+    borderRadius: (responsiveLogoSize * 0.95) / 2,
     borderWidth: 3,
     borderColor: 'rgba(255, 255, 255, 0.3)',
   },
-  logoOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: 80,
-    borderWidth: 4,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-  },
   textSection: {
     alignItems: 'center',
-    marginBottom: SPACING.xl * 2,
+    marginBottom: height * 0.02,
+    paddingHorizontal: SPACING.md,
   },
   appName: {
-    fontSize: 42,
+    fontSize: isSmallDevice ? 32 : isMediumDevice ? 38 : 42,
     fontWeight: '900',
     color: '#FFFFFF',
     marginBottom: SPACING.xs,
@@ -313,9 +324,10 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.4)',
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 6,
+    textAlign: 'center',
   },
   tagline: {
-    fontSize: FONT_SIZES.xl,
+    fontSize: isSmallDevice ? FONT_SIZES.lg : FONT_SIZES.xl,
     color: '#E0E7FF',
     fontWeight: '700',
     marginBottom: SPACING.lg,
@@ -323,9 +335,10 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0, 0, 0, 0.2)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+    textAlign: 'center',
   },
   divider: {
-    width: 80,
+    width: isSmallDevice ? 60 : 80,
     height: 4,
     backgroundColor: '#FFFFFF',
     borderRadius: 2,
@@ -337,42 +350,46 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   subtitle: {
-    fontSize: FONT_SIZES.md,
+    fontSize: isSmallDevice ? FONT_SIZES.sm : FONT_SIZES.md,
     color: '#C7D2FE',
     fontWeight: '600',
     textAlign: 'center',
     letterSpacing: 0.5,
-    lineHeight: 22,
+    lineHeight: isSmallDevice ? 18 : 22,
     marginBottom: SPACING.sm,
+    paddingHorizontal: SPACING.sm,
   },
   motivationText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: isSmallDevice ? FONT_SIZES.xs : FONT_SIZES.sm,
     color: '#E0E7FF',
     fontWeight: '500',
     textAlign: 'center',
     letterSpacing: 0.3,
-    lineHeight: 18,
+    lineHeight: isSmallDevice ? 16 : 18,
     opacity: 0.9,
+    paddingHorizontal: SPACING.sm,
   },
   loadingSection: {
     alignItems: 'center',
-    marginBottom: SPACING.xl * 3,
+    marginBottom: height * 0.02,
     width: '100%',
+    paddingHorizontal: SPACING.md,
   },
   loadingText: {
-    fontSize: FONT_SIZES.lg,
+    fontSize: isSmallDevice ? FONT_SIZES.md : FONT_SIZES.lg,
     color: '#E0E7FF',
     fontWeight: '600',
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.lg,
     textAlign: 'center',
     letterSpacing: 0.5,
   },
   progressContainer: {
     width: width * 0.7,
+    maxWidth: 300,
     height: 6,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
     borderRadius: 3,
-    marginBottom: SPACING.xl,
+    marginBottom: SPACING.lg,
     overflow: 'hidden',
     shadowColor: 'rgba(0, 0, 0, 0.2)',
     shadowOffset: { width: 0, height: 2 },
@@ -405,19 +422,18 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   versionSection: {
-    position: 'absolute',
-    bottom: SPACING.xl * 2,
     alignItems: 'center',
+    paddingBottom: SPACING.lg,
   },
   versionText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: isSmallDevice ? FONT_SIZES.xs : FONT_SIZES.sm,
     color: '#C7D2FE',
     fontWeight: '600',
     marginBottom: SPACING.xs,
     letterSpacing: 0.3,
   },
   copyrightText: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: isSmallDevice ? FONT_SIZES.xs : FONT_SIZES.sm,
     color: '#A5B4FC',
     fontWeight: '500',
     letterSpacing: 0.2,

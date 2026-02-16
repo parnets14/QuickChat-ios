@@ -1248,6 +1248,7 @@
     "pleaseRateToContinue": "Please Rate to Continue",
     "submitRating": "Submit Rating",
     "skipForNow": "Skip for now",
+    "ratingRequired": "Rating is required to continue",
     "thankYou": "Thank You!",
     "successMessage": "Your rating has been submitted successfully.",
     "errors": {

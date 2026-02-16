@@ -29,6 +29,19 @@ const CallReviewModal = ({
   const [hoveredStar, setHoveredStar] = useState(0);
   const scaleAnim = React.useRef(new Animated.Value(0)).current;
 
+  // Responsive dimensions
+  const [screenDimensions, setScreenDimensions] = React.useState(Dimensions.get('window'));
+  
+  React.useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenDimensions(window);
+    });
+    return () => subscription?.remove();
+  }, []);
+
+  const isSmallScreen = screenDimensions.width < 375 || screenDimensions.height < 667;
+  const isMediumScreen = screenDimensions.width >= 375 && screenDimensions.width < 414;
+
   React.useEffect(() => {
     if (visible) {
       Animated.spring(scaleAnim, {
@@ -52,23 +65,18 @@ const CallReviewModal = ({
     setReview('');
   };
 
-  const handleSkip = () => {
-    setRating(0);
-    setReview('');
-    onClose();
-  };
-
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={handleSkip}
+      onRequestClose={() => {}} // Prevent closing without rating
     >
       <View style={styles.overlay}>
         <Animated.View
           style={[
             styles.modalContainer,
+            isSmallScreen && styles.modalContainerSmall,
             {
               transform: [{ scale: scaleAnim }],
             },
@@ -76,21 +84,39 @@ const CallReviewModal = ({
         >
           <ScrollView 
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              isSmallScreen && styles.scrollContentSmall
+            ]}
           >
             {/* Header */}
-            <View style={styles.header}>
-              <View style={styles.iconContainer}>
-                <VectorIcon name="star" size={40} color={COLORS.warning} />
+            <View style={[
+              styles.header,
+              isSmallScreen && styles.headerSmall
+            ]}>
+              <View style={[
+                styles.iconContainer,
+                isSmallScreen && styles.iconContainerSmall
+              ]}>
+                <VectorIcon name="star" size={isSmallScreen ? 32 : 40} color={COLORS.warning} />
               </View>
-              <Text style={styles.title}>{t('callComponents.rateYourCall')}</Text>
-              <Text style={styles.subtitle}>
+              <Text style={[
+                styles.title,
+                isSmallScreen && styles.titleSmall
+              ]}>{t('callComponents.rateYourCall')}</Text>
+              <Text style={[
+                styles.subtitle,
+                isSmallScreen && styles.subtitleSmall
+              ]}>
                 {t('callComponents.howWasYourCall', { name: participantName })}
               </Text>
             </View>
 
             {/* Star Rating */}
-            <View style={styles.ratingContainer}>
+            <View style={[
+              styles.ratingContainer,
+              isSmallScreen && styles.ratingContainerSmall
+            ]}>
               {[1, 2, 3, 4, 5].map((star) => (
                 <TouchableOpacity
                   key={star}
@@ -102,7 +128,7 @@ const CallReviewModal = ({
                 >
                   <VectorIcon
                     name={star <= (hoveredStar || rating) ? 'star' : 'star-outline'}
-                    size={48}
+                    size={isSmallScreen ? 40 : 48}
                     color={star <= (hoveredStar || rating) ? COLORS.warning : COLORS.border}
                   />
                 </TouchableOpacity>
@@ -111,7 +137,10 @@ const CallReviewModal = ({
 
             {/* Rating Text */}
             {rating > 0 && (
-              <Text style={styles.ratingText}>
+              <Text style={[
+                styles.ratingText,
+                isSmallScreen && styles.ratingTextSmall
+              ]}>
                 {rating === 1 && t('callComponents.poor')}
                 {rating === 2 && t('callComponents.fair')}
                 {rating === 3 && t('callComponents.good')}
@@ -121,12 +150,21 @@ const CallReviewModal = ({
             )}
 
             {/* Review Input */}
-            <View style={styles.reviewContainer}>
-              <Text style={styles.reviewLabel}>
+            <View style={[
+              styles.reviewContainer,
+              isSmallScreen && styles.reviewContainerSmall
+            ]}>
+              <Text style={[
+                styles.reviewLabel,
+                isSmallScreen && styles.reviewLabelSmall
+              ]}>
                 {t('callComponents.shareExperience')}
               </Text>
               <TextInput
-                style={styles.reviewInput}
+                style={[
+                  styles.reviewInput,
+                  isSmallScreen && styles.reviewInputSmall
+                ]}
                 placeholder={t('callComponents.tellUsAboutCall')}
                 placeholderTextColor={COLORS.textSecondary}
                 multiline
@@ -138,11 +176,15 @@ const CallReviewModal = ({
             </View>
 
             {/* Buttons */}
-            <View style={styles.buttonContainer}>
+            <View style={[
+              styles.buttonContainer,
+              isSmallScreen && styles.buttonContainerSmall
+            ]}>
               <TouchableOpacity
                 style={[
                   styles.submitButton,
                   rating === 0 && styles.submitButtonDisabled,
+                  isSmallScreen && styles.submitButtonSmall,
                 ]}
                 onPress={handleSubmit}
                 disabled={rating === 0}
@@ -150,19 +192,23 @@ const CallReviewModal = ({
               >
                 <VectorIcon 
                   name="checkmark-circle" 
-                  size={20} 
+                  size={isSmallScreen ? 18 : 20} 
                   color={COLORS.textLight} 
                 />
-                <Text style={styles.submitButtonText}>{t('callComponents.submitReview')}</Text>
+                <Text style={[
+                  styles.submitButtonText,
+                  isSmallScreen && styles.submitButtonTextSmall
+                ]}>{t('callComponents.submitReview')}</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.skipButton}
-                onPress={handleSkip}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.skipButtonText}>{t('callComponents.skipForNow')}</Text>
-              </TouchableOpacity>
+              {rating === 0 && (
+                <Text style={[
+                  styles.warningText,
+                  isSmallScreen && styles.warningTextSmall
+                ]}>
+                  {t('callComponents.pleaseRateToSubmit')}
+                </Text>
+              )}
             </View>
           </ScrollView>
         </Animated.View>
@@ -194,12 +240,22 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 10,
   },
+  modalContainerSmall: {
+    width: width - 32,
+    maxHeight: '85%',
+  },
   scrollContent: {
     padding: 24,
+  },
+  scrollContentSmall: {
+    padding: 16,
   },
   header: {
     alignItems: 'center',
     marginBottom: SPACING.xl,
+  },
+  headerSmall: {
+    marginBottom: SPACING.lg,
   },
   iconContainer: {
     width: 80,
@@ -210,6 +266,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.md,
   },
+  iconContainerSmall: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    marginBottom: SPACING.sm,
+  },
   title: {
     fontSize: FONT_SIZES.xxl,
     fontWeight: '700',
@@ -217,11 +279,18 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xs,
     textAlign: 'center',
   },
+  titleSmall: {
+    fontSize: FONT_SIZES.xl,
+  },
   subtitle: {
     fontSize: FONT_SIZES.md,
     color: COLORS.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
+  },
+  subtitleSmall: {
+    fontSize: FONT_SIZES.sm,
+    lineHeight: 20,
   },
   ratingContainer: {
     flexDirection: 'row',
@@ -229,6 +298,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: SPACING.md,
     gap: 8,
+  },
+  ratingContainerSmall: {
+    gap: 4,
+    marginBottom: SPACING.sm,
   },
   starButton: {
     padding: 4,
@@ -240,14 +313,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: SPACING.lg,
   },
+  ratingTextSmall: {
+    fontSize: FONT_SIZES.md,
+    marginBottom: SPACING.md,
+  },
   reviewContainer: {
     marginBottom: SPACING.xl,
+  },
+  reviewContainerSmall: {
+    marginBottom: SPACING.lg,
   },
   reviewLabel: {
     fontSize: FONT_SIZES.md,
     fontWeight: '600',
     color: COLORS.text,
     marginBottom: SPACING.sm,
+  },
+  reviewLabelSmall: {
+    fontSize: FONT_SIZES.sm,
   },
   reviewInput: {
     backgroundColor: COLORS.background,
@@ -259,8 +342,16 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     minHeight: 100,
   },
+  reviewInputSmall: {
+    padding: SPACING.sm,
+    fontSize: FONT_SIZES.sm,
+    minHeight: 80,
+  },
   buttonContainer: {
     gap: SPACING.md,
+  },
+  buttonContainerSmall: {
+    gap: SPACING.sm,
   },
   submitButton: {
     backgroundColor: COLORS.primary,
@@ -272,6 +363,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  submitButtonSmall: {
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
   submitButtonDisabled: {
     backgroundColor: COLORS.border,
     opacity: 0.5,
@@ -280,6 +375,9 @@ const styles = StyleSheet.create({
     color: COLORS.textLight,
     fontSize: FONT_SIZES.md,
     fontWeight: '600',
+  },
+  submitButtonTextSmall: {
+    fontSize: FONT_SIZES.sm,
   },
   skipButton: {
     paddingVertical: 14,
@@ -291,10 +389,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  skipButtonSmall: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+  },
   skipButtonText: {
     color: COLORS.textSecondary,
     fontSize: FONT_SIZES.md,
     fontWeight: '600',
+  },
+  skipButtonTextSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+  warningText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.error,
+    textAlign: 'center',
+    marginTop: SPACING.sm,
+    fontWeight: '500',
+  },
+  warningTextSmall: {
+    fontSize: FONT_SIZES.xs,
   },
 });
 

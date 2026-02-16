@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -43,11 +44,19 @@ import {
   countries,
   getStatesForCountry,
   getCitiesForState,
-  getCountryByCode,
-  getStateByCode,
 } from '../../data/locationData';
 
+// Responsive helper functions
+const getResponsiveValue = (width, small, medium, large) => {
+  if (width < 768) return small;
+  if (width < 1024) return medium;
+  return large;
+};
+
 const RegisterScreen = ({ navigation }) => {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
+  const isDesktop = width >= 1024;
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const loading = useSelector(selectAuthLoading);
@@ -112,6 +121,11 @@ const RegisterScreen = ({ navigation }) => {
     useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false); // Local loading state for registration
 
+  // Location dropdown states
+  const [selectedCountry, setSelectedCountry] = useState(null);
+  const [selectedState, setSelectedState] = useState(null);
+  const [selectedCity, setSelectedCity] = useState(null);
+
   // Debug: Log current step changes
   React.useEffect(() => {
     console.log('🔍 RegisterScreen - Current Step:', currentStep);
@@ -121,11 +135,6 @@ const RegisterScreen = ({ navigation }) => {
       currentStep <= 4 ? 'Next Button' : 'Create Account Button',
     );
   }, [currentStep]);
-
-  // Location dropdown states
-  const [selectedCountry, setSelectedCountry] = useState(null);
-  const [selectedState, setSelectedState] = useState(null);
-  const [selectedCity, setSelectedCity] = useState(null);
 
   // Initialize location dropdowns with default country (India)
   React.useEffect(() => {
@@ -147,29 +156,43 @@ const RegisterScreen = ({ navigation }) => {
     }
   }, []); // Remove dependencies to run only once on mount
 
-  // Debug effect to log state changes
-  React.useEffect(() => {
-    console.log('🔍 Location state changed:', {
-      selectedCountry: selectedCountry?.label,
-      selectedState: selectedState?.label,
-      selectedCity: selectedCity?.label,
-    });
-  }, [selectedCountry, selectedState, selectedCity]);
+  // Memoize location options for better performance
+  const stateOptions = useMemo(() => {
+    if (!selectedCountry) return [];
+    return getStatesForCountry(selectedCountry.value);
+  }, [selectedCountry]);
 
-  const handleInputChange = (field, value) => {
+  const cityOptions = useMemo(() => {
+    if (!selectedState || !selectedCountry) return [];
+    return getCitiesForState(selectedCountry.value, selectedState.value);
+  }, [selectedCountry, selectedState]);
+
+  // Memoize responsive values
+  const responsiveStyles = useMemo(() => ({
+    contentPadding: getResponsiveValue(width, SPACING.lg, SPACING.xl * 2, SPACING.xl * 4),
+    maxWidth: isDesktop ? 800 : '100%',
+    logoSize: getResponsiveValue(width, 80, 100, 120),
+    titleSize: getResponsiveValue(width, FONT_SIZES.xxxl, FONT_SIZES.xxxl + 4, FONT_SIZES.xxxl + 8),
+    subtitleSize: getResponsiveValue(width, FONT_SIZES.md, FONT_SIZES.lg, FONT_SIZES.xl),
+  }), [width, isDesktop]);
+
+  // Optimize handleInputChange with useCallback
+  const handleInputChange = useCallback((field, value) => {
     setFormData(prev => ({
       ...prev,
       [field]: value,
     }));
 
     // Clear error when user starts typing
-    if (errors[field]) {
-      setErrors(prev => ({
-        ...prev,
-        [field]: null,
-      }));
-    }
-  };
+    setErrors(prev => {
+      if (prev[field]) {
+        const newErrors = { ...prev };
+        delete newErrors[field];
+        return newErrors;
+      }
+      return prev;
+    });
+  }, []);
 
   const handleRegister = async () => {
     
@@ -517,21 +540,56 @@ const RegisterScreen = ({ navigation }) => {
         style={styles.keyboardView}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingHorizontal: responsiveStyles.contentPadding,
+              maxWidth: responsiveStyles.maxWidth,
+              alignSelf: 'center',
+              width: '100%',
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}
           <View style={styles.header}>
-            <View style={styles.logoContainer}>
+            <View
+              style={[
+                styles.logoContainer,
+                {
+                  width: responsiveStyles.logoSize,
+                  height: responsiveStyles.logoSize,
+                  borderRadius: responsiveStyles.logoSize / 2,
+                },
+              ]}
+            >
               <Image
                 source={require('../../assets/logo.jpeg')}
                 style={styles.logoImage}
                 resizeMode="cover"
               />
             </View>
-            <Text style={styles.title}>Create Account</Text>
-            <Text style={styles.subtitle}>Join QuickChat today</Text>
+            <Text
+              style={[
+                styles.title,
+                {
+                  fontSize: responsiveStyles.titleSize,
+                },
+              ]}
+            >
+              Create Account
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                {
+                  fontSize: responsiveStyles.subtitleSize,
+                },
+              ]}
+            >
+              Join QuickChat today
+            </Text>
           </View>
 
           {/* Multi-Step Form */}
@@ -665,7 +723,6 @@ const RegisterScreen = ({ navigation }) => {
                   }
                   value={selectedState?.value}
                   onSelect={option => {
-                    console.log('🔍 State onSelect called with:', option);
                     setSelectedState(option);
                     setSelectedCity(null);
                     handleInputChange('place', {
@@ -674,38 +731,8 @@ const RegisterScreen = ({ navigation }) => {
                       city: '',
                       village: '',
                     });
-                    console.log(
-                      '🔍 State selection complete, selectedState should be:',
-                      option,
-                    );
                   }}
-                  options={
-                    selectedCountry
-                      ? (() => {
-                          console.log('🔍 Generating state options...');
-                          console.log('🔍 selectedCountry:', selectedCountry);
-                          const stateOptions = getStatesForCountry(
-                            selectedCountry.value,
-                          );
-                          console.log(
-                            '🔍 State options for',
-                            selectedCountry.value,
-                            ':',
-                            stateOptions.length,
-                          );
-                          console.log(
-                            '🔍 First 3 state options:',
-                            stateOptions.slice(0, 3),
-                          );
-                          return stateOptions;
-                        })()
-                      : (() => {
-                          console.log(
-                            '🔍 No selectedCountry, returning empty array',
-                          );
-                          return [];
-                        })()
-                  }
+                  options={stateOptions}
                   error={errors.state}
                   disabled={!selectedCountry}
                   leftIcon={
@@ -721,7 +748,6 @@ const RegisterScreen = ({ navigation }) => {
                   }
                   value={selectedCity?.value}
                   onSelect={option => {
-                    console.log('🔍 City onSelect called with:', option);
                     setSelectedCity(option);
                     handleInputChange('place', {
                       ...formData.place,
@@ -729,30 +755,7 @@ const RegisterScreen = ({ navigation }) => {
                       village: '',
                     });
                   }}
-                  options={
-                    selectedState && selectedCountry
-                      ? (() => {
-                          console.log(
-                            '🔍 Getting cities for:',
-                            selectedCountry.value,
-                            selectedState.value,
-                          );
-                          console.log(
-                            '🔍 selectedState object:',
-                            selectedState,
-                          );
-                          const cityOptions = getCitiesForState(
-                            selectedCountry.value,
-                            selectedState.value,
-                          );
-                          console.log(
-                            '🔍 City options found:',
-                            cityOptions.length,
-                          );
-                          return cityOptions;
-                        })()
-                      : []
-                  }
+                  options={cityOptions}
                   error={errors.city}
                   disabled={!selectedState}
                   leftIcon={
@@ -788,11 +791,14 @@ const RegisterScreen = ({ navigation }) => {
                   value={formData.profession}
                   onChangeText={value => handleInputChange('profession', value)}
                   error={errors.profession}
-                  autoCapitalize="words" // Auto-capitalize each word
+                  autoCapitalize="words"
                   leftIcon={
                     <VectorIcon name="briefcase" size={18} color="#666" />
                   }
                 />
+                <Text style={styles.helperText}>
+                  💡 Enter your main profession or occupation
+                </Text>
 
                 <Input
                   label="Education (Optional)"
@@ -800,11 +806,14 @@ const RegisterScreen = ({ navigation }) => {
                   value={formData.education}
                   onChangeText={value => handleInputChange('education', value)}
                   error={errors.education}
-                  autoCapitalize="words" // Auto-capitalize each word
+                  autoCapitalize="words"
                   leftIcon={
                     <VectorIcon name="briefcase" size={18} color="#666" />
                   }
                 />
+                <Text style={styles.helperText}>
+                  💡 Your highest qualification or degree
+                </Text>
 
                 <Input
                   label="Skills & Hobbies *"
@@ -814,10 +823,13 @@ const RegisterScreen = ({ navigation }) => {
                     handleInputChange('hobbiesSkills', value)
                   }
                   error={errors.hobbiesSkills}
-                  autoCapitalize="words" // Auto-capitalize each word
+                  autoCapitalize="words"
                   multiline
                   numberOfLines={3}
                 />
+                <Text style={styles.helperText}>
+                  💡 Separate with commas: Cooking, Yoga, Photography, Counseling
+                </Text>
 
                 <Input
                   label="Languages Known *"
@@ -827,8 +839,11 @@ const RegisterScreen = ({ navigation }) => {
                     handleInputChange('languagesKnown', value)
                   }
                   error={errors.languagesKnown}
-                  autoCapitalize="words" // Auto-capitalize each language name
+                  autoCapitalize="words"
                 />
+                <Text style={styles.helperText}>
+                  💡 Separate with commas: English, Hindi, Tamil, Telugu
+                </Text>
               </View>
             )}
 
@@ -1068,13 +1083,14 @@ const RegisterScreen = ({ navigation }) => {
                   title="Previous"
                   onPress={() => setCurrentStep(currentStep - 1)}
                   variant="outline"
+                  size="small"
                   style={styles.prevButton}
                 />
               )}
 
               {currentStep <= 4 ? (
                 <Button
-                  title={`Next (Step ${currentStep}/5)`}
+                  title={`Next`}
                   onPress={() => {
                     console.log(
                       '🔍 Next button pressed, current step:',
@@ -1198,19 +1214,17 @@ const RegisterScreen = ({ navigation }) => {
                     setErrors({});
                     setCurrentStep(currentStep + 1);
                   }}
+                  size="small"
                   style={styles.nextButton}
                 />
               ) : (
                 <Button
-                  title={`Create Account (Step ${currentStep}/5)`}
+                  title="Create Account"
                   onPress={() => {
-                    console.log(
-                      '🔍 Create Account pressed, current step:',
-                      currentStep,
-                    );
                     handleRegister();
                   }}
-                  loading={isSubmitting} // Use local loading state instead of global
+                  loading={isSubmitting}
+                  size="medium"
                   style={styles.registerButton}
                 />
               )}
@@ -1373,20 +1387,31 @@ const styles = StyleSheet.create({
     color: '#1C1E21',
     marginBottom: SPACING.sm,
   },
+  helperText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#6B7280',
+    marginTop: -SPACING.md,
+    marginBottom: SPACING.md,
+    marginLeft: SPACING.xs,
+    fontStyle: 'italic',
+  },
 
   // Gender Selection
   genderContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
   },
   genderOption: {
     flex: 1,
+    minWidth: 100,
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.sm,
     borderWidth: 1,
     borderColor: '#E4E6EB',
     borderRadius: BORDER_RADIUS.md,
     marginHorizontal: SPACING.xs,
+    marginVertical: SPACING.xs,
     alignItems: 'center',
   },
   genderSelected: {
@@ -1406,15 +1431,18 @@ const styles = StyleSheet.create({
   consultationModes: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
   },
   modeOption: {
     flex: 1,
+    minWidth: 100,
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.sm,
     borderWidth: 1,
     borderColor: '#E4E6EB',
     borderRadius: BORDER_RADIUS.md,
     marginHorizontal: SPACING.xs,
+    marginVertical: SPACING.xs,
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'center',
@@ -1461,21 +1489,29 @@ const styles = StyleSheet.create({
   navigationButtons: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: SPACING.xl,
+    marginTop: SPACING.lg,
+    gap: SPACING.sm,
   },
   prevButton: {
     flex: 1,
-    marginRight: SPACING.md,
+    minWidth: 100,
+    maxWidth: 150,
+    paddingVertical: SPACING.sm,
     borderColor: '#E4E6EB',
     borderWidth: 1,
   },
   nextButton: {
     flex: 1,
-    marginLeft: SPACING.md,
+    minWidth: 100,
+    maxWidth: 150,
+    paddingVertical: SPACING.sm,
     backgroundColor: COLORS.webPrimary[500],
   },
   registerButton: {
-    flex: 1,
+    width: '100%',
+    maxWidth: 300,
+    alignSelf: 'center',
+    paddingVertical: SPACING.sm,
     backgroundColor: COLORS.webPrimary[500],
   },
   termsContainer: {
@@ -1519,6 +1555,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: SPACING.md,
+    flexWrap: 'wrap',
   },
   loginText: {
     fontSize: FONT_SIZES.md,

@@ -130,6 +130,17 @@ export const registerUser = createAsyncThunk(
       dispatch(setUser(user));
 
       console.log('🔍 DEBUG: Registration completed successfully');
+
+      // 🔔 Register FCM token after successful registration
+      try {
+        const firebaseNotificationService = require('../../services/firebaseNotificationService').default;
+        await firebaseNotificationService.registerTokenAfterLogin();
+        console.log('✅ FCM token registered after registration');
+      } catch (fcmError) {
+        console.error('⚠️ Failed to register FCM token (non-critical):', fcmError);
+        // Don't fail registration if FCM registration fails
+      }
+
       return { user, tokens: { accessToken: token, refreshToken } };
     } catch (error) {
       console.log('❌ DEBUG: Registration failed with error:', error);
@@ -186,6 +197,16 @@ export const loginWithPassword = createAsyncThunk(
       dispatch(setUser(user));
 
       console.log('✅ Login successful for user:', user.fullName);
+
+      // 🔔 Register FCM token after successful login
+      try {
+        const firebaseNotificationService = require('../../services/firebaseNotificationService').default;
+        await firebaseNotificationService.registerTokenAfterLogin();
+        console.log('✅ FCM token registered after login');
+      } catch (fcmError) {
+        console.error('⚠️ Failed to register FCM token (non-critical):', fcmError);
+        // Don't fail login if FCM registration fails
+      }
 
       return { user, tokens: { accessToken: token, refreshToken } };
     } catch (error) {
@@ -283,6 +304,16 @@ export const registerGuest = createAsyncThunk(
 
       dispatch(setGuest({ ...guest, token }));
 
+      // 🔔 Register FCM token after successful guest registration
+      try {
+        const firebaseNotificationService = require('../../services/firebaseNotificationService').default;
+        await firebaseNotificationService.registerTokenAfterLogin();
+        console.log('✅ FCM token registered after guest registration');
+      } catch (fcmError) {
+        console.error('⚠️ Failed to register FCM token (non-critical):', fcmError);
+        // Don't fail registration if FCM registration fails
+      }
+
       return { guest: { ...guest, token } };
     } catch (error) {
       const errorMessage = handleApiError(error);
@@ -317,6 +348,16 @@ export const loginGuest = createAsyncThunk(
       await storeAuthTokens({ accessToken: token, token });
 
       dispatch(setGuest({ ...guest, token }));
+
+      // 🔔 Register FCM token after successful guest login
+      try {
+        const firebaseNotificationService = require('../../services/firebaseNotificationService').default;
+        await firebaseNotificationService.registerTokenAfterLogin();
+        console.log('✅ FCM token registered after guest login');
+      } catch (fcmError) {
+        console.error('⚠️ Failed to register FCM token (non-critical):', fcmError);
+        // Don't fail login if FCM registration fails
+      }
 
       return { guest: { ...guest, token } };
     } catch (error) {

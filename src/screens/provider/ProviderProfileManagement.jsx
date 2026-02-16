@@ -769,7 +769,7 @@ const ProviderProfileManagement = ({ navigation }) => {
       </View>
 
       {/* Experience */}
-      <View style={styles.inputContainer}>
+      {/* <View style={styles.inputContainer}>
         <Text style={styles.inputLabel}>{t('providerProfile.experience')}</Text>
         <TextInput
           style={[styles.textInput, styles.textArea]}
@@ -781,7 +781,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           numberOfLines={3}
           textAlignVertical="top"
         />
-      </View>
+      </View> */}
     </View>
   );
 

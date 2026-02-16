@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { scaleFont, Spacing as ResponsiveSpacing, FontSizes as ResponsiveFontSizes } from '../utils/responsive';
 
 // Function to detect if running on emulator
 const isEmulator = () => {

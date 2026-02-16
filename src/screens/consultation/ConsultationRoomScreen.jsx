@@ -264,6 +264,64 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
   }, []);
 
+  // Track when user enters/exits this chat screen for push notification control
+  useEffect(() => {
+    // Emit room-focus when screen is mounted and consultation ID is available
+    if (activeConsultationId) {
+      const socket = chatSocketService.getSocket();
+      if (socket && socket.connected) {
+        socket.emit('consultation:room-focus', {
+          consultationId: activeConsultationId,
+          userId: userId,
+        });
+        console.log(`👁️ MOBILE: Emitted room-focus for consultation ${activeConsultationId}`);
+      }
+    }
+
+    // Setup navigation focus/blur listeners
+    const unsubscribeFocus = navigation.addListener('focus', () => {
+      if (activeConsultationId) {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:room-focus', {
+            consultationId: activeConsultationId,
+            userId: userId,
+          });
+          console.log(`👁️ MOBILE: Screen focused - emitted room-focus for consultation ${activeConsultationId}`);
+        }
+      }
+    });
+
+    const unsubscribeBlur = navigation.addListener('blur', () => {
+      if (activeConsultationId) {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:room-blur', {
+            consultationId: activeConsultationId,
+            userId: userId,
+          });
+          console.log(`👁️ MOBILE: Screen blurred - emitted room-blur for consultation ${activeConsultationId}`);
+        }
+      }
+    });
+
+    // Cleanup: emit room-blur when component unmounts
+    return () => {
+      if (activeConsultationId) {
+        const socket = chatSocketService.getSocket();
+        if (socket && socket.connected) {
+          socket.emit('consultation:room-blur', {
+            consultationId: activeConsultationId,
+            userId: userId,
+          });
+          console.log(`👁️ MOBILE: Component unmounting - emitted room-blur for consultation ${activeConsultationId}`);
+        }
+      }
+      unsubscribeFocus();
+      unsubscribeBlur();
+    };
+  }, [activeConsultationId, navigation, userId]);
+
   // Load existing chat history like web app
   const loadExistingChatHistory = async () => {
     try {

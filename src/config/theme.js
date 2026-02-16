@@ -4,6 +4,7 @@
  */
 
 import { COLORS, SPACING, FONT_SIZES, BORDER_RADIUS } from './constants';
+import { FontSizes, Spacing, scaleFont, scaleWidth } from '../utils/responsive';
 
 // Light Theme (Default)
 export const lightTheme = {
