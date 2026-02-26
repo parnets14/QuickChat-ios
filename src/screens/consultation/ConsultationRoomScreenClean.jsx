@@ -16,6 +16,7 @@ import { useSelector, useDispatch } from 'react-redux';
 // Components
 import VideoCallOverlay from '../../components/call/VideoCallOverlay';
 import CallControls from '../../components/call/CallControls';
+import VideoUpgradeModal from '../../components/call/VideoUpgradeModal';
 import BillingInfo from '../../components/billing/BillingInfo';
 import MessageList from '../../components/chat/MessageList';
 import MessageInput from '../../components/chat/MessageInput';
@@ -106,6 +107,10 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [showCallEndAlert, setShowCallEndAlert] = useState(false);
   const [callEndedBy, setCallEndedBy] = useState('');
+  
+  // Video upgrade modal state
+  const [showVideoUpgradeModal, setShowVideoUpgradeModal] = useState(false);
+  const [videoUpgradeRequestData, setVideoUpgradeRequestData] = useState(null);
 
   // Refs
   const callTimerRef = useRef(null);
@@ -289,35 +294,74 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
 
   const setupWebRTCCallbacks = () => {
     webrtcService.onLocalStream = stream => {
-      console.log('📹 Local stream received:', !!stream);
-      setLocalStream(stream);
+      console.log('📹 CALLBACK: Local stream received:', !!stream);
       if (stream) {
-        showToast('Camera/microphone ready', 'info');
-      }
-    };
-
-    webrtcService.onRemoteStream = stream => {
-      console.log('📹 Remote stream received:', !!stream);
-      
-      // CRITICAL DEBUG: Log detailed stream info
-      if (stream) {
-        console.log('📹 Remote stream details:', {
+        console.log('📹 CALLBACK: Local stream details:', {
           id: stream.id,
           active: stream.active,
           videoTracks: stream.getVideoTracks().length,
           audioTracks: stream.getAudioTracks().length,
-          url: stream.toURL ? stream.toURL() : 'toURL method not available',
+        });
+        
+        // Log video track details
+        const videoTracks = stream.getVideoTracks();
+        videoTracks.forEach((track, index) => {
+          console.log(`📹 CALLBACK: Local video track ${index}:`, {
+            id: track.id,
+            enabled: track.enabled,
+            readyState: track.readyState,
+            muted: track.muted,
+          });
+        });
+        
+        showToast('Camera/microphone ready', 'info');
+      }
+      setLocalStream(stream);
+    };
+
+    // Add mode change callback to update UI when switching to video
+    webrtcService.onModeChange = (newMode) => {
+      console.log('📹 CALLBACK: Mode changed to:', newMode);
+      setCallMode(newMode);
+      if (newMode === 'video') {
+        showToast('Video call started!', 'success');
+      }
+    };
+
+    webrtcService.onRemoteStream = stream => {
+      console.log('📹 CALLBACK: Remote stream received:', !!stream);
+      
+      // CRITICAL DEBUG: Log detailed stream info
+      if (stream) {
+        console.log('📹 CALLBACK: Remote stream details:', {
+          id: stream.id,
+          active: stream.active,
+          videoTracks: stream.getVideoTracks().length,
+          audioTracks: stream.getAudioTracks().length,
+        });
+        
+        // Log video track details
+        const videoTracks = stream.getVideoTracks();
+        videoTracks.forEach((track, index) => {
+          console.log(`📹 CALLBACK: Remote video track ${index}:`, {
+            id: track.id,
+            enabled: track.enabled,
+            readyState: track.readyState,
+            muted: track.muted,
+          });
         });
         
         // Test if stream URL is valid
         try {
           const streamUrl = stream.toURL();
-          console.log('📹 Remote stream URL generated:', streamUrl);
+          console.log('📹 CALLBACK: Remote stream URL generated:', streamUrl);
         } catch (error) {
-          console.error('❌ Error generating remote stream URL:', error);
+          console.error('❌ CALLBACK: Error generating remote stream URL:', error);
         }
+        
+        showToast('Connected to call', 'info');
       } else {
-        console.log('❌ Remote stream is null/undefined');
+        console.log('❌ CALLBACK: Remote stream is null/undefined');
         
         // CRITICAL FIX: Try to force refresh remote stream
         setTimeout(() => {
@@ -327,9 +371,6 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       }
       
       setRemoteStream(stream);
-      if (stream) {
-        showToast('Connected to call', 'info');
-      }
     };
 
     webrtcService.onConnectionStateChange = state => {
@@ -377,6 +418,17 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       console.error('WebRTC Error:', error);
       showToast(error.message || 'Connection error', 'error');
     };
+
+    // Video upgrade request callback
+    webrtcService.onVideoUpgradeRequest = data => {
+      console.log('📹 CLEAN: Video upgrade request received in callback:', data);
+      console.log('📹 CLEAN: Setting modal state...');
+      setVideoUpgradeRequestData(data);
+      setShowVideoUpgradeModal(true);
+      console.log('📹 CLEAN: Modal state set to true');
+    };
+    
+    console.log('✅ WebRTC callbacks setup complete (including video upgrade)');
   };
 
   const setupSocketListeners = () => {
@@ -388,6 +440,15 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
 
     // Listen for messages
     socket.on('consultation:message', message => {
+      console.log('📨 CLIENT: Received message:', {
+        messageId: message._id,
+        sender: message.sender,
+        senderType: typeof message.sender,
+        currentUserId: userId,
+        currentUserIdType: typeof userId,
+        match: message.sender === userId,
+        messageText: message.message?.substring(0, 20),
+      });
       dispatch(addMessage(message));
     });
 
@@ -403,6 +464,9 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
         setIsTyping(false);
       }
     });
+
+    // Note: Video upgrade acceptance/rejection is handled in webrtcService
+    // We just need to update UI state when mode changes via onConnectionStateChange callback
 
     // Listen for consultation end events
     socket.on('consultation:ended', (data) => {
@@ -588,11 +652,39 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   const handleUpgradeToVideo = useCallback(async () => {
     try {
       showToast(t('consultation.upgradingToVideo'), 'info');
-      await webrtcService.upgradeToVideo();
-      setCallMode('video');
-      showToast(t('consultation.upgradedToVideo'), 'info');
+      const success = await webrtcService.requestVideoUpgrade();
+      if (success) {
+        showToast('Video upgrade request sent', 'info');
+      }
     } catch (error) {
       showToast(t('consultation.upgradeToVideoFailed'), 'error');
+    }
+  }, []);
+
+  // Handle video upgrade acceptance
+  const handleAcceptVideoUpgrade = useCallback(async () => {
+    try {
+      setShowVideoUpgradeModal(false);
+      showToast('Accepting video upgrade...', 'info');
+      const success = await webrtcService.acceptVideoUpgrade();
+      if (!success) {
+        showToast('Failed to accept video upgrade', 'error');
+      }
+      // Note: callMode will be updated via onModeChange callback
+    } catch (error) {
+      console.error('❌ Error in handleAcceptVideoUpgrade:', error);
+      showToast('Failed to accept video upgrade', 'error');
+    }
+  }, []);
+
+  // Handle video upgrade rejection
+  const handleRejectVideoUpgrade = useCallback(async () => {
+    try {
+      setShowVideoUpgradeModal(false);
+      await webrtcService.rejectVideoUpgrade();
+      showToast('Video upgrade declined', 'info');
+    } catch (error) {
+      console.error('Error rejecting video upgrade:', error);
     }
   }, []);
 
@@ -884,6 +976,14 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
         iconColor={COLORS.error}
         buttonText={t('common.ok')}
         onClose={handleCallEndAlertClose}
+      />
+
+      {/* Video Upgrade Modal */}
+      <VideoUpgradeModal
+        visible={showVideoUpgradeModal}
+        fromName={videoUpgradeRequestData?.fromName || providerName || clientName || 'Partner'}
+        onAccept={handleAcceptVideoUpgrade}
+        onReject={handleRejectVideoUpgrade}
       />
     </SafeAreaView>
   );

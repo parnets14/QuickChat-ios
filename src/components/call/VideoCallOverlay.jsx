@@ -997,9 +997,18 @@ export default React.memo(VideoCallOverlay, (prevProps, nextProps) => {
   // Return true if props are equal (skip re-render)
   // Return false if props changed (do re-render)
   
+  // CRITICAL FIX: Compare track counts, not just stream IDs
+  // During video upgrade, stream ID stays same but video tracks are added
+  const prevLocalVideoTracks = prevProps.localStream?.getVideoTracks().length || 0;
+  const nextLocalVideoTracks = nextProps.localStream?.getVideoTracks().length || 0;
+  const prevRemoteVideoTracks = prevProps.remoteStream?.getVideoTracks().length || 0;
+  const nextRemoteVideoTracks = nextProps.remoteStream?.getVideoTracks().length || 0;
+  
   const streamsEqual = 
     prevProps.localStream?.id === nextProps.localStream?.id &&
-    prevProps.remoteStream?.id === nextProps.remoteStream?.id;
+    prevLocalVideoTracks === nextLocalVideoTracks &&
+    prevProps.remoteStream?.id === nextProps.remoteStream?.id &&
+    prevRemoteVideoTracks === nextRemoteVideoTracks;
   
   const stateEqual =
     prevProps.connectionState === nextProps.connectionState &&
@@ -1017,6 +1026,8 @@ export default React.memo(VideoCallOverlay, (prevProps, nextProps) => {
       streamsChanged: !streamsEqual,
       stateChanged: !stateEqual,
       participantChanged: !participantEqual,
+      localVideoTracks: `${prevLocalVideoTracks} -> ${nextLocalVideoTracks}`,
+      remoteVideoTracks: `${prevRemoteVideoTracks} -> ${nextRemoteVideoTracks}`,
     });
   }
   

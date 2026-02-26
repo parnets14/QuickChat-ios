@@ -7,13 +7,16 @@ import {
   Animated,
   StatusBar,
   Platform,
+  Image,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import VectorIcon from '../common/VectorIcon';
 import { COLORS, SPACING, FONT_SIZES } from '../../config/constants';
+import { fixImageUrl } from '../../services/api';
 
 const IncomingCallScreen = ({
   callerName,
+  callerPhoto,
   callType = 'video', // 'video' or 'audio'
   onAccept,
   onReject,
@@ -63,11 +66,18 @@ const IncomingCallScreen = ({
       <View style={styles.topSection}>
         <View style={styles.callerInfo}>
           <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-            <View style={styles.avatarLarge}>
-              <Text style={styles.avatarText}>
-                {callerName?.charAt(0)?.toUpperCase() || 'U'}
-              </Text>
-            </View>
+            {callerPhoto ? (
+              <Image
+                source={{ uri: fixImageUrl(callerPhoto) }}
+                style={styles.avatarLarge}
+              />
+            ) : (
+              <View style={styles.avatarLarge}>
+                <Text style={styles.avatarText}>
+                  {callerName?.charAt(0)?.toUpperCase() || 'U'}
+                </Text>
+              </View>
+            )}
           </Animated.View>
           <Text style={styles.callerName}>{callerName}</Text>
           <Text style={styles.callTypeText}>

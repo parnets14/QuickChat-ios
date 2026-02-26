@@ -137,6 +137,9 @@ const ProviderProfileManagement = ({ navigation }) => {
     }
   }, [user]);
 
+  // Check if profile is approved/verified
+  const isProfileVerified = user?.providerVerificationStatus === 'verified';
+
   const handleInputChange = (field, value) => {
     setProfileData(prev => ({ ...prev, [field]: value }));
   };
@@ -682,6 +685,7 @@ const ProviderProfileManagement = ({ navigation }) => {
           style={[
             styles.textInput,
             validationErrors.fullName && styles.inputError,
+            isProfileVerified && styles.disabledInput,
           ]}
           value={profileData.fullName}
           onChangeText={value => {
@@ -692,9 +696,15 @@ const ProviderProfileManagement = ({ navigation }) => {
           }}
           placeholder={t('providerProfile.enterFullName')}
           placeholderTextColor={COLORS.textSecondary}
+          editable={!isProfileVerified}
         />
         {validationErrors.fullName && (
           <Text style={styles.errorText}>{validationErrors.fullName}</Text>
+        )}
+        {isProfileVerified && (
+          <Text style={styles.disabledNote}>
+            This field cannot be edited after profile verification
+          </Text>
         )}
       </View>
 
@@ -1242,17 +1252,28 @@ const ProviderProfileManagement = ({ navigation }) => {
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>{t('providerProfile.professionalDocuments')}</Text>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => setShowDocumentModal(true)}
-        >
-          <VectorIcon name="add" size={20} color={COLORS.primary} />
-        </TouchableOpacity>
+        {!isProfileVerified && (
+          <TouchableOpacity
+            style={styles.addButton}
+            onPress={() => setShowDocumentModal(true)}
+          >
+            <VectorIcon name="add" size={20} color={COLORS.primary} />
+          </TouchableOpacity>
+        )}
       </View>
 
       <Text style={styles.sectionDescription}>
         {t('providerProfile.documentsDescription')}
       </Text>
+
+      {isProfileVerified && (
+        <View style={styles.verifiedBanner}>
+          <VectorIcon name="shield-checkmark" size={16} color="#10B981" />
+          <Text style={styles.verifiedBannerText}>
+            ID proof documents cannot be edited after profile verification
+          </Text>
+        </View>
+      )}
 
       <View style={styles.documentsContainer}>
         {profileData.documents.map((document, index) => (
@@ -1264,12 +1285,14 @@ const ProviderProfileManagement = ({ navigation }) => {
                 {(document.size / 1024 / 1024).toFixed(2)} MB
               </Text>
             </View>
-            <TouchableOpacity
-              style={styles.removeDocumentButton}
-              onPress={() => handleRemoveDocument(index)}
-            >
-              <VectorIcon name="trash" size={20} color={COLORS.error} />
-            </TouchableOpacity>
+            {!isProfileVerified && (
+              <TouchableOpacity
+                style={styles.removeDocumentButton}
+                onPress={() => handleRemoveDocument(index)}
+              >
+                <VectorIcon name="trash" size={20} color={COLORS.error} />
+              </TouchableOpacity>
+            )}
           </View>
         ))}
         {profileData.documents.length === 0 && (
@@ -1609,6 +1632,33 @@ const styles = StyleSheet.create({
     color: '#EF4444',
     marginTop: SPACING.xs,
     marginLeft: SPACING.xs,
+  },
+  disabledInput: {
+    backgroundColor: '#F3F4F6',
+    color: '#9CA3AF',
+    borderColor: '#D1D5DB',
+  },
+  disabledNote: {
+    fontSize: FONT_SIZES.xs,
+    color: '#6B7280',
+    marginTop: SPACING.xs,
+    marginLeft: SPACING.xs,
+    fontStyle: 'italic',
+  },
+  verifiedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#D1FAE5',
+    padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    marginBottom: SPACING.md,
+    gap: SPACING.sm,
+  },
+  verifiedBannerText: {
+    flex: 1,
+    fontSize: FONT_SIZES.sm,
+    color: '#065F46',
+    fontWeight: '500',
   },
   required: {
     color: '#EF4444',

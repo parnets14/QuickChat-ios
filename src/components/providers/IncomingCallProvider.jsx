@@ -209,6 +209,7 @@ const IncomingCallProvider = ({ children }) => {
           <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
             <IncomingCallScreen
               callerName={callData.fromName || callData.clientName || t('provider.unknownCaller')}
+              callerPhoto={callData.fromPhoto || callData.clientPhoto || callData.profilePhoto}
               callType={callData.callType || callData.type || 'video'}
               onAccept={handleAcceptCall}
               onReject={handleRejectCall}

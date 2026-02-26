@@ -226,6 +226,7 @@
     "failedToInitialize": "Failed to initialize consultation",
     "video": "Video",
     "mic": "Mic",
+    "upgradeToVideo": "Video",
     "chat": "Chat",
     "flip": "Flip",
     "end": "End",
@@ -324,7 +325,10 @@
     "preparingAudioCall": "Preparing audio call...",
     "endCallTitle": "End Call?",
     "endCallMessage": "Are you sure you want to end this consultation?",
-    "callEndedBy": "The call has been ended by {{name}}"
+    "callEndedBy": "The call has been ended by {{name}}",
+    "videoUpgradeRequest": "Video Upgrade Request",
+    "wantsToSwitchToVideo": "wants to switch to video call",
+    "decline": "Decline"
   },
   "profile": {
     "profile": "Profile",

@@ -14,6 +14,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   BackHandler,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
@@ -21,6 +22,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import VectorIcon from '../../components/common/VectorIcon';
 import CallEndedModal from '../../components/CallEndedModal';
 import CallCutModal from '../../components/call/CallCutModal';
+import VideoUpgradeModal from '../../components/call/VideoUpgradeModal';
+import { fixImageUrl } from '../../services/api';
 // IncomingCallModal removed - handled by global IncomingCallProvider
 
 // Conditional WebRTC import with fallback
@@ -189,6 +192,13 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
   // Call cut modal state
   const [showCallCutModal, setShowCallCutModal] = useState(false);
   const [callCutData, setCallCutData] = useState(null);
+  
+  // Video upgrade modal state
+  const [showVideoUpgradeModal, setShowVideoUpgradeModal] = useState(false);
+  const [videoUpgradeRequestData, setVideoUpgradeRequestData] = useState(null);
+  
+  // Partner profile photo state
+  const [partnerPhoto, setPartnerPhoto] = useState(null);
 
   // Refs
   const flatListRef = useRef(null);
@@ -263,6 +273,49 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       cleanup();
     };
   }, []);
+  
+  // Debug: Log when video upgrade modal state changes
+  useEffect(() => {
+    console.log('📹 DEBUG: Video upgrade modal state changed:', {
+      showVideoUpgradeModal,
+      hasRequestData: !!videoUpgradeRequestData,
+      requestData: videoUpgradeRequestData,
+    });
+  }, [showVideoUpgradeModal, videoUpgradeRequestData]);
+  
+  // Fetch partner profile photo
+  useEffect(() => {
+    const fetchPartnerPhoto = async () => {
+      if (!providerId) return;
+      
+      try {
+        const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+        if (!tokens) return;
+        
+        const { accessToken } = JSON.parse(tokens);
+        const response = await fetch(
+          `${API_CONFIG.BASE_URL}/users/profile/${providerId}`,
+          {
+            method: 'GET',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+          },
+        );
+        
+        const data = await response.json();
+        if (data.success && data.data && data.data.profilePhoto) {
+          setPartnerPhoto(data.data.profilePhoto);
+          console.log('📷 Partner photo fetched:', data.data.profilePhoto);
+        }
+      } catch (error) {
+        console.error('❌ Error fetching partner photo:', error);
+      }
+    };
+    
+    fetchPartnerPhoto();
+  }, [providerId]);
 
   // Track when user enters/exits this chat screen for push notification control
   useEffect(() => {
@@ -960,6 +1013,51 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         }
       }
     });
+    
+    // Video upgrade request listener (direct backup to webrtcService)
+    socket.on('consultation:video-upgrade-request', data => {
+      console.log('📹 DIRECT LISTENER: Video upgrade request received:', data);
+      console.log('📹 DIRECT LISTENER: Data:', JSON.stringify(data, null, 2));
+      console.log('📹 DIRECT LISTENER: activeConsultationId:', activeConsultationId);
+      console.log('📹 DIRECT LISTENER: consultationId:', consultationId);
+      console.log('📹 DIRECT LISTENER: Match check:', {
+        matchesActive: data.consultationId === activeConsultationId,
+        matchesParam: data.consultationId === consultationId,
+      });
+      
+      if (data.consultationId === activeConsultationId || data.consultationId === consultationId) {
+        console.log('📹 DIRECT LISTENER: Consultation ID matches - showing modal...');
+        console.log('📹 DIRECT LISTENER: Setting state with data:', {
+          fromName: data.fromName,
+          fromPhoto: data.fromPhoto,
+          consultationId: data.consultationId,
+        });
+        setVideoUpgradeRequestData(data);
+        setShowVideoUpgradeModal(true);
+        console.log('📹 DIRECT LISTENER: State updated - modal should show');
+      } else {
+        console.log('📹 DIRECT LISTENER: Consultation ID mismatch - ignoring');
+      }
+    });
+    
+    // Video upgrade accepted listener
+    socket.on('consultation:video-upgrade-accepted', async data => {
+      console.log('📹 DIRECT LISTENER: Video upgrade accepted:', data);
+      if (data.consultationId === activeConsultationId || data.consultationId === consultationId) {
+        console.log('📹 DIRECT LISTENER: Switching to video mode...');
+        setCallMode('video');
+        showNotification('Other party accepted video upgrade!', 'success');
+      }
+    });
+    
+    // Video upgrade rejected listener
+    socket.on('consultation:video-upgrade-rejected', data => {
+      console.log('📹 DIRECT LISTENER: Video upgrade rejected:', data);
+      if (data.consultationId === activeConsultationId || data.consultationId === consultationId) {
+        console.log('📹 DIRECT LISTENER: Video upgrade was declined');
+        showNotification('Video upgrade was declined', 'info');
+      }
+    });
   };
   // Check wallet balance and affordability like web app
   const checkWalletBalance = async () => {
@@ -1032,6 +1130,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
   };
   const setupWebRTCCallbacks = () => {
+    console.log('🔧 Setting up WebRTC callbacks...');
+    
     webrtcService.onLocalStream = stream => {
       setLocalStream(stream);
     };
@@ -1185,6 +1285,16 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       setIsConnecting(false);
       showNotification('Call connection error', 'error');
     };
+
+    webrtcService.onVideoUpgradeRequest = data => {
+      console.log('📹 MOBILE UI: Video upgrade request received in callback:', data);
+      console.log('📹 MOBILE UI: Setting modal state...');
+      setVideoUpgradeRequestData(data);
+      setShowVideoUpgradeModal(true);
+      console.log('📹 MOBILE UI: Modal state set to true');
+    };
+    
+    console.log('✅ WebRTC callbacks setup complete');
   };
   // Initialize WebRTC like web app
   const initializeWebRTC = async (consultationIdOverride = null) => {
@@ -1866,16 +1976,40 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
       });
     }
   };
-  // Upgrade to video like web app
+  // Request video upgrade (sends request to other party)
   const handleUpgradeToVideo = async () => {
     try {
-      const success = await webrtcService.upgradeToVideo();
+      const success = await webrtcService.requestVideoUpgrade();
       if (success) {
-        setCallMode('video');
-        showNotification('Upgraded to video call', 'success');
+        showNotification('Video upgrade request sent', 'info');
       }
     } catch (error) {
-      showNotification('Failed to upgrade to video', 'error');
+      showNotification('Failed to send video upgrade request', 'error');
+    }
+  };
+
+  // Handle video upgrade acceptance
+  const handleAcceptVideoUpgrade = async () => {
+    try {
+      setShowVideoUpgradeModal(false);
+      const success = await webrtcService.acceptVideoUpgrade();
+      if (success) {
+        setCallMode('video');
+        showNotification('Video call started!', 'success');
+      }
+    } catch (error) {
+      showNotification('Failed to accept video upgrade', 'error');
+    }
+  };
+
+  // Handle video upgrade rejection
+  const handleRejectVideoUpgrade = async () => {
+    try {
+      setShowVideoUpgradeModal(false);
+      await webrtcService.rejectVideoUpgrade();
+      showNotification('Video upgrade declined', 'info');
+    } catch (error) {
+      console.error('Error rejecting video upgrade:', error);
     }
   };
   // Toggle controls like web app
@@ -1992,6 +2126,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     const socket = chatSocketService.getSocket();
     if (socket && activeConsultationId) {
       socket.emit('consultation:leave', activeConsultationId);
+      // Remove video upgrade listener
+      socket.off('consultation:video-upgrade-request');
     }
 
     // Don't disconnect socket here - let it stay connected for next call
@@ -2107,11 +2243,18 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
             />
           ) : (
             <View style={styles.noRemoteVideoContainer}>
-              <View style={styles.avatarPlaceholder}>
-                <Text style={styles.avatarText}>
-                  {(providerName || clientName || 'P').charAt(0).toUpperCase()}
-                </Text>
-              </View>
+              {partnerPhoto ? (
+                <Image
+                  source={{ uri: fixImageUrl(partnerPhoto) }}
+                  style={styles.avatarPlaceholder}
+                />
+              ) : (
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarText}>
+                    {(providerName || clientName || 'P').charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              )}
               <Text style={styles.waitingForVideoText}>
                 Waiting for {providerName || clientName || 'Partner'} to join...
               </Text>
@@ -2375,6 +2518,24 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
               />
               <Text style={styles.controlButtonLabel}>{t('consultation.mic')}</Text>
             </TouchableOpacity>
+
+            {/* Video Upgrade Button (audio calls only) - matches web app */}
+            {callMode === 'audio' && connectionState === 'connected' && (
+              <TouchableOpacity
+                style={[
+                  styles.callControlButton,
+                  styles.upgradeButton,
+                ]}
+                onPress={handleUpgradeToVideo}
+              >
+                <VectorIcon
+                  name="videocam"
+                  size={24}
+                  color={COLORS.surface}
+                />
+                <Text style={styles.controlButtonLabel}>{t('consultation.upgradeToVideo')}</Text>
+              </TouchableOpacity>
+            )}
 
             {/* Chat Toggle (show message count if messages exist) - matches web app */}
             {messages.length > 0 && (
@@ -2707,11 +2868,18 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
             <View style={styles.audioCallContent}>
               {/* Avatar Section */}
               <View style={styles.audioAvatarContainer}>
-                <View style={styles.audioAvatar}>
-                  <Text style={styles.audioAvatarText}>
-                    {(providerName || clientName || 'P').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                {partnerPhoto ? (
+                  <Image
+                    source={{ uri: fixImageUrl(partnerPhoto) }}
+                    style={styles.audioAvatar}
+                  />
+                ) : (
+                  <View style={styles.audioAvatar}>
+                    <Text style={styles.audioAvatarText}>
+                      {(providerName || clientName || 'P').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
                 {/* Status Indicator */}
                 <View style={[
                   styles.audioStatusIndicator,
@@ -2879,6 +3047,14 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
             routes: [{ name: 'Tabs', params: { screen: 'Search' } }],
           });
         }}
+      />
+
+      {/* Video Upgrade Modal - Always rendered at root level */}
+      <VideoUpgradeModal
+        visible={showVideoUpgradeModal}
+        fromName={videoUpgradeRequestData?.fromName || providerName || clientName || 'Partner'}
+        onAccept={handleAcceptVideoUpgrade}
+        onReject={handleRejectVideoUpgrade}
       />
     </SafeAreaView>
   );
@@ -3478,6 +3654,12 @@ const styles = StyleSheet.create({
   },
   micButton: {
     // Mic button specific styles if needed
+  },
+  upgradeButton: {
+    backgroundColor: 'rgba(34, 197, 94, 0.9)', // Green for upgrade action
+    borderColor: 'rgba(34, 197, 94, 1)',
+    elevation: 12,
+    shadowOpacity: 0.4,
   },
   chatButton: {
     // Chat button specific styles if needed

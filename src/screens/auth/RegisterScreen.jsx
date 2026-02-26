@@ -75,6 +75,7 @@ const RegisterScreen = ({ navigation }) => {
     gender: '',
     place: {
       village: '',
+      town: '',
       city: '',
       state: '',
       country: 'India',
@@ -88,6 +89,7 @@ const RegisterScreen = ({ navigation }) => {
     bio: '',
 
     // Service Provider Details
+    serviceCategories: [],
     consultationModes: {
       chat: true,
       audio: true,
@@ -103,6 +105,7 @@ const RegisterScreen = ({ navigation }) => {
     profilePhoto: null,
     aadharDocument: null,
     portfolioMedia: [],
+    portfolioLinks: [],
 
     // Bank Details
     bankDetails: {
@@ -241,6 +244,11 @@ const RegisterScreen = ({ navigation }) => {
         value: formData.languagesKnown,
         label: 'Languages Known',
       },
+      bio: {
+        type: 'required',
+        value: formData.bio,
+        label: 'Bio',
+      },
       aadharNumber: {
         type: 'required',
         value: formData.aadharNumber,
@@ -294,6 +302,7 @@ const RegisterScreen = ({ navigation }) => {
         profession: 'Profession',
         hobbiesSkills: 'Skills & Hobbies',
         languagesKnown: 'Languages Known',
+        bio: 'Bio',
         aadharNumber: 'Aadhar Number',
         accountNumber: 'Account Number',
         ifscCode: 'IFSC Code',
@@ -469,6 +478,9 @@ const RegisterScreen = ({ navigation }) => {
             back: '', // Not required
           },
           portfolioMedia: portfolioMediaUrls,
+          portfolioLinks: formData.portfolioLinks.filter(
+            link => link && link.trim() !== '',
+          ),
 
           // Bank Details
           bankDetails: formData.bankDetails,
@@ -776,6 +788,7 @@ const RegisterScreen = ({ navigation }) => {
                     handleInputChange('place', {
                       ...formData.place,
                       village: value,
+                      town: value,
                     })
                   }
                   error={errors.village}
@@ -853,7 +866,7 @@ const RegisterScreen = ({ navigation }) => {
                 <Text style={styles.stepTitle}>Service Details</Text>
 
                 <Input
-                  label="Bio (Optional)"
+                  label="Bio *"
                   placeholder="Tell us about yourself and your expertise..."
                   value={formData.bio}
                   onChangeText={value => handleInputChange('bio', value)}
@@ -862,6 +875,9 @@ const RegisterScreen = ({ navigation }) => {
                   multiline
                   numberOfLines={4}
                 />
+                <Text style={styles.helperText}>
+                  💡 Describe your expertise, experience, and what makes you unique
+                </Text>
 
                 <View style={styles.inputContainer}>
                   <Text style={styles.inputLabel}>Consultation Modes</Text>
@@ -983,6 +999,53 @@ const RegisterScreen = ({ navigation }) => {
                   multiple={true}
                   accept="image/*,video/*"
                 />
+
+                <View style={styles.inputContainer}>
+                  <Text style={styles.inputLabel}>Portfolio Links (Optional)</Text>
+                  <Text style={styles.portfolioHelperText}>
+                    💡 Add links to your online portfolio, website, or social media
+                  </Text>
+                  {formData.portfolioLinks.map((link, index) => (
+                    <View key={index} style={styles.portfolioLinkRow}>
+                      <View style={styles.portfolioLinkInput}>
+                        <Input
+                          placeholder="https://example.com/portfolio"
+                          value={link}
+                          onChangeText={value => {
+                            const newLinks = [...formData.portfolioLinks];
+                            newLinks[index] = value;
+                            handleInputChange('portfolioLinks', newLinks);
+                          }}
+                          keyboardType="url"
+                          autoCapitalize="none"
+                        />
+                      </View>
+                      <TouchableOpacity
+                        style={styles.removeButton}
+                        onPress={() => {
+                          const newLinks = formData.portfolioLinks.filter(
+                            (_, i) => i !== index,
+                          );
+                          handleInputChange('portfolioLinks', newLinks);
+                        }}
+                      >
+                        <VectorIcon name="close" size={20} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                  <TouchableOpacity
+                    style={styles.addButton}
+                    onPress={() => {
+                      handleInputChange('portfolioLinks', [
+                        ...formData.portfolioLinks,
+                        '',
+                      ]);
+                    }}
+                  >
+                    <VectorIcon name="add-circle" size={22} color={COLORS.primary} />
+                    <Text style={styles.addButtonText}>Add Portfolio Link</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
 
@@ -1161,8 +1224,14 @@ const RegisterScreen = ({ navigation }) => {
                         },
                       });
                     } else if (currentStep === 3) {
-                      // Step 3: Service Details (Bio is optional, no validation needed)
-                      stepValidation = { isValid: true, errors: {} };
+                      // Step 3: Service Details - Bio is now required
+                      stepValidation = validateForm({
+                        bio: {
+                          type: 'required',
+                          value: formData.bio,
+                          label: 'Bio',
+                        },
+                      });
                     } else if (currentStep === 4) {
                       // Step 4: Documents
                       stepValidation = validateForm({
@@ -1190,6 +1259,7 @@ const RegisterScreen = ({ navigation }) => {
                         profession: 'Profession',
                         hobbiesSkills: 'Skills & Hobbies',
                         languagesKnown: 'Languages Known',
+                        bio: 'Bio',
                         aadharNumber: 'Aadhar Number',
                       };
 
@@ -1302,6 +1372,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.xl,
+    paddingBottom: SPACING.xl * 2, // Extra padding at bottom to prevent button cutoff
   },
   header: {
     alignItems: 'center',
@@ -1490,6 +1561,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: SPACING.lg,
+    marginBottom: SPACING.lg, // Add bottom margin
     gap: SPACING.sm,
   },
   prevButton: {
@@ -1508,10 +1580,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.webPrimary[500],
   },
   registerButton: {
-    width: '100%',
-    maxWidth: 300,
-    alignSelf: 'center',
-    paddingVertical: SPACING.sm,
+    alignSelf: 'flex-end',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
     backgroundColor: COLORS.webPrimary[500],
   },
   termsContainer: {
@@ -1565,6 +1636,53 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     color: COLORS.primary,
     fontWeight: '600',
+  },
+
+  // Portfolio Links
+  portfolioHelperText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#6B7280',
+    marginBottom: SPACING.md,
+    marginLeft: SPACING.xs,
+    fontStyle: 'italic',
+  },
+  portfolioLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: SPACING.md,
+  },
+  portfolioLinkInput: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  removeButton: {
+    padding: SPACING.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#EF4444',
+    borderRadius: BORDER_RADIUS.md,
+    width: 40,
+    height: 40,
+    marginTop: 4,
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    borderWidth: 2,
+    borderColor: COLORS.primary,
+    borderRadius: BORDER_RADIUS.md,
+    borderStyle: 'dashed',
+    marginTop: SPACING.sm,
+    backgroundColor: '#F0F9FF',
+  },
+  addButtonText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.primary,
+    fontWeight: '600',
+    marginLeft: SPACING.sm,
   },
 });
 

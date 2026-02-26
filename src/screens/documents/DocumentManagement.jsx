@@ -25,6 +25,7 @@ import VectorIcon from '../../components/common/VectorIcon';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { API_BASE_URL } from '../../config/api';
+import { fixImageUrl } from '../../services/api';
 import { useTranslation } from 'react-i18next';
 
 const DocumentManagement = ({ navigation }) => {
@@ -37,6 +38,9 @@ const DocumentManagement = ({ navigation }) => {
   const [showDocumentModal, setShowDocumentModal] = useState(false);
   const [selectedUploadType, setSelectedUploadType] = useState(null);
   const [selectedDocument, setSelectedDocument] = useState(null);
+
+  // Check if profile is verified
+  const isProfileVerified = user?.providerVerificationStatus === 'verified';
 
   // Get the access token
   const getAccessToken = () => {
@@ -161,22 +165,18 @@ const DocumentManagement = ({ navigation }) => {
 
       const result = await response.json();
       if (result.success) {
-        // Fix URLs: replace localhost with the actual IP from API_BASE_URL and handle file:// URLs
+        // Store documents as-is - fixImageUrl will handle URL formatting when displaying
         const documentsWithFixedUrls = (result.data.documents || []).map(
           doc => {
             let fixedUrl = doc.url;
-
+            console.log("Original document URL==>", fixedUrl);
+            
             // Skip file:// URLs (local cache) - they should be replaced with server URLs
             if (fixedUrl && fixedUrl.startsWith('file://')) {
               console.log('⚠️ Skipping file:// URL:', fixedUrl);
               fixedUrl = null; // This will show placeholder instead
-            } else if (fixedUrl) {
-              // Fix localhost URLs
-              fixedUrl = fixedUrl.replace(
-                'https://quickchatindia.com',
-                API_BASE_URL.replace('/api', ''),
-              );
             }
+            // Don't modify URLs here - let fixImageUrl handle it when displaying
 
             return {
               ...doc,
@@ -756,7 +756,7 @@ const DocumentManagement = ({ navigation }) => {
                 >
                   {isImageFile(document.url) ? (
                     <Image
-                      source={{ uri: document.url }}
+                      source={{ uri: fixImageUrl(document.url) }}
                       style={styles.documentCardImage}
                       resizeMode="cover"
                     />
@@ -808,13 +808,22 @@ const DocumentManagement = ({ navigation }) => {
                     <Text style={styles.actionBtnText}>{t('documents.view')}</Text>
                   </TouchableOpacity>
 
-                  <TouchableOpacity
-                    style={[styles.actionBtn, styles.editBtn]}
-                    onPress={() => handleUpdateDocument(document)}
-                  >
-                    <VectorIcon name="create" size={18} color="#FFFFFF" />
-                    <Text style={styles.actionBtnText}>{t('common.edit')}</Text>
-                  </TouchableOpacity>
+                  {!(isProfileVerified && document.type === 'id') && (
+                    <TouchableOpacity
+                      style={[styles.actionBtn, styles.editBtn]}
+                      onPress={() => handleUpdateDocument(document)}
+                    >
+                      <VectorIcon name="create" size={18} color="#FFFFFF" />
+                      <Text style={styles.actionBtnText}>{t('common.edit')}</Text>
+                    </TouchableOpacity>
+                  )}
+                  
+                  {isProfileVerified && document.type === 'id' && (
+                    <View style={[styles.actionBtn, styles.disabledBtn]}>
+                      <VectorIcon name="lock-closed" size={18} color="#9CA3AF" />
+                      <Text style={styles.disabledBtnText}>{t('common.edit')}</Text>
+                    </View>
+                  )}
                 </View>
               </View>
             );
@@ -872,7 +881,7 @@ const DocumentManagement = ({ navigation }) => {
                 <View style={styles.modalPreview}>
                   {isImageFile(selectedDocument.url) ? (
                     <Image
-                      source={{ uri: selectedDocument.url }}
+                      source={{ uri: fixImageUrl(selectedDocument.url) }}
                       style={styles.modalImage}
                       resizeMode="contain"
                     />
@@ -943,27 +952,38 @@ const DocumentManagement = ({ navigation }) => {
 
               {/* Action Buttons - Fixed at Bottom */}
               <View style={styles.modalActions}>
-                <TouchableOpacity
-                  style={[styles.modalActionButton, styles.updateButton]}
-                  onPress={() => {
-                    setShowDocumentModal(false);
-                    handleUpdateDocument(selectedDocument);
-                  }}
-                >
-                  <VectorIcon name="create" size={20} color="#FFFFFF" />
-                  <Text style={styles.modalActionButtonText}>{t('documents.update')}</Text>
-                </TouchableOpacity>
+                {!(isProfileVerified && selectedDocument.type === 'id') ? (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.modalActionButton, styles.updateButton]}
+                      onPress={() => {
+                        setShowDocumentModal(false);
+                        handleUpdateDocument(selectedDocument);
+                      }}
+                    >
+                      <VectorIcon name="create" size={20} color="#FFFFFF" />
+                      <Text style={styles.modalActionButtonText}>{t('documents.update')}</Text>
+                    </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[styles.modalActionButton, styles.deleteButton]}
-                  onPress={() => {
-                    setShowDocumentModal(false);
-                    handleDeleteDocument(selectedDocument);
-                  }}
-                >
-                  <VectorIcon name="trash" size={20} color="#FFFFFF" />
-                  <Text style={styles.modalActionButtonText}>{t('common.delete')}</Text>
-                </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.modalActionButton, styles.deleteButton]}
+                      onPress={() => {
+                        setShowDocumentModal(false);
+                        handleDeleteDocument(selectedDocument);
+                      }}
+                    >
+                      <VectorIcon name="trash" size={20} color="#FFFFFF" />
+                      <Text style={styles.modalActionButtonText}>{t('common.delete')}</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <View style={styles.verifiedLockBanner}>
+                    <VectorIcon name="shield-checkmark" size={20} color="#10B981" />
+                    <Text style={styles.verifiedLockText}>
+                    {selectedDocument.status.toUpperCase()}
+                    </Text>
+                  </View>
+                )}
               </View>
             </>
           )}
@@ -1233,6 +1253,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FF9800',
     borderBottomRightRadius: 16,
   },
+  disabledBtn: {
+    backgroundColor: '#E5E7EB',
+    borderBottomRightRadius: 16,
+  },
+  disabledBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#9CA3AF',
+  },
   actionBtnText: {
     fontSize: 14,
     fontWeight: '600',
@@ -1401,6 +1430,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  verifiedLockBanner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#D1FAE5',
+    paddingVertical: SPACING.md,
+    borderRadius: 12,
+    gap: SPACING.sm,
+  },
+  verifiedLockText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#065F46',
   },
 });
 

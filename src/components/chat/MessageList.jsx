@@ -50,7 +50,7 @@ const MessageList = ({
     return (
       <MessageBubble
         message={item}
-        isOwnMessage={isOwnMessage}
+        isUser={isOwnMessage}
         showAvatar={showAvatar}
         showName={showName}
         onPress={() => onMessagePress?.(item)}

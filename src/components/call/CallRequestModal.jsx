@@ -18,7 +18,7 @@ import {
   FONT_SIZES,
   BORDER_RADIUS,
 } from '../../config/constants';
-import api from '../../services/api';
+import api, { fixImageUrl } from '../../services/api';
 import chatSocketService from '../../services/chatSocket';
 
 // Ensure all required colors are defined with fallbacks
@@ -372,26 +372,36 @@ const CallRequestModal = ({
               styles.avatarContainer,
               isSmallScreen && styles.avatarContainerSmall
             ]}>
-              {provider?.profilePhoto ? (
-                <Image
-                  source={{ uri: provider.profilePhoto }}
-                  style={[
-                    styles.avatar,
-                    isSmallScreen && styles.avatarSmall
-                  ]}
-                />
-              ) : (
-                <View style={[
-                  styles.avatarPlaceholder,
-                  isSmallScreen && styles.avatarPlaceholderSmall
-                ]}>
-                  <VectorIcon
-                    name="person"
-                    size={isSmallScreen ? 32 : 40}
-                    color={safeColors.surface}
+              {(() => {
+                const validImageUrl = fixImageUrl(provider?.profilePhoto);
+                return validImageUrl ? (
+                  <Image
+                    source={{ uri: validImageUrl }}
+                    style={[
+                      styles.avatar,
+                      isSmallScreen && styles.avatarSmall
+                    ]}
+                    onError={(error) => {
+                      console.log('❌ Image failed to load in CallRequestModal:', {
+                        url: validImageUrl,
+                        error: error.nativeEvent.error,
+                        provider: safeProviderName,
+                      });
+                    }}
                   />
-                </View>
-              )}
+                ) : (
+                  <View style={[
+                    styles.avatarPlaceholder,
+                    isSmallScreen && styles.avatarPlaceholderSmall
+                  ]}>
+                    <VectorIcon
+                      name="person"
+                      size={isSmallScreen ? 32 : 40}
+                      color={safeColors.surface}
+                    />
+                  </View>
+                );
+              })()}
             </View>
 
             <Text style={[

@@ -9,6 +9,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +27,7 @@ import MessageBubble from '../../components/chat/MessageBubble';
 import ChatInput from '../../components/chat/ChatInput';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import CallRequestModal from '../../components/call/CallRequestModal';
+import { fixImageUrl } from '../../services/api';
 import {
   getChatHistory,
   markMessagesAsRead,
@@ -72,6 +74,7 @@ const ChatRoomScreen = () => {
   const [otherUserTyping, setOtherUserTyping] = useState(false);
   const [isOnline, setIsOnline] = useState(false); // Start with offline, will be updated
   const [initialLoad, setInitialLoad] = useState(true); // Track initial load to prevent double loading
+  const [providerPhoto, setProviderPhoto] = useState(null); // Store provider profile photo
 
   // Call modal state (like SearchScreen)
   const [showCallModal, setShowCallModal] = useState(false);
@@ -265,6 +268,12 @@ const ChatRoomScreen = () => {
         });
         
         setIsOnline(providerIsOnline);
+        
+        // Store provider profile photo
+        if (providerData.profilePhoto) {
+          setProviderPhoto(providerData.profilePhoto);
+          console.log('📱 ChatRoom: Provider photo stored:', providerData.profilePhoto);
+        }
       } else {
         console.log('⚠️ ChatRoom: Failed to fetch provider status, defaulting to offline');
         setIsOnline(false);
@@ -1145,27 +1154,34 @@ const ChatRoomScreen = () => {
               });
             }}
           >
-            <View
-              style={[
-                styles.headerAvatar,
-                { backgroundColor: getAvatarColor(name) },
-              ]}
-            >
-              <Text style={styles.headerAvatarText}>{name.charAt(0)}</Text>
-              {/* Online/Blocked indicator */}
+            {providerPhoto ? (
+              <Image
+                source={{ uri: fixImageUrl(providerPhoto) }}
+                style={[styles.headerAvatar, styles.headerAvatarImage]}
+              />
+            ) : (
               <View
                 style={[
-                  styles.onlineIndicator,
-                  { 
-                    backgroundColor: isBlocked 
-                      ? '#FF6B6B' // Red for blocked
-                      : isOnline 
-                        ? '#4CAF50' // Green for online
-                        : '#9E9E9E' // Gray for offline
-                  },
+                  styles.headerAvatar,
+                  { backgroundColor: getAvatarColor(name) },
                 ]}
-              />
-            </View>
+              >
+                <Text style={styles.headerAvatarText}>{name.charAt(0)}</Text>
+              </View>
+            )}
+            {/* Online/Blocked indicator - positioned absolutely over avatar */}
+            <View
+              style={[
+                styles.onlineIndicator,
+                { 
+                  backgroundColor: isBlocked 
+                    ? '#FF6B6B' // Red for blocked
+                    : isOnline 
+                      ? '#4CAF50' // Green for online
+                      : '#9E9E9E' // Gray for offline
+                },
+              ]}
+            />
 
             <View style={styles.headerText}>
               <Text style={styles.headerName} numberOfLines={1}>
@@ -1411,6 +1427,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: SPACING.sm,
     position: 'relative',
+  },
+  headerAvatarImage: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
   },
   headerAvatarText: {
     fontSize: FONT_SIZES.md,

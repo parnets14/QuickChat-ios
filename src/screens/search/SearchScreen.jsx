@@ -1063,6 +1063,7 @@ const SearchScreen = ({ route, navigation }) => {
         renderItem={renderProviderCard}
         keyExtractor={item => item._id}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContainer}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1669,6 +1670,9 @@ const styles = StyleSheet.create({
   },
   clearSearchButton: {
     marginTop: SPACING.md,
+  },
+  listContainer: {
+    paddingBottom: 80, // Add padding to prevent overlap with tab bar
   },
 });
 
