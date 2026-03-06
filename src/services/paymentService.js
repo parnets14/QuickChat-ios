@@ -6,47 +6,96 @@ class PaymentService {
     this.isProcessing = false;
   }
 
-  // Add money to wallet using earnings service (matching web app)
-  async addMoneyToWallet(amount, userId) {
+  // Add money to wallet using PhonePe payment gateway
+  async addMoneyToWallet(amount, userId, username, mobile) {
     if (this.isProcessing) {
       throw new Error('Payment already in progress');
     }
 
     try {
       this.isProcessing = true;
-      console.log('💳 Initiating wallet recharge:', { amount, userId });
+      console.log('💳 Initiating PhonePe payment:', { amount, userId, username, mobile });
 
       // Validate amount
-      if (amount < 100) {
-        throw new Error('Minimum recharge amount is ₹100');
+      if (amount < 1) {
+        throw new Error('Minimum recharge amount is ₹1');
       }
-      if (amount > 50000) {
-        throw new Error('Maximum recharge amount is ₹50,000');
+      if (amount > 100000) {
+        throw new Error('Maximum recharge amount is ₹1,00,000');
       }
 
-      // Use earnings service endpoint (same as web app)
-      const response = await api.post('/earnings/add-money', {
+      // Get the auth token
+      const token = api.defaults.headers.common.Authorization?.replace('Bearer ', '');
+
+      // Initiate PhonePe payment (same as web app)
+      const response = await api.post('/phonepe/addpaymentphonepay', {
+        userId: userId,
+        username: username || 'Mobile User',
+        Mobile: mobile || '9999999999',
+        orderId: `WALLET_${Date.now()}`,
         amount: parseFloat(amount),
-        description: 'Mobile Wallet Recharge',
+        platform: 'mobile', // Indicate this is from mobile app
+        config: JSON.stringify({
+          method: 'post',
+          url: `${api.defaults.baseURL}/earnings/add-money`,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          data: {
+            userId: userId,
+            amount: parseFloat(amount),
+            description: 'Wallet Recharge via PhonePe',
+          },
+        }),
       });
 
-      if (response.data.success) {
-        console.log('✅ Money added to wallet successfully');
+      console.log('📡 PhonePe response:', response.data);
+
+      if (response.data.url && response.data.url.url) {
+        console.log('✅ PhonePe payment URL generated');
         return {
           success: true,
-          message: `₹${amount} added to wallet successfully!`,
-          newBalance: response.data.data.newBalance,
+          paymentUrl: response.data.url.url,
+          transactionId: response.data.id,
+          message: 'Payment initiated successfully',
         };
       } else {
         throw new Error(
-          response.data.message || 'Failed to add money to wallet',
+          response.data.error || 'Failed to initiate PhonePe payment',
         );
       }
     } catch (error) {
-      console.error('❌ Payment error:', error);
+      console.error('❌ PhonePe payment error:', error);
       throw error;
     } finally {
       this.isProcessing = false;
+    }
+  }
+
+  // Check PhonePe payment status
+  async checkPaymentStatus(transactionId, userId) {
+    try {
+      console.log('🔍 Checking payment status:', { transactionId, userId });
+
+      const response = await api.get(
+        `/phonepe/checkPayment/${transactionId}/${userId}`,
+      );
+
+      console.log('📊 Payment status response:', response.data);
+
+      if (response.data.success) {
+        return {
+          success: true,
+          status: response.data.success.status,
+          data: response.data.success,
+        };
+      } else {
+        throw new Error('Failed to check payment status');
+      }
+    } catch (error) {
+      console.error('❌ Error checking payment status:', error);
+      throw error;
     }
   }
 

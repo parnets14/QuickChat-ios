@@ -826,7 +826,25 @@
     "noEarnings": "No earnings yet",
     "startEarning": "Start Earning",
     "pendingPayments": "Pending Payments",
-    "completedPayments": "Completed Payments"
+    "completedPayments": "Completed Payments",
+    "enterAmount": "Enter amount to add",
+    "amountTooHigh": "Amount Too High",
+    "maxAmount100k": "Maximum amount is ₹1,00,000",
+    "paymentInitiationFailed": "Failed to initiate payment. Please try again.",
+    "failedToOpenPaymentPage": "Failed to open payment page. Please check your internet connection.",
+    "paymentInProgress": "Payment in Progress",
+    "checkPaymentStatusMessage": "Please complete the payment in the browser. Click 'Check Status' when done.",
+    "checkStatus": "Check Status",
+    "paymentSuccessful": "Payment completed successfully! ₹{{amount}} has been added to your wallet.",
+    "paymentFailed": "Payment failed. Please try again or contact support.",
+    "paymentPending": "Payment Pending",
+    "paymentTakingLonger": "Payment is taking longer than expected. Your wallet will be updated once the payment is confirmed. Please check your transaction history.",
+    "failedToCheckPaymentStatus": "Failed to check payment status. Please check your transaction history or contact support.",
+    "processingPayment": "Processing payment...",
+    "completed": "Completed",
+    "pending": "Pending",
+    "failed": "Failed",
+    "inProgress": "In Progress"
   },
   "settings": {
     "settings": "Settings",
@@ -1272,5 +1290,7 @@
     "bn": "বাংলা",
     "mr": "मराठी"
   }
+
+  
 
 }

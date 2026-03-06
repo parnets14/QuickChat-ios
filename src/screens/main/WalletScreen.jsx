@@ -11,9 +11,12 @@ import {
   TextInput,
   Modal,
   Alert,
+  Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
+import { WebView } from 'react-native-webview';
 import {
   COLORS,
   SPACING,
@@ -47,7 +50,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import VectorIcon from '../../components/common/VectorIcon';
 import { useTranslation } from 'react-i18next';
 
-const WalletScreen = ({ navigation }) => {
+const WalletScreen = ({ navigation, route }) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
 
@@ -67,6 +70,11 @@ const WalletScreen = ({ navigation }) => {
   const [addMoneyAmount, setAddMoneyAmount] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  
+  // WebView state for PhonePe payment
+  const [isWebViewVisible, setWebViewVisible] = useState(false);
+  const [checkoutUrl, setCheckoutUrl] = useState('');
+  const [merchantTransactionId, setMerchantTransactionId] = useState('');
 
   // Provider earnings stats (matching web EarningsWallet)
   const [stats, setStats] = useState({
@@ -93,6 +101,14 @@ const WalletScreen = ({ navigation }) => {
     loadWalletData();
     if (isProvider) {
       fetchWithdrawalHistory();
+    }
+
+    // Check if we need to check payment status (from deep link)
+    if (route.params?.checkPaymentStatus && route.params?.transactionId) {
+      console.log('💳 Deep link payment status check:', route.params.transactionId);
+      setTimeout(() => {
+        checkPaymentStatus(route.params.transactionId);
+      }, 1000);
     }
   }, []);
 
@@ -138,39 +154,47 @@ const WalletScreen = ({ navigation }) => {
   };
 
   const handleAddMoney = async () => {
-    if (!addMoneyAmount || parseFloat(addMoneyAmount) < 100) {
-      Alert.alert(t('wallet.invalidAmount'), t('wallet.minimumRechargeAmount'));
+    if (!addMoneyAmount || parseFloat(addMoneyAmount) < 1) {
+      Alert.alert(t('wallet.invalidAmount'), t('earnings.enterValidAmount') || 'Please enter a valid amount (minimum ₹1)');
       return;
     }
 
-    if (parseFloat(addMoneyAmount) > 50000) {
-      Alert.alert(t('wallet.invalidAmount'), t('wallet.maximumRechargeAmount'));
+    if (parseFloat(addMoneyAmount) > 100000) {
+      Alert.alert(t('earnings.amountTooHigh') || 'Amount Too High', t('earnings.maxAmount100k') || 'Maximum amount is ₹1,00,000');
       return;
     }
 
     setSubmitting(true);
     try {
-      console.log('💳 Processing wallet recharge...', {
+      console.log('💳 Initiating PhonePe payment...', {
         amount: addMoneyAmount,
+        userId: user?._id,
       });
 
       const result = await paymentService.addMoneyToWallet(
         parseFloat(addMoneyAmount),
         user?._id || guest?._id,
+        user?.fullName || user?.name || 'Mobile User',
+        user?.mobile || user?.phone || '9999999999'
       );
 
-      if (result.success) {
-        Alert.alert(t('common.success'), result.message);
-        setAddMoneyAmount('');
-        await loadWalletData();
-
-        // Update stats
-        setStats(prev => ({
-          ...prev,
-          walletBalance:
-            result.newBalance ||
-            prev.walletBalance + parseFloat(addMoneyAmount),
-        }));
+      if (result.success && result.paymentUrl) {
+        console.log('✅ Payment URL received, opening in browser');
+        
+        // Store transaction ID for status check
+        setMerchantTransactionId(result.transactionId);
+        setSubmitting(false);
+        
+        // Open in external browser (Chrome/default browser)
+        // PhonePe will redirect back to app via deep link after payment
+        await Linking.openURL(result.paymentUrl);
+        
+        // Show info that payment opened in browser
+        Alert.alert(
+          t('earnings.paymentInProgress') || 'Payment Opened',
+          t('earnings.completePaymentInBrowser') || 'Complete the payment in your browser. The app will automatically detect when payment is done.',
+          [{ text: t('common.ok') }]
+        );
       }
     } catch (error) {
       console.error('❌ Payment error:', error);
@@ -178,8 +202,141 @@ const WalletScreen = ({ navigation }) => {
         t('wallet.paymentFailed'),
         error.message || t('wallet.failedToAddMoney'),
       );
-    } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Handle WebView navigation to detect payment success/failure
+  const handleWebViewNavigation = (navState) => {
+    const { url } = navState;
+    console.log('🌐 WebView URL:', url);
+
+    // Check if redirected to success or failure page
+    if (url.includes('/payment-success') || url.includes('payment-success')) {
+      console.log('✅ Payment success detected, closing WebView');
+      setWebViewVisible(false);
+      setCheckoutUrl('');
+      
+      // Check payment status
+      if (merchantTransactionId) {
+        checkPaymentStatus(merchantTransactionId);
+      }
+    } else if (url.includes('/payment-failed') || url.includes('payment-failed')) {
+      console.log('❌ Payment failed detected');
+      setWebViewVisible(false);
+      setCheckoutUrl('');
+      Alert.alert(
+        t('common.error'),
+        t('earnings.paymentFailed') || 'Payment failed. Please try again.',
+      );
+    }
+  };
+
+  const checkPaymentStatus = async transactionId => {
+    try {
+      setSubmitting(true);
+
+      console.log('🔍 Checking payment status for:', transactionId);
+
+      let attempts = 0;
+      const maxAttempts = 10; // Poll for 30 seconds (10 * 3s)
+
+      const pollStatus = async () => {
+        try {
+          console.log(`📊 Polling attempt ${attempts + 1}/${maxAttempts}`);
+
+          const result = await paymentService.checkPaymentStatus(
+            transactionId,
+            user?._id || guest?._id,
+          );
+
+          console.log('📊 Payment status:', result);
+
+          if (result.success) {
+            const status = result.status;
+
+            if (status === 'COMPLETED') {
+              console.log('✅ Payment completed successfully!');
+              setSubmitting(false);
+              Alert.alert(
+                t('common.success'),
+                t('earnings.paymentSuccessful')?.replace('{{amount}}', addMoneyAmount) ||
+                  'Payment completed successfully! Your wallet has been credited.',
+                [
+                  {
+                    text: t('common.ok'),
+                    onPress: () => {
+                      setAddMoneyAmount('');
+                      loadWalletData();
+                    },
+                  },
+                ],
+              );
+              return true; // Stop polling
+            } else if (status === 'FAILED') {
+              console.log('❌ Payment failed');
+              setSubmitting(false);
+              Alert.alert(
+                t('common.error'),
+                t('earnings.paymentFailed') || 'Payment failed. Please try again.',
+              );
+              return true; // Stop polling
+            } else if (status === 'InProgress' || status === 'PENDING') {
+              console.log('⏳ Payment still in progress...');
+              attempts++;
+
+              if (attempts >= maxAttempts) {
+                console.log('⏱️ Polling timeout');
+                setSubmitting(false);
+                Alert.alert(
+                  t('earnings.paymentPending') || 'Payment Pending',
+                  t('earnings.paymentTakingLonger') ||
+                    'Payment is taking longer than expected. Please check your transaction history.',
+                  [
+                    {
+                      text: t('common.ok'),
+                      onPress: () => {
+                        setAddMoneyAmount('');
+                        loadWalletData();
+                      },
+                    },
+                  ],
+                );
+                return true; // Stop polling
+              }
+
+              // Continue polling after 3 seconds
+              setTimeout(pollStatus, 3000);
+              return false;
+            }
+          }
+        } catch (error) {
+          console.error('❌ Error checking payment status:', error);
+          attempts++;
+
+          if (attempts < maxAttempts) {
+            setTimeout(pollStatus, 3000);
+          } else {
+            setSubmitting(false);
+            Alert.alert(
+              t('common.error'),
+              t('earnings.failedToCheckPaymentStatus') ||
+                'Failed to check payment status',
+            );
+          }
+        }
+      };
+
+      // Start polling
+      await pollStatus();
+    } catch (error) {
+      console.error('❌ Error in checkPaymentStatus:', error);
+      setSubmitting(false);
+      Alert.alert(
+        t('common.error'),
+        t('earnings.failedToCheckPaymentStatus') ||
+          'Failed to check payment status',
+      );
     }
   };
 
@@ -506,12 +663,12 @@ const WalletScreen = ({ navigation }) => {
               placeholderTextColor={COLORS.textSecondary}
             />
           </View>
-          <Text style={styles.inputHint}>{t('wallet.minMaxRecharge')}</Text>
+          <Text style={styles.inputHint}>Minimum: ₹1 | Maximum: ₹1,00,000</Text>
         </View>
 
         {/* Quick Amount Buttons */}
         <View style={styles.quickAmounts}>
-          {[500, 1000, 2000, 5000].map(amount => (
+          {[50, 100, 200, 500].map(amount => (
             <TouchableOpacity
               key={amount}
               onPress={() => setAddMoneyAmount(amount.toString())}
@@ -522,18 +679,11 @@ const WalletScreen = ({ navigation }) => {
           ))}
         </View>
 
-        <View style={styles.infoBox}>
-          <VectorIcon name="info" size={16} color={COLORS.primary} />
-          <Text style={styles.infoText}>
-            {t('wallet.manualRechargeInfo')}
-          </Text>
-        </View>
-
         <Button
           title={submitting ? t('wallet.processing') : t('wallet.addMoneyToWallet')}
           onPress={handleAddMoney}
           disabled={
-            submitting || !addMoneyAmount || parseFloat(addMoneyAmount) < 100
+            submitting || !addMoneyAmount || parseFloat(addMoneyAmount) < 1
           }
           loading={submitting}
           style={styles.actionButton}
@@ -963,6 +1113,70 @@ const WalletScreen = ({ navigation }) => {
 
       {/* Loading Overlay */}
       {loading && <LoadingSpinner overlay text={t('wallet.loadingWallet')} />}
+      
+      {/* PhonePe WebView Modal */}
+      <Modal
+        visible={isWebViewVisible}
+        onRequestClose={() => {
+          setWebViewVisible(false);
+          setCheckoutUrl('');
+          Alert.alert(t('common.cancelled'), t('earnings.paymentFailed') || 'Payment cancelled');
+        }}
+        animationType="slide"
+        statusBarTranslucent={false}
+      >
+        <View style={styles.webViewContainer}>
+          <View style={styles.webViewHeader}>
+            <Text style={styles.webViewTitle}>PhonePe Payment</Text>
+            <TouchableOpacity
+              onPress={() => {
+                setWebViewVisible(false);
+                setCheckoutUrl('');
+                Alert.alert(t('common.cancelled'), t('earnings.paymentFailed') || 'Payment cancelled');
+              }}
+              style={styles.closeWebViewButton}
+            >
+              <VectorIcon name="x" size={24} color={COLORS.textPrimary} />
+            </TouchableOpacity>
+          </View>
+          
+          {checkoutUrl ? (
+            <WebView
+              source={{ uri: checkoutUrl }}
+              style={styles.webView}
+              onNavigationStateChange={handleWebViewNavigation}
+              javaScriptEnabled={true}
+              domStorageEnabled={true}
+              thirdPartyCookiesEnabled={true}
+              sharedCookiesEnabled={true}
+              startInLoadingState={true}
+              scalesPageToFit={true}
+              mixedContentMode="always"
+              allowsInlineMediaPlayback={true}
+              mediaPlaybackRequiresUserAction={false}
+              userAgent="Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Mobile Safari/537.36"
+              onError={(syntheticEvent) => {
+                const { nativeEvent } = syntheticEvent;
+                console.warn('WebView error: ', nativeEvent);
+                setWebViewVisible(false);
+                setCheckoutUrl('');
+                Alert.alert(t('common.error'), 'Payment page failed to load');
+              }}
+              renderLoading={() => (
+                <View style={styles.webViewLoading}>
+                  <ActivityIndicator size="large" color={COLORS.primary} />
+                  <Text style={styles.webViewLoadingText}>Loading payment page...</Text>
+                </View>
+              )}
+            />
+          ) : (
+            <View style={styles.webViewLoading}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
+              <Text style={styles.webViewLoadingText}>Preparing payment...</Text>
+            </View>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1493,6 +1707,44 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: SPACING.xs,
     textAlign: 'center',
+  },
+  
+  // WebView Modal Styles
+  webViewContainer: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+  },
+  webViewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: SPACING.md,
+    backgroundColor: COLORS.primary,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  webViewTitle: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  closeWebViewButton: {
+    padding: SPACING.sm,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: BORDER_RADIUS.md,
+  },
+  webView: {
+    flex: 1,
+  },
+  webViewLoading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  webViewLoadingText: {
+    fontSize: FONT_SIZES.md,
+    color: COLORS.textSecondary,
   },
 });
 

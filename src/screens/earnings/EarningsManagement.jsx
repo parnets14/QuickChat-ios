@@ -10,9 +10,12 @@ import {
   RefreshControl,
   Modal,
   TextInput,
+  Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector } from 'react-redux';
+import { WebView } from 'react-native-webview';
 import {
   COLORS,
   SPACING,
@@ -52,6 +55,11 @@ const EarningsManagement = ({ navigation }) => {
     bankName: '',
   });
   const [showBankDetailsModal, setShowBankDetailsModal] = useState(false);
+  
+  // WebView state for PhonePe payment
+  const [isWebViewVisible, setWebViewVisible] = useState(false);
+  const [checkoutUrl, setCheckoutUrl] = useState('');
+  const [merchantTransactionId, setMerchantTransactionId] = useState('');
 
   // Get the access token
   const getAccessToken = () => {
@@ -194,23 +202,275 @@ const EarningsManagement = ({ navigation }) => {
   };
 
   const handleAddMoney = () => {
-    Alert.alert(
+    Alert.prompt(
       t('earnings.addMoney'),
-      t('earnings.addMoneyDescription'),
+      t('earnings.enterAmount') || 'Enter amount to add:',
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
           text: t('common.continue'),
-          onPress: () => {
-            // TODO: Implement payment gateway integration
-            Alert.alert(
-              t('common.comingSoon'),
-              t('earnings.paymentGatewayComingSoon'),
-            );
+          onPress: async amount => {
+            const rechargeAmount = parseFloat(amount);
+
+            if (isNaN(rechargeAmount) || rechargeAmount < 1) {
+              Alert.alert(
+                t('earnings.invalidAmount') || 'Invalid Amount',
+                t('earnings.enterValidAmount') || 'Please enter a valid amount',
+              );
+              return;
+            }
+
+            if (rechargeAmount > 100000) {
+              Alert.alert(
+                t('earnings.amountTooHigh') || 'Amount Too High',
+                t('earnings.maxAmount100k') || 'Maximum amount is ₹1,00,000',
+              );
+              return;
+            }
+
+            try {
+              setLoading(true);
+
+              console.log('💳 Initiating PhonePe payment...', {
+                userId: user._id || user.id,
+                amount: rechargeAmount,
+                mobile: user.mobile || user.phone,
+              });
+
+              // Call backend to initiate PhonePe payment
+              const response = await fetch(
+                `${API_BASE_URL}/phonepe/addpaymentphonepay`,
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${getAccessToken()}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    userId: user._id || user.id,
+                    username: user.fullName || user.name,
+                    Mobile: user.mobile || user.phone || '9999999999',
+                    orderId: `WALLET_${Date.now()}`,
+                    amount: rechargeAmount,
+                    config: JSON.stringify({
+                      method: 'post',
+                      url: `${API_BASE_URL}/earnings/add-money`,
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${getAccessToken()}`,
+                      },
+                      data: {
+                        userId: user._id || user.id,
+                        amount: rechargeAmount,
+                        description: 'Wallet Recharge via PhonePe',
+                      },
+                    }),
+                  }),
+                },
+              );
+
+              const result = await response.json();
+
+              console.log('📡 Response:', result);
+
+              if (result.url && result.url.url) {
+                const paymentUrl = result.url.url;
+                const transactionId = result.id;
+
+                console.log('✅ Opening PhonePe payment URL');
+
+                setLoading(false);
+
+                // Open PhonePe payment page
+                await openPhonePePayment(paymentUrl, transactionId);
+              } else {
+                throw new Error(
+                  result.error ||
+                    t('earnings.paymentInitiationFailed') ||
+                    'Failed to initiate payment',
+                );
+              }
+            } catch (error) {
+              console.error('❌ Error initiating payment:', error);
+              Alert.alert(
+                t('common.error'),
+                error.message ||
+                  t('earnings.paymentInitiationFailed') ||
+                  'Failed to initiate payment',
+              );
+              setLoading(false);
+            }
           },
         },
       ],
+      'plain-text',
+      '',
+      'numeric',
     );
+  };
+
+  const openPhonePePayment = async (paymentUrl, transactionId) => {
+    try {
+      console.log('🌐 Opening payment URL in browser:', paymentUrl);
+      
+      // Store transaction ID for status check
+      setMerchantTransactionId(transactionId);
+      
+      // Open in external browser (Chrome/default browser)
+      // PhonePe will redirect back to app via deep link after payment
+      await Linking.openURL(paymentUrl);
+      
+      // Show info that payment opened in browser
+      Alert.alert(
+        t('earnings.paymentInProgress') || 'Payment Opened',
+        t('earnings.completePaymentInBrowser') || 'Complete the payment in your browser. The app will automatically detect when payment is done.',
+        [{ text: t('common.ok') }]
+      );
+    } catch (error) {
+      console.error('❌ Error opening payment URL:', error);
+      Alert.alert(
+        t('common.error'),
+        t('earnings.failedToOpenPaymentPage') ||
+          'Failed to open payment page',
+      );
+    }
+  };
+
+  // Handle WebView navigation to detect payment success/failure
+  const handleWebViewNavigation = (navState) => {
+    const { url } = navState;
+    console.log('🌐 WebView URL:', url);
+
+    // Check if redirected to success or failure page
+    if (url.includes('/payment-success') || url.includes('payment-success')) {
+      console.log('✅ Payment success detected, closing WebView');
+      setWebViewVisible(false);
+      setCheckoutUrl('');
+      
+      // Check payment status
+      if (merchantTransactionId) {
+        checkPaymentStatus(merchantTransactionId);
+      }
+    } else if (url.includes('/payment-failed') || url.includes('payment-failed')) {
+      console.log('❌ Payment failed detected');
+      setWebViewVisible(false);
+      setCheckoutUrl('');
+      Alert.alert(
+        t('common.error'),
+        t('earnings.paymentFailed') || 'Payment failed. Please try again.',
+      );
+    }
+  };
+
+  const checkPaymentStatus = async transactionId => {
+    try {
+      setLoading(true);
+
+      console.log('🔍 Checking payment status for:', transactionId);
+
+      let attempts = 0;
+      const maxAttempts = 10; // Poll for 30 seconds (10 * 3s)
+
+      const pollStatus = async () => {
+        try {
+          console.log(`📊 Polling attempt ${attempts + 1}/${maxAttempts}`);
+
+          const response = await fetch(
+            `${API_BASE_URL}/phonepe/checkPayment/${transactionId}/${
+              user._id || user.id
+            }`,
+            {
+              headers: {
+                Authorization: `Bearer ${getAccessToken()}`,
+                'Content-Type': 'application/json',
+              },
+            },
+          );
+
+          const result = await response.json();
+
+          console.log('📊 Payment status response:', result);
+
+          if (result.success) {
+            const status = result.success.status;
+
+            if (status === 'COMPLETED') {
+              console.log('✅ Payment completed successfully!');
+              setLoading(false);
+              Alert.alert(
+                t('common.success'),
+                t('earnings.paymentSuccessful') ||
+                  'Payment completed successfully! Your wallet has been credited.',
+                [
+                  {
+                    text: t('common.ok'),
+                    onPress: () => loadEarningsData(), // Refresh data
+                  },
+                ],
+              );
+              return true; // Stop polling
+            } else if (status === 'FAILED') {
+              console.log('❌ Payment failed');
+              setLoading(false);
+              Alert.alert(
+                t('common.error'),
+                t('earnings.paymentFailed') || 'Payment failed. Please try again.',
+              );
+              return true; // Stop polling
+            } else if (status === 'InProgress' || status === 'PENDING') {
+              console.log('⏳ Payment still in progress...');
+              attempts++;
+
+              if (attempts >= maxAttempts) {
+                console.log('⏱️ Polling timeout');
+                setLoading(false);
+                Alert.alert(
+                  t('earnings.paymentPending') || 'Payment Pending',
+                  t('earnings.paymentTakingLonger') ||
+                    'Payment is taking longer than expected. Please check your transaction history.',
+                  [
+                    {
+                      text: t('common.ok'),
+                      onPress: () => loadEarningsData(),
+                    },
+                  ],
+                );
+                return true; // Stop polling
+              }
+
+              // Continue polling after 3 seconds
+              setTimeout(pollStatus, 3000);
+              return false;
+            }
+          }
+        } catch (error) {
+          console.error('❌ Error checking payment status:', error);
+          attempts++;
+
+          if (attempts < maxAttempts) {
+            setTimeout(pollStatus, 3000);
+          } else {
+            setLoading(false);
+            Alert.alert(
+              t('common.error'),
+              t('earnings.failedToCheckPaymentStatus') ||
+                'Failed to check payment status',
+            );
+          }
+        }
+      };
+
+      // Start polling
+      await pollStatus();
+    } catch (error) {
+      console.error('❌ Error in checkPaymentStatus:', error);
+      setLoading(false);
+      Alert.alert(
+        t('common.error'),
+        t('earnings.failedToCheckPaymentStatus') ||
+          'Failed to check payment status',
+      );
+    }
   };
 
   const handleWithdraw = async () => {
@@ -740,6 +1000,70 @@ const EarningsManagement = ({ navigation }) => {
 
       {renderBankDetailsModal()}
       {loading && <LoadingSpinner overlay text={t('common.processing')} />}
+      
+      {/* PhonePe WebView Modal */}
+      <Modal
+        visible={isWebViewVisible}
+        onRequestClose={() => {
+          setWebViewVisible(false);
+          setCheckoutUrl('');
+          Alert.alert(t('common.cancelled'), t('earnings.paymentCancelled') || 'Payment cancelled');
+        }}
+        animationType="slide"
+        statusBarTranslucent={false}
+      >
+        <View style={styles.webViewContainer}>
+          <View style={styles.webViewHeader}>
+            <Text style={styles.webViewTitle}>PhonePe Payment</Text>
+            <TouchableOpacity
+              onPress={() => {
+                setWebViewVisible(false);
+                setCheckoutUrl('');
+                Alert.alert(t('common.cancelled'), t('earnings.paymentCancelled') || 'Payment cancelled');
+              }}
+              style={styles.closeWebViewButton}
+            >
+              <VectorIcon name="x" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+          
+          {checkoutUrl ? (
+            <WebView
+              source={{ uri: checkoutUrl }}
+              style={styles.webView}
+              onNavigationStateChange={handleWebViewNavigation}
+              javaScriptEnabled={true}
+              domStorageEnabled={true}
+              thirdPartyCookiesEnabled={true}
+              sharedCookiesEnabled={true}
+              startInLoadingState={true}
+              scalesPageToFit={true}
+              mixedContentMode="always"
+              allowsInlineMediaPlayback={true}
+              mediaPlaybackRequiresUserAction={false}
+              userAgent="Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Mobile Safari/537.36"
+              onError={(syntheticEvent) => {
+                const { nativeEvent } = syntheticEvent;
+                console.warn('WebView error: ', nativeEvent);
+                setWebViewVisible(false);
+                setCheckoutUrl('');
+                Alert.alert(t('common.error'), 'Payment page failed to load');
+              }}
+              renderLoading={() => (
+                <View style={styles.webViewLoading}>
+                  <ActivityIndicator size="large" color={COLORS.primary} />
+                  <Text style={styles.webViewLoadingText}>Loading payment page...</Text>
+                </View>
+              )}
+            />
+          ) : (
+            <View style={styles.webViewLoading}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
+              <Text style={styles.webViewLoadingText}>Preparing payment...</Text>
+            </View>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1058,6 +1382,44 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     color: COLORS.textPrimary,
     backgroundColor: '#FFFFFF',
+  },
+  
+  // WebView Modal Styles
+  webViewContainer: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+  },
+  webViewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: SPACING.md,
+    backgroundColor: COLORS.primary,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  webViewTitle: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  closeWebViewButton: {
+    padding: SPACING.sm,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: BORDER_RADIUS.md,
+  },
+  webView: {
+    flex: 1,
+  },
+  webViewLoading: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: SPACING.md,
+  },
+  webViewLoadingText: {
+    fontSize: FONT_SIZES.md,
+    color: COLORS.textSecondary,
   },
 });
 
