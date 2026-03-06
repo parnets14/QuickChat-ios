@@ -1334,6 +1334,26 @@ const RegisterScreen = ({ navigation }) => {
               <Text style={styles.loginLink}>Sign In</Text>
             </TouchableOpacity>
           </View>
+
+          {/* Terms and Privacy Links */}
+          <View style={styles.legalLinksContainer}>
+            <Text style={styles.legalText}>By registering, you agree to our</Text>
+            <View style={styles.legalLinks}>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('TermsOfService')}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.legalLink}>Terms of Service</Text>
+              </TouchableOpacity>
+              <Text style={styles.legalSeparator}> and </Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('PrivacyPolicy')}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.legalLink}>Privacy Policy</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -1636,6 +1656,36 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZES.md,
     color: COLORS.primary,
     fontWeight: '600',
+  },
+
+  // Legal Links
+  legalLinksContainer: {
+    marginTop: SPACING.lg,
+    marginBottom: SPACING.md,
+    alignItems: 'center',
+    paddingHorizontal: SPACING.sm,
+  },
+  legalText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginBottom: SPACING.xs,
+  },
+  legalLinks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  legalLink: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.primary,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
+  legalSeparator: {
+    fontSize: FONT_SIZES.xs,
+    color: '#6B7280',
   },
 
   // Portfolio Links

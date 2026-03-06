@@ -27,6 +27,10 @@ import ReviewsScreen from '../screens/reviews/ReviewsScreen';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
 
+// Import legal screens
+import TermsOfService from '../screens/legal/TermsOfService';
+import PrivacyPolicy from '../screens/legal/PrivacyPolicy';
+
 // Import guest screens
 import GuestDashboardScreen from '../screens/guest/GuestDashboardScreen';
 import GuestWalletScreen from '../screens/guest/GuestWalletScreen';
@@ -348,6 +352,23 @@ const MainNavigator = ({ route }) => {
         component={SettingsScreen}
         options={{
           cardStyle: { backgroundColor: '#F5F5F5' },
+        }}
+      />
+
+      {/* Legal screens */}
+      <Stack.Screen
+        name="TermsOfService"
+        component={TermsOfService}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
+        }}
+      />
+
+      <Stack.Screen
+        name="PrivacyPolicy"
+        component={PrivacyPolicy}
+        options={{
+          cardStyle: { backgroundColor: '#FFFFFF' },
         }}
       />
 
