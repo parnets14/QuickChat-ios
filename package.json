@@ -28,6 +28,7 @@
     "react-native-fs": "^2.20.0",
     "react-native-gesture-handler": "^2.30.0",
     "react-native-image-picker": "^8.2.1",
+    "react-native-inappbrowser-reborn": "^3.7.0",
     "react-native-incall-manager": "^4.2.1",
     "react-native-linear-gradient": "^2.8.3",
     "react-native-permissions": "^5.4.4",
@@ -35,6 +36,7 @@
     "react-native-screens": "^4.19.0",
     "react-native-svg": "^15.15.1",
     "react-native-webrtc": "^124.0.7",
+    "react-native-webview": "^13.16.1",
     "react-redux": "^9.2.0",
     "socket.io-client": "^4.8.3"
   },
