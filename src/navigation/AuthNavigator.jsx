@@ -10,6 +10,10 @@ import OTPVerificationScreen from '../screens/auth/OTPVerificationScreen';
 import GuestLoginScreen from '../screens/auth/GuestLoginScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 
+// Import legal screens
+import TermsOfService from '../screens/legal/TermsOfService';
+import PrivacyPolicy from '../screens/legal/PrivacyPolicy';
+
 const Stack = createStackNavigator();
 
 const AuthNavigator = () => {
@@ -55,6 +59,10 @@ const AuthNavigator = () => {
       <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} />
       <Stack.Screen name="GuestLogin" component={GuestLoginScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      
+      {/* Legal Screens */}
+      <Stack.Screen name="TermsOfService" component={TermsOfService} />
+      <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicy} />
     </Stack.Navigator>
   );
 };

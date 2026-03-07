@@ -1,0 +1,89 @@
+========================================
+TERMS OF SERVICE & PRIVACY POLICY SETUP
+========================================
+
+WHAT WAS CREATED:
+-----------------
+1. QuickChatApp/src/screens/legal/TermsOfService.jsx
+2. QuickChatApp/src/screens/legal/PrivacyPolicy.jsx
+3. Updated: QuickChatApp/src/navigation/MainNavigator.jsx
+4. Updated: QuickChatApp/src/navigation/AuthNavigator.jsx
+5. Updated: QuickChatApp/src/screens/auth/WelcomeScreen.jsx
+6. Updated: QuickChatApp/src/screens/auth/RegisterScreen.jsx
+
+INSTALLATION STEPS:
+-------------------
+
+Step 1: Install react-native-webview
+   cd QuickChatApp
+   npm install react-native-webview
+
+Step 2: For iOS (if targeting iOS)
+   cd ios
+   pod install
+   cd ..
+
+Step 3: Rebuild the app
+   npm run android
+   OR
+   npm run ios
+
+FEATURES:
+---------
+✓ Loads web content from https://quickchatindia.com/legal/terms-of-service
+✓ Automatically hides header/logo/language selector
+✓ Mobile-optimized view
+✓ Loading indicator
+✓ No app rebuild needed when you update web content
+✓ Works for both Terms of Service and Privacy Policy
+✓ Added to Welcome Screen (login page)
+✓ Added to Register Screen
+✓ Accessible from Profile Screen
+
+WHERE LEGAL LINKS APPEAR:
+--------------------------
+1. Welcome Screen (Login) - At the bottom: "By continuing, you agree to our Terms of Service and Privacy Policy"
+2. Register Screen - At the bottom: "By registering, you agree to our Terms of Service and Privacy Policy"
+3. Profile Screen - Can be added to quick actions or settings (see ADDING_LEGAL_LINKS.md)
+
+HOW TO USE:
+-----------
+Navigate to the screens from anywhere in your app:
+
+   navigation.navigate('TermsOfService');
+   navigation.navigate('PrivacyPolicy');
+
+CUSTOMIZATION:
+--------------
+To change URLs, edit these files:
+- QuickChatApp/src/screens/legal/TermsOfService.jsx (line 8)
+- QuickChatApp/src/screens/legal/PrivacyPolicy.jsx (line 8)
+
+To customize CSS hiding, edit the injectedCSS variable in each file.
+
+To change the legal text on Welcome/Register screens:
+- QuickChatApp/src/screens/auth/WelcomeScreen.jsx (search for "By continuing")
+- QuickChatApp/src/screens/auth/RegisterScreen.jsx (search for "By registering")
+
+TROUBLESHOOTING:
+----------------
+If WebView doesn't load:
+1. Check internet connection
+2. Verify URL is accessible
+3. Check console: npx react-native log-android
+
+If header still visible:
+1. Inspect your web page structure
+2. Update CSS selectors in injectedCSS
+
+If navigation doesn't work:
+1. Make sure react-native-webview is installed
+2. Rebuild the app after installation
+3. Check that routes are added to both AuthNavigator and MainNavigator
+
+DOCUMENTATION:
+--------------
+- LEGAL_SCREENS_SETUP.md - Full setup guide
+- ADDING_LEGAL_LINKS.md - Integration examples
+
+========================================
