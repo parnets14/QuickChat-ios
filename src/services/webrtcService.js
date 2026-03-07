@@ -133,6 +133,11 @@ import chatSocketService from './chatSocket';
 import networkService from './networkService';
 import audioRoutingService from './audioRoutingService';
 import api from './api'; // Import API module for billing calls
+import { 
+  VIDEO_QUALITY_PRESETS, 
+  AUDIO_ONLY_CONSTRAINTS,
+  getOptimalQuality 
+} from '../config/videoQuality';
 
 class WebRTCService {
   constructor() {
@@ -159,6 +164,11 @@ class WebRTCService {
     this.isProcessingOffer = false;
     this.isProcessingAnswer = false;
     this.isCreatingOffer = false;
+
+    // Quality monitoring
+    this.currentQuality = 'HIGH';
+    this.qualityMonitorInterval = null;
+    this.statsHistory = [];
 
     // OPTIMIZED: WebRTC configuration for smooth video and reliable connectivity
     this.configuration = {

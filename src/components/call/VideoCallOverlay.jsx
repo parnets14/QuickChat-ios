@@ -48,6 +48,89 @@ const VideoCallOverlay = ({
   const [pulseAnim] = useState(new Animated.Value(1));
   const [connectingDots, setConnectingDots] = useState('.');
   const [rtcViewKey, setRtcViewKey] = useState(0);
+  
+  // WhatsApp-like: Swap video frames
+  const [isVideoSwapped, setIsVideoSwapped] = useState(false);
+  
+  // Smooth transition for swap
+  const [swapOpacity] = useState(new Animated.Value(1));
+  
+  // Draggable PiP position
+  const pan = useRef(new Animated.ValueXY({ x: screenWidth - 140, y: 100 })).current;
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartTime = useRef(0);
+  
+  // PanResponder for dragging (WhatsApp-style)
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (evt, gestureState) => {
+        // Only start dragging if moved more than 10 pixels
+        return Math.abs(gestureState.dx) > 10 || Math.abs(gestureState.dy) > 10;
+      },
+      onPanResponderGrant: () => {
+        dragStartTime.current = Date.now();
+        setIsDragging(false);
+        pan.setOffset({
+          x: pan.x._value,
+          y: pan.y._value,
+        });
+        pan.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: (evt, gestureState) => {
+        // Mark as dragging if moved significantly
+        if (Math.abs(gestureState.dx) > 10 || Math.abs(gestureState.dy) > 10) {
+          setIsDragging(true);
+        }
+        return Animated.event(
+          [null, { dx: pan.x, dy: pan.y }],
+          { useNativeDriver: false }
+        )(evt, gestureState);
+      },
+      onPanResponderRelease: (e, gesture) => {
+        const dragDuration = Date.now() - dragStartTime.current;
+        const dragDistance = Math.sqrt(gesture.dx * gesture.dx + gesture.dy * gesture.dy);
+        
+        // If it was a quick tap (not a drag), swap videos
+        if (dragDuration < 200 && dragDistance < 10) {
+          console.log('🔄 Quick tap detected - swapping videos');
+          handleSwapVideoFrames();
+          pan.flattenOffset();
+          setIsDragging(false);
+          return;
+        }
+        
+        // Otherwise, it was a drag - constrain position
+        pan.flattenOffset();
+        
+        const finalX = pan.x._value;
+        const finalY = pan.y._value;
+        
+        // Constrain to screen bounds
+        const pipWidth = 120;
+        const pipHeight = 160;
+        
+        const constrainedX = Math.max(
+          10,
+          Math.min(screenWidth - pipWidth - 10, finalX)
+        );
+        const constrainedY = Math.max(
+          100,
+          Math.min(screenHeight - pipHeight - 200, finalY)
+        );
+        
+        // Animate to constrained position with WhatsApp-like spring
+        Animated.spring(pan, {
+          toValue: { x: constrainedX, y: constrainedY },
+          useNativeDriver: false,
+          friction: 8,
+          tension: 40,
+        }).start(() => {
+          setIsDragging(false);
+        });
+      },
+    })
+  ).current;
 
   // Force RTCView to refresh every 5 seconds to prevent Android rendering bug
   useEffect(() => {
@@ -88,19 +171,27 @@ const VideoCallOverlay = ({
     }
   }, [remoteStream?.id]);
 
-  // Initialize speaker state
+  // Initialize speaker state and auto-enable for video calls
   useEffect(() => {
     const initAudioRoute = async () => {
       try {
         const ringtoneService = require('../../services/ringtoneService').default;
-        const audioRoute = await ringtoneService.getCurrentAudioRoute();
-        setIsSpeakerOn(audioRoute.isSpeakerOn);
+        
+        // Auto-enable speaker for video calls
+        if (remoteStream || localStream) {
+          console.log('📢 Auto-enabling loudspeaker for video call');
+          const newSpeakerState = ringtoneService.toggleSpeaker(false); // false = current is off, so turn on
+          setIsSpeakerOn(true);
+        } else {
+          const audioRoute = await ringtoneService.getCurrentAudioRoute();
+          setIsSpeakerOn(audioRoute.isSpeakerOn);
+        }
       } catch (error) {
-        console.error('❌ Error getting audio route:', error);
+        console.error('❌ Error setting audio route:', error);
       }
     };
     initAudioRoute();
-  }, []);
+  }, [remoteStream?.id, localStream?.id]);
 
   // CRITICAL FIX: Memoize stream URLs to prevent unnecessary re-renders
   const localStreamURL = useMemo(() => {
@@ -206,6 +297,28 @@ const VideoCallOverlay = ({
       .toString()
       .padStart(2, '0')}`;
   };
+  
+  // WhatsApp-like: Swap video frames with smooth transition
+  const handleSwapVideoFrames = () => {
+    console.log('🔄 Swapping video frames, current state:', isVideoSwapped);
+    
+    // Fade out
+    Animated.timing(swapOpacity, {
+      toValue: 0.3,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      // Swap
+      setIsVideoSwapped(prev => !prev);
+      
+      // Fade in
+      Animated.timing(swapOpacity, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    });
+  };
 
   const getConnectionStatusColor = () => {
     switch (connectionState) {
@@ -276,17 +389,54 @@ const VideoCallOverlay = ({
         activeOpacity={1}
         onPress={showControlsTemporary}
       >
-        {/* Remote Video (Main) */}
-        {remoteStream && remoteStreamURL && (
-          <RTCView
-            key={`remote-${remoteStream.id}`}
-            style={styles.remoteVideo}
-            streamURL={remoteStreamURL}
-            objectFit="cover"
-            mirror={false}
-            zOrder={0}
-          />
-        )}
+        {/* Main Video (Swappable) - WhatsApp Style with smooth transition */}
+        {/* Default: Remote in main, Local in PiP */}
+        {/* Swapped: Local in main, Remote in PiP */}
+        <Animated.View style={[styles.videoContainer, { opacity: swapOpacity }]}>
+          {isVideoSwapped ? (
+            // Show local video in main view when swapped
+            localStream && localStreamURL && !isVideoOff ? (
+              <RTCView
+                key="local-video-stable"
+                style={styles.remoteVideo}
+                streamURL={localStreamURL}
+                objectFit="cover"
+                mirror={true}
+                zOrder={0}
+              />
+            ) : (
+              <View style={styles.noVideoOverlayWhatsApp}>
+                <View style={styles.avatarLarge}>
+                  <Text style={styles.avatarLargeText}>You</Text>
+                </View>
+                <Text style={styles.participantNameLarge}>You</Text>
+                <Text style={styles.statusTextLarge}>{t('callComponents.cameraIsOff')}</Text>
+              </View>
+            )
+          ) : (
+            // Show remote video in main view (default)
+            remoteStream && remoteStreamURL ? (
+              <RTCView
+                key="remote-video-stable"
+                style={styles.remoteVideo}
+                streamURL={remoteStreamURL}
+                objectFit="cover"
+                mirror={false}
+                zOrder={0}
+              />
+            ) : (
+              <View style={styles.noVideoOverlayWhatsApp}>
+                <View style={styles.avatarLarge}>
+                  <Text style={styles.avatarLargeText}>
+                    {participantName?.charAt(0)?.toUpperCase() || 'U'}
+                  </Text>
+                </View>
+                <Text style={styles.participantNameLarge}>{participantName}</Text>
+                <Text style={styles.statusTextLarge}>{t('callComponents.connecting')}</Text>
+              </View>
+            )
+          )}
+        </Animated.View>
 
         {/* Professional Calling/Ringing Overlay - ONLY FOR CALLER */}
         {!remoteStream && !isProvider && (connectionState === 'new' || connectionState === 'connecting') && (
@@ -329,84 +479,120 @@ const VideoCallOverlay = ({
           </View>
         )}
 
-        {/* Local Video (Picture-in-Picture) - WhatsApp Style */}
-        {localStream && !isVideoOff && localStreamURL && (
-          <View style={[
-            styles.localVideoContainer,
-            !remoteStream && styles.localVideoContainerLarge
-          ]}>
-            <RTCView
-              key={`local-${localStream.id}-${rtcViewKey}`}
-              style={styles.localVideo}
-              streamURL={localStreamURL}
-              objectFit="cover"
-              mirror={true}
-              zOrder={10}
-            />
-            {remoteStream && (
-              <View style={styles.localVideoBorder} />
+        {/* Local Video (Picture-in-Picture) - Draggable and Swappable - WhatsApp Style */}
+        {/* Default: Local in PiP, Remote in main */}
+        {/* Swapped: Remote in PiP, Local in main */}
+        {((isVideoSwapped && remoteStream && remoteStreamURL) || (!isVideoSwapped && localStream && localStreamURL)) && (
+          <Animated.View
+            {...panResponder.panHandlers}
+            style={[
+              styles.localVideoContainer,
+              {
+                transform: pan.getTranslateTransform(),
+                opacity: isDragging ? 0.9 : swapOpacity,
+                elevation: isDragging ? 12 : 20,
+              },
+            ]}
+          >
+            {/* PiP video (swappable) with stable keys */}
+            {isVideoSwapped ? (
+              // Show remote video in PiP when swapped
+              remoteStream && remoteStreamURL ? (
+                <RTCView
+                  key="remote-pip-stable"
+                  style={styles.localVideo}
+                  streamURL={remoteStreamURL}
+                  objectFit="cover"
+                  mirror={false}
+                  zOrder={10}
+                />
+              ) : (
+                <View style={styles.videoOffContainer}>
+                  <VectorIcon name="videocam-off" size={32} color={COLORS.textLight} />
+                </View>
+              )
+            ) : (
+              // Show local video in PiP (default)
+              localStream && localStreamURL && !isVideoOff ? (
+                <RTCView
+                  key="local-pip-stable"
+                  style={styles.localVideo}
+                  streamURL={localStreamURL}
+                  objectFit="cover"
+                  mirror={true}
+                  zOrder={10}
+                />
+              ) : (
+                <View style={styles.videoOffContainer}>
+                  <VectorIcon name="videocam-off" size={32} color={COLORS.textLight} />
+                </View>
+              )
             )}
-          </View>
-        )}
-
-        {/* Show loading indicator if stream exists but URL not ready */}
-        {localStream && !isVideoOff && !localStreamURL && (
-          <View style={[
-            styles.localVideoContainer,
-            !remoteStream && styles.localVideoContainerLarge
-          ]}>
-            <View style={styles.videoLoadingContainer}>
-              <VectorIcon name="videocam" size={48} color={COLORS.textLight} />
-              <Text style={styles.videoLoadingText}>{t('callComponents.loadingCamera')}</Text>
+            
+            {/* PiP label */}
+            <View style={styles.pipLabel}>
+              <Text style={styles.pipLabelText}>
+                {isVideoSwapped ? participantName : 'You'}
+              </Text>
             </View>
-          </View>
+            
+            {/* Swap icon - WhatsApp style */}
+            <View style={styles.swapIcon}>
+              <VectorIcon name="swap-vert" size={14} color={COLORS.textLight} />
+            </View>
+            
+            {/* Drag indicator (shows when dragging) */}
+            {isDragging && (
+              <View style={styles.dragIndicator}>
+                <View style={styles.dragDots}>
+                  <View style={styles.dragDot} />
+                  <View style={styles.dragDot} />
+                  <View style={styles.dragDot} />
+                </View>
+              </View>
+            )}
+          </Animated.View>
         )}
 
-        {/* Local Video Off Indicator */}
-        {localStream && isVideoOff && remoteStream && (
-          <View style={styles.localVideoContainer}>
-            <View style={styles.videoOffContainer}>
-              <View style={styles.videoOffIconCircle}>
-                <VectorIcon name="videocam-off" size={24} color={COLORS.textLight} />
+        {/* Top Bar - WhatsApp Style - Auto-hide with controls */}
+        {(showControls || connectionState !== 'connected') && (
+          <Animated.View
+            style={[
+              styles.topBar,
+              { opacity: connectionState !== 'connected' ? 1 : controlsOpacity }
+            ]}
+          >
+            <TouchableOpacity 
+              style={styles.backButton} 
+              onPress={onMinimize}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <VectorIcon name="arrow-back" size={24} color={COLORS.textLight} />
+            </TouchableOpacity>
+            
+            <View style={styles.participantInfoTop}>
+              <View style={styles.avatarSmall}>
+                <Text style={styles.avatarText}>
+                  {participantName?.charAt(0)?.toUpperCase() || 'U'}
+                </Text>
+              </View>
+              <View style={styles.participantDetails}>
+                <Text style={styles.participantNameTop} numberOfLines={1}>
+                  {participantName}
+                </Text>
+                {connectionState === 'connected' ? (
+                  <Text style={styles.callDurationTop}>
+                    {formatDuration(callDuration)}
+                  </Text>
+                ) : (
+                  <Text style={styles.callStatusTop}>
+                    {getConnectionStatusText()}
+                  </Text>
+                )}
               </View>
             </View>
-          </View>
+          </Animated.View>
         )}
-
-        {/* Top Bar - WhatsApp Style */}
-        <View style={styles.topBar}>
-          <TouchableOpacity 
-            style={styles.backButton} 
-            onPress={onMinimize}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <VectorIcon name="arrow-back" size={24} color={COLORS.textLight} />
-          </TouchableOpacity>
-          
-          <View style={styles.participantInfoTop}>
-            <View style={styles.avatarSmall}>
-              <Text style={styles.avatarText}>
-                {participantName?.charAt(0)?.toUpperCase() || 'U'}
-              </Text>
-            </View>
-            <View style={styles.participantDetails}>
-              <Text style={styles.participantNameTop} numberOfLines={1}>
-                {participantName}
-              </Text>
-              {connectionState === 'connected' ? (
-                <Text style={styles.callDurationTop}>
-                  {formatDuration(callDuration)}
-                </Text>
-              ) : (
-                <Text style={styles.callStatusTop}>
-                  {getConnectionStatusText()}
-                </Text>
-              )}
-            </View>
-          </View>
-          
-
-        </View>
 
         {/* Bottom Controls - Always show when not connected */}
         {(showControls || connectionState !== 'connected') && (
@@ -630,18 +816,61 @@ const styles = StyleSheet.create({
   // Local Video - WhatsApp Style
   localVideoContainer: {
     position: 'absolute',
-    top: 100,
-    right: SPACING.md,
-    width: 100,
-    height: 140,
+    width: 120,
+    height: 160,
     borderRadius: 12,
     overflow: 'hidden',
-    elevation: 8,
+    elevation: 10,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 6,
     backgroundColor: '#1a1a1a',
+    borderWidth: 3,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    zIndex: 20,
+  },
+  pipLabel: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  pipLabelText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textLight,
+  },
+  swapIcon: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    padding: 6,
+    borderRadius: 16,
+  },
+  dragIndicator: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    transform: [{ translateX: -15 }, { translateY: -10 }],
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  dragDots: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  dragDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.textLight,
   },
   localVideo: {
     flex: 1,
@@ -945,22 +1174,6 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: COLORS.background,
   },
-  localVideoContainer: {
-    position: 'absolute',
-    top: 60,
-    right: SPACING.md,
-    width: 120,
-    height: 160,
-    borderRadius: BORDER_RADIUS.md,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: COLORS.textLight,
-    elevation: 8,
-    shadowColor: COLORS.background,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
   localVideo: {
     flex: 1,
     width: '100%',
@@ -1020,8 +1233,9 @@ export default React.memo(VideoCallOverlay, (prevProps, nextProps) => {
     prevProps.participantName === nextProps.participantName &&
     prevProps.isProvider === nextProps.isProvider;
   
-  // Log when re-render is needed
-  if (!streamsEqual || !stateEqual || !participantEqual) {
+  const shouldSkipRender = streamsEqual && stateEqual && participantEqual;
+  
+  if (!shouldSkipRender) {
     console.log('📹 VideoCallOverlay will re-render:', {
       streamsChanged: !streamsEqual,
       stateChanged: !stateEqual,
@@ -1031,5 +1245,5 @@ export default React.memo(VideoCallOverlay, (prevProps, nextProps) => {
     });
   }
   
-  return streamsEqual && stateEqual && participantEqual;
+  return shouldSkipRender;
 });

@@ -20,6 +20,13 @@
     <queries>
         <!-- PhonePe app -->
         <package android:name="com.phonepe.app" />
+        <!-- Google Pay -->
+        <package android:name="com.google.android.apps.nbu.paisa.user" />
+        <!-- Paytm -->
+        <package android:name="net.one97.paytm" />
+        <!-- BHIM UPI -->
+        <package android:name="in.org.npci.upiapp" />
+        
         <!-- Allow opening URLs -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -27,7 +34,35 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+        
+        <!-- UPI Intent -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
+        
+        <!-- PhonePe Intent -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
             <data android:scheme="phonepe" />
+        </intent>
+        
+        <!-- Google Pay Intent -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="gpay" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tez" />
+        </intent>
+        
+        <!-- Paytm Intent -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="paytmmp" />
         </intent>
     </queries>
 

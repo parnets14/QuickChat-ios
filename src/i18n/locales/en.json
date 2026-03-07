@@ -72,7 +72,10 @@
     "cannotGoOffline": "Cannot Go Offline",
     "cannotGoOfflineDuringCall": "You cannot go offline during an active consultation.",
 
-    "failedToUpdateStatus": "Failed to update status. Please try again."
+    "failedToUpdateStatus": "Failed to update status. Please try again.",
+    "cancelled":"Cancelled",
+    "accept":"Accept",
+    "decline":"Reject"
   },
   "auth": {
     "welcome": "Welcome",

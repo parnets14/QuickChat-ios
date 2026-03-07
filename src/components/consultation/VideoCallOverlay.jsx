@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   Dimensions,
   StatusBar,
+  PanResponder,
+  Animated,
 } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
 import Icon from '../../components/common/Icon';
@@ -29,6 +31,86 @@ const VideoCallOverlay = ({
   const [showControls, setShowControls] = useState(true);
   const [localStreamKey, setLocalStreamKey] = useState(0);
   const [remoteStreamKey, setRemoteStreamKey] = useState(0);
+  
+  // WhatsApp-like: Swap video frames
+  const [isVideoSwapped, setIsVideoSwapped] = useState(false);
+  
+  // Draggable PiP position
+  const pan = useRef(new Animated.ValueXY({ x: screenWidth - 140, y: 100 })).current;
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartTime = useRef(0);
+  
+  // PanResponder for dragging (WhatsApp-style)
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (evt, gestureState) => {
+        // Only start dragging if moved more than 10 pixels
+        return Math.abs(gestureState.dx) > 10 || Math.abs(gestureState.dy) > 10;
+      },
+      onPanResponderGrant: () => {
+        dragStartTime.current = Date.now();
+        setIsDragging(false);
+        pan.setOffset({
+          x: pan.x._value,
+          y: pan.y._value,
+        });
+        pan.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: (evt, gestureState) => {
+        // Mark as dragging if moved significantly
+        if (Math.abs(gestureState.dx) > 10 || Math.abs(gestureState.dy) > 10) {
+          setIsDragging(true);
+        }
+        return Animated.event(
+          [null, { dx: pan.x, dy: pan.y }],
+          { useNativeDriver: false }
+        )(evt, gestureState);
+      },
+      onPanResponderRelease: (e, gesture) => {
+        const dragDuration = Date.now() - dragStartTime.current;
+        const dragDistance = Math.sqrt(gesture.dx * gesture.dx + gesture.dy * gesture.dy);
+        
+        // If it was a quick tap (not a drag), swap videos
+        if (dragDuration < 200 && dragDistance < 10) {
+          console.log('🔄 Quick tap detected - swapping videos');
+          handleSwapVideoFrames();
+          pan.flattenOffset();
+          setIsDragging(false);
+          return;
+        }
+        
+        // Otherwise, it was a drag - constrain position
+        pan.flattenOffset();
+        
+        const finalX = pan.x._value;
+        const finalY = pan.y._value;
+        
+        // Constrain to screen bounds
+        const pipWidth = isLocalVideoMinimized ? 80 : 120;
+        const pipHeight = isLocalVideoMinimized ? 106 : 160;
+        
+        const constrainedX = Math.max(
+          10,
+          Math.min(screenWidth - pipWidth - 10, finalX)
+        );
+        const constrainedY = Math.max(
+          60,
+          Math.min(screenHeight - pipHeight - 100, finalY)
+        );
+        
+        // Animate to constrained position with WhatsApp-like spring
+        Animated.spring(pan, {
+          toValue: { x: constrainedX, y: constrainedY },
+          useNativeDriver: false,
+          friction: 8,
+          tension: 40,
+        }).start(() => {
+          setIsDragging(false);
+        });
+      },
+    })
+  ).current;
   
   // Force re-render when streams change
   useEffect(() => {
@@ -69,6 +151,12 @@ const VideoCallOverlay = ({
     setIsLocalVideoMinimized(!isLocalVideoMinimized);
   };
   
+  // WhatsApp-like: Swap video frames
+  const handleSwapVideoFrames = () => {
+    console.log('🔄 Swapping video frames');
+    setIsVideoSwapped(!isVideoSwapped);
+  };
+  
   const formatDuration = (seconds) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -79,52 +167,120 @@ const VideoCallOverlay = ({
     <View style={styles.container}>
       <StatusBar hidden />
       
-      {/* Remote Video (Full Screen) */}
+      {/* Remote Video (Full Screen) - Never mirrored, tap to swap */}
       <TouchableOpacity 
         style={styles.remoteVideoContainer}
         activeOpacity={1}
         onPress={toggleControls}
       >
-        {remoteStream ? (
-          <RTCView
-            key={`remote-${remoteStreamKey}`}
-            streamURL={remoteStream.toURL()}
-            style={styles.remoteVideo}
-            objectFit="cover"
-            mirror={false}
-            zOrder={0}
-          />
-        ) : (
-          <View style={styles.noVideoContainer}>
-            <View style={styles.avatarPlaceholder}>
-              <Text style={styles.avatarText}>
-                {partnerName?.charAt(0).toUpperCase()}
-              </Text>
+        {/* Main video (swappable) */}
+        {isVideoSwapped ? (
+          // Show local video in main view when swapped
+          localStream && !isVideoOff ? (
+            <RTCView
+              key={`local-main-${localStreamKey}`}
+              streamURL={localStream.toURL()}
+              style={styles.remoteVideo}
+              objectFit="cover"
+              mirror={true}
+              zOrder={0}
+            />
+          ) : (
+            <View style={styles.noVideoContainer}>
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarText}>You</Text>
+              </View>
+              <Text style={styles.noVideoText}>Camera is off</Text>
             </View>
-            <Text style={styles.noVideoText}>Camera is off</Text>
-          </View>
+          )
+        ) : (
+          // Show remote video in main view (default)
+          remoteStream ? (
+            <RTCView
+              key={`remote-${remoteStreamKey}`}
+              streamURL={remoteStream.toURL()}
+              style={styles.remoteVideo}
+              objectFit="cover"
+              mirror={false}
+              zOrder={0}
+            />
+          ) : (
+            <View style={styles.noVideoContainer}>
+              <View style={styles.avatarPlaceholder}>
+                <Text style={styles.avatarText}>
+                  {partnerName?.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+              <Text style={styles.noVideoText}>Camera is off</Text>
+            </View>
+          )
         )}
       </TouchableOpacity>
       
-      {/* Local Video (Picture in Picture) */}
-      {localStream && !isVideoOff && (
-        <TouchableOpacity
+      {/* Local Video (Picture in Picture) - Draggable and tap to swap */}
+      {((isVideoSwapped && remoteStream) || (!isVideoSwapped && localStream && !isVideoOff)) && (
+        <Animated.View
+          {...panResponder.panHandlers}
           style={[
             styles.localVideoContainer,
-            isLocalVideoMinimized ? styles.localVideoMinimized : styles.localVideoNormal
+            isLocalVideoMinimized ? styles.localVideoMinimized : styles.localVideoNormal,
+            {
+              transform: pan.getTranslateTransform(),
+              opacity: isDragging ? 0.9 : 1,
+              elevation: isDragging ? 12 : 8,
+            },
           ]}
-          onPress={toggleLocalVideoSize}
-          activeOpacity={0.8}
         >
-          <RTCView
-            key={`local-${localStreamKey}`}
-            streamURL={localStream.toURL()}
-            style={styles.localVideo}
-            objectFit="cover"
-            mirror={true}
-            zOrder={1}
-          />
-        </TouchableOpacity>
+          {/* PiP video (swappable) */}
+          {isVideoSwapped ? (
+            // Show remote video in PiP when swapped
+            remoteStream ? (
+              <RTCView
+                key={`remote-pip-${remoteStreamKey}`}
+                streamURL={remoteStream.toURL()}
+                style={styles.localVideo}
+                objectFit="cover"
+                mirror={false}
+                zOrder={1}
+              />
+            ) : null
+          ) : (
+            // Show local video in PiP (default)
+            localStream && !isVideoOff ? (
+              <RTCView
+                key={`local-${localStreamKey}`}
+                streamURL={localStream.toURL()}
+                style={styles.localVideo}
+                objectFit="cover"
+                mirror={true}
+                zOrder={1}
+              />
+            ) : null
+          )}
+          
+          {/* PiP label */}
+          <View style={styles.pipLabel}>
+            <Text style={styles.pipLabelText}>
+              {isVideoSwapped ? partnerName : 'You'}
+            </Text>
+          </View>
+          
+          {/* Swap icon - WhatsApp style */}
+          <View style={styles.swapIcon}>
+            <Icon name="swap-vert" size={14} color={COLORS.surface} />
+          </View>
+          
+          {/* Drag indicator (shows when dragging) */}
+          {isDragging && (
+            <View style={styles.dragIndicator}>
+              <View style={styles.dragDots}>
+                <View style={styles.dragDot} />
+                <View style={styles.dragDot} />
+                <View style={styles.dragDot} />
+              </View>
+            </View>
+          )}
+        </Animated.View>
       )}
       
       {/* Top Bar with Call Info */}
@@ -263,21 +419,67 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 2,
     borderColor: COLORS.surface,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 20,
+    zIndex: 20,
   },
   localVideoNormal: {
-    top: 100,
-    right: SPACING.md,
     width: 120,
     height: 160,
   },
   localVideoMinimized: {
-    top: 100,
-    right: SPACING.md,
     width: 80,
     height: 106,
   },
   localVideo: {
     flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  pipLabel: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  pipLabelText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.surface,
+  },
+  swapIcon: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    padding: 6,
+    borderRadius: 16,
+  },
+  dragIndicator: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    transform: [{ translateX: -15 }, { translateY: -10 }],
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  dragDots: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  dragDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.surface,
   },
   topBar: {
     position: 'absolute',
@@ -288,6 +490,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingBottom: SPACING.md,
     backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    zIndex: 10,
   },
   callInfo: {
     alignItems: 'center',

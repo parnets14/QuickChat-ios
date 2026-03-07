@@ -179,22 +179,15 @@ const WalletScreen = ({ navigation, route }) => {
       );
 
       if (result.success && result.paymentUrl) {
-        console.log('✅ Payment URL received, opening in browser');
+        console.log('✅ Payment URL received, opening in WebView');
         
         // Store transaction ID for status check
         setMerchantTransactionId(result.transactionId);
+        
+        // Open payment URL in WebView
+        setCheckoutUrl(result.paymentUrl);
+        setWebViewVisible(true);
         setSubmitting(false);
-        
-        // Open in external browser (Chrome/default browser)
-        // PhonePe will redirect back to app via deep link after payment
-        await Linking.openURL(result.paymentUrl);
-        
-        // Show info that payment opened in browser
-        Alert.alert(
-          t('earnings.paymentInProgress') || 'Payment Opened',
-          t('earnings.completePaymentInBrowser') || 'Complete the payment in your browser. The app will automatically detect when payment is done.',
-          [{ text: t('common.ok') }]
-        );
       }
     } catch (error) {
       console.error('❌ Payment error:', error);
@@ -206,13 +199,58 @@ const WalletScreen = ({ navigation, route }) => {
     }
   };
 
-  // Handle WebView navigation to detect payment success/failure
+  // Handle WebView navigation to detect payment success/failure and UPI redirects
   const handleWebViewNavigation = (navState) => {
-    const { url } = navState;
-    console.log('🌐 WebView URL:', url);
+    const { url, navigationType } = navState;
+    console.log('🌐 WebView navigation:', { url, navigationType });
+
+    // Handle UPI app redirections (open in external UPI apps)
+    if (url.startsWith('upi://') || 
+        url.startsWith('phonepe://') || 
+        url.startsWith('paytmmp://') || 
+        url.startsWith('gpay://') ||
+        url.startsWith('tez://') ||
+        url.includes('intent://')) {
+      console.log('📱 UPI/Intent redirect detected:', url);
+      
+      // Extract actual URL from intent if needed
+      let targetUrl = url;
+      if (url.includes('intent://')) {
+        // Parse Android intent URL
+        const intentMatch = url.match(/intent:\/\/([^#]+)#Intent;/);
+        if (intentMatch) {
+          targetUrl = intentMatch[0];
+        }
+      }
+      
+      // Open UPI URL in external app
+      Linking.canOpenURL(targetUrl)
+        .then(supported => {
+          if (supported) {
+            console.log('✅ Opening UPI app:', targetUrl);
+            Linking.openURL(targetUrl);
+          } else {
+            console.warn('⚠️ Cannot open UPI URL:', targetUrl);
+            Alert.alert(
+              t('common.error'),
+              'UPI app not found. Please install a UPI app to continue.',
+            );
+          }
+        })
+        .catch(err => {
+          console.error('❌ Error opening UPI URL:', err);
+          Alert.alert(
+            t('common.error'),
+            'Failed to open UPI app. Please try again.',
+          );
+        });
+      
+      // Don't close WebView, user will return after UPI payment
+      return false;
+    }
 
     // Check if redirected to success or failure page
-    if (url.includes('/payment-success') || url.includes('payment-success')) {
+    if (url.includes('/payment-success') || url.includes('payment-success') || url.includes('success=true')) {
       console.log('✅ Payment success detected, closing WebView');
       setWebViewVisible(false);
       setCheckoutUrl('');
@@ -221,7 +259,7 @@ const WalletScreen = ({ navigation, route }) => {
       if (merchantTransactionId) {
         checkPaymentStatus(merchantTransactionId);
       }
-    } else if (url.includes('/payment-failed') || url.includes('payment-failed')) {
+    } else if (url.includes('/payment-failed') || url.includes('payment-failed') || url.includes('success=false')) {
       console.log('❌ Payment failed detected');
       setWebViewVisible(false);
       setCheckoutUrl('');
@@ -1145,6 +1183,129 @@ const WalletScreen = ({ navigation, route }) => {
               source={{ uri: checkoutUrl }}
               style={styles.webView}
               onNavigationStateChange={handleWebViewNavigation}
+              onShouldStartLoadWithRequest={(request) => {
+                const { url } = request;
+                console.log('🔍 Should start load:', url);
+                
+                // Handle UPI and payment app URLs
+                if (url.startsWith('upi://') || 
+                    url.startsWith('phonepe://') || 
+                    url.startsWith('paytmmp://') || 
+                    url.startsWith('gpay://') ||
+                    url.startsWith('tez://') ||
+                    url.includes('intent://')) {
+                  console.log('📱 Intercepting UPI/Intent URL:', url);
+                  
+                  // Extract actual URL from intent if needed
+                  let targetUrl = url;
+                  if (url.includes('intent://')) {
+                    const intentMatch = url.match(/intent:\/\/([^#]+)#Intent;/);
+                    if (intentMatch) {
+                      targetUrl = intentMatch[0];
+                    }
+                  }
+                  
+                  Linking.canOpenURL(targetUrl)
+                    .then(supported => {
+                      if (supported) {
+                        console.log('✅ Opening external app:', targetUrl);
+                        Linking.openURL(targetUrl);
+                      } else {
+                        console.warn('⚠️ App not found for URL:', targetUrl);
+                        Alert.alert(
+                          t('common.error'),
+                          'Required app not found. Please install the app to continue.',
+                        );
+                      }
+                    })
+                    .catch(err => {
+                      console.error('❌ Error opening URL:', err);
+                    });
+                  
+                  return false; // Prevent WebView from loading the URL
+                }
+                
+                // Allow all other URLs to load in WebView
+                return true;
+              }}
+              onMessage={(event) => {
+                // Handle messages from injected JavaScript
+                const data = event.nativeEvent.data;
+                console.log('📨 Message from WebView:', data);
+                
+                try {
+                  const message = JSON.parse(data);
+                  if (message.type === 'UPI_REDIRECT' && message.url) {
+                    console.log('📱 UPI redirect from JS:', message.url);
+                    Linking.openURL(message.url).catch(err => {
+                      console.error('❌ Failed to open UPI app:', err);
+                    });
+                  }
+                } catch (e) {
+                  console.log('📨 Non-JSON message:', data);
+                }
+              }}
+              injectedJavaScript={`
+                (function() {
+                  // Intercept window.location changes
+                  const originalWindowLocation = window.location;
+                  Object.defineProperty(window, 'location', {
+                    get: function() {
+                      return originalWindowLocation;
+                    },
+                    set: function(url) {
+                      console.log('🔍 JS Location change:', url);
+                      if (url.startsWith('upi://') || 
+                          url.startsWith('phonepe://') || 
+                          url.startsWith('paytmmp://') || 
+                          url.startsWith('gpay://') ||
+                          url.startsWith('tez://') ||
+                          url.includes('intent://')) {
+                        window.ReactNativeWebView.postMessage(JSON.stringify({
+                          type: 'UPI_REDIRECT',
+                          url: url
+                        }));
+                      } else {
+                        originalWindowLocation.href = url;
+                      }
+                    }
+                  });
+                  
+                  // Intercept anchor clicks
+                  document.addEventListener('click', function(e) {
+                    let target = e.target;
+                    while (target && target.tagName !== 'A') {
+                      target = target.parentElement;
+                    }
+                    
+                    if (target && target.href) {
+                      const href = target.href;
+                      console.log('🔍 Link clicked:', href);
+                      
+                      if (href.startsWith('upi://') || 
+                          href.startsWith('phonepe://') || 
+                          href.startsWith('paytmmp://') || 
+                          href.startsWith('gpay://') ||
+                          href.startsWith('tez://') ||
+                          href.includes('intent://')) {
+                        e.preventDefault();
+                        window.ReactNativeWebView.postMessage(JSON.stringify({
+                          type: 'UPI_REDIRECT',
+                          url: href
+                        }));
+                      }
+                    }
+                  }, true);
+                  
+                  // Log page load
+                  console.log('✅ Payment page loaded:', window.location.href);
+                  window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'PAGE_LOADED',
+                    url: window.location.href
+                  }));
+                })();
+                true;
+              `}
               javaScriptEnabled={true}
               domStorageEnabled={true}
               thirdPartyCookiesEnabled={true}
@@ -1154,13 +1315,36 @@ const WalletScreen = ({ navigation, route }) => {
               mixedContentMode="always"
               allowsInlineMediaPlayback={true}
               mediaPlaybackRequiresUserAction={false}
+              setSupportMultipleWindows={false}
+              allowFileAccess={true}
+              allowUniversalAccessFromFileURLs={true}
+              originWhitelist={['*']}
               userAgent="Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.120 Mobile Safari/537.36"
               onError={(syntheticEvent) => {
                 const { nativeEvent } = syntheticEvent;
-                console.warn('WebView error: ', nativeEvent);
+                console.warn('⚠️ WebView error:', nativeEvent);
+                
+                // Check if error is due to UPI redirect (this is expected)
+                if (nativeEvent.url && (
+                  nativeEvent.url.startsWith('upi://') ||
+                  nativeEvent.url.startsWith('phonepe://') ||
+                  nativeEvent.url.startsWith('intent://')
+                )) {
+                  console.log('✅ UPI redirect error (expected), attempting to open app');
+                  Linking.openURL(nativeEvent.url).catch(err => {
+                    console.error('❌ Failed to open UPI app:', err);
+                  });
+                  return; // Don't show error for UPI redirects
+                }
+                
+                // Show error for actual failures
                 setWebViewVisible(false);
                 setCheckoutUrl('');
-                Alert.alert(t('common.error'), 'Payment page failed to load');
+                Alert.alert(t('common.error'), 'Payment page failed to load. Please try again.');
+              }}
+              onHttpError={(syntheticEvent) => {
+                const { nativeEvent } = syntheticEvent;
+                console.warn('⚠️ HTTP error:', nativeEvent.statusCode, nativeEvent.url);
               }}
               renderLoading={() => (
                 <View style={styles.webViewLoading}>
