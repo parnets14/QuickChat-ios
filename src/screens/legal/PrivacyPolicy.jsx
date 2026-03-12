@@ -3,7 +3,7 @@ import {View, StyleSheet, ActivityIndicator} from 'react-native';
 import {WebView} from 'react-native-webview';
 
 const PrivacyPolicy = () => {
-  const PRIVACY_URL = 'https://quickchatindia.com/legal/privacy-policy';
+  const PRIVACY_URL = 'http://192.168.1.25:5001/legal/privacy-policy';
 
   // CSS to hide the header (logo and language selector)
   const injectedCSS = `

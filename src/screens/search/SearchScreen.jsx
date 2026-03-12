@@ -48,6 +48,7 @@ import Button from '../../components/common/Button';
 import VectorIcon from '../../components/common/VectorIcon';
 import StatusToggle from '../../components/common/StatusToggle';
 import CallRequestModal from '../../components/call/CallRequestModal';
+import FilterModal from '../../components/search/FilterModal';
 import { fixImageUrl } from '../../services/api';
 import api from '../../services/api';
 import { useTranslation } from 'react-i18next';
@@ -118,8 +119,17 @@ const SearchScreen = ({ route, navigation }) => {
   const [selectedProvider, setSelectedProvider] = useState(null);
   const [selectedCallType, setSelectedCallType] = useState(null);
 
-  // Check block statuses for all providers
-  const checkBlockStatuses = async () => {
+  // Filter modal state
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [activeFilters, setActiveFilters] = useState({
+    language: '',
+    location: '',
+    skill: '',
+    profession: '',
+  });
+
+  // Check block statuses for all providers - with debouncing to prevent repeated calls
+  const checkBlockStatuses = useCallback(async () => {
     try {
       const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
       if (!tokens) return;
@@ -127,43 +137,48 @@ const SearchScreen = ({ route, navigation }) => {
       const { accessToken } = JSON.parse(tokens);
       const statuses = {};
 
-      // Check block status for each provider
-      await Promise.all(
-        providers.map(async (provider) => {
-          const providerId = provider._id;
-          if (!providerId) return;
+      // Batch check block status - limit to 5 concurrent requests to avoid overwhelming the server
+      const batchSize = 5;
+      for (let i = 0; i < providers.length; i += batchSize) {
+        const batch = providers.slice(i, i + batchSize);
+        
+        await Promise.all(
+          batch.map(async (provider) => {
+            const providerId = provider._id;
+            if (!providerId) return;
 
-          try {
-            const response = await fetch(
-              `${API_CONFIG.BASE_URL}/users/block/check/${providerId}`,
-              {
-                method: 'GET',
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                  'Content-Type': 'application/json',
+            try {
+              const response = await fetch(
+                `${API_CONFIG.BASE_URL}/users/block/check/${providerId}`,
+                {
+                  method: 'GET',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
                 },
-              },
-            );
+              );
 
-            const data = await response.json();
-            if (data.success && data.data) {
-              statuses[providerId] = {
-                isBlocked: data.data.isBlocked,
-                isBlockedByMe: data.data.isBlockedByMe,
-                isBlockedByThem: data.data.isBlockedByThem,
-              };
+              const data = await response.json();
+              if (data.success && data.data) {
+                statuses[providerId] = {
+                  isBlocked: data.data.isBlocked,
+                  isBlockedByMe: data.data.isBlockedByMe,
+                  isBlockedByThem: data.data.isBlockedByThem,
+                };
+              }
+            } catch (error) {
+              console.error(`Error checking block status for ${providerId}:`, error);
             }
-          } catch (error) {
-            console.error(`Error checking block status for ${providerId}:`, error);
-          }
-        }),
-      );
+          }),
+        );
+      }
 
       setBlockStatuses(statuses);
     } catch (error) {
       console.error('Error checking block statuses:', error);
     }
-  };
+  }, [providers]);
 
   // Fetch providers on component mount and setup socket listeners
   useEffect(() => {
@@ -254,12 +269,16 @@ const SearchScreen = ({ route, navigation }) => {
     };
   }, []);
 
-  // Check block statuses when providers change
+  // Check block statuses when providers change - debounced to prevent repeated calls
   useEffect(() => {
     if (providers.length > 0 && isUserLoggedIn) {
-      checkBlockStatuses();
+      const timeoutId = setTimeout(() => {
+        checkBlockStatuses();
+      }, 300); // Debounce by 300ms
+      
+      return () => clearTimeout(timeoutId);
     }
-  }, [providers, isUserLoggedIn]);
+  }, [providers, isUserLoggedIn, checkBlockStatuses]);
 
   // Refresh providers when screen comes into focus (after rating, etc.)
   useEffect(() => {
@@ -271,11 +290,18 @@ const SearchScreen = ({ route, navigation }) => {
     return unsubscribe;
   }, [navigation, fetchProviders]);
 
+  // Fetch providers when category or quickChat changes - but not on initial mount
+  const isInitialMount = React.useRef(true);
   useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    
     if (category || quickChat) {
       fetchProviders();
     }
-  }, [category, quickChat]);
+  }, [category, quickChat, fetchProviders]);
 
   // Debounced search like web version
   useEffect(() => {
@@ -284,7 +310,7 @@ const SearchScreen = ({ route, navigation }) => {
     }, 500); // Debounce search
 
     return () => clearTimeout(searchTimeout);
-  }, [searchQuery, sortBy]);
+  }, [searchQuery, sortBy, activeFilters]);
 
   const loadInitialData = useCallback(async () => {
     try {
@@ -331,7 +357,7 @@ const SearchScreen = ({ route, navigation }) => {
     [dispatch, statusUpdateTimeouts],
   );
 
-  // Fetch providers from API
+  // Fetch providers from API - memoized to prevent duplicate calls
   const fetchProviders = useCallback(
     async (loadMore = false) => {
       try {
@@ -345,13 +371,27 @@ const SearchScreen = ({ route, navigation }) => {
           searchFilters.q = searchQuery.trim();
         }
 
-        const response = await dispatch(searchProviders(searchFilters));
+        // Add active filters
+        if (activeFilters.language) {
+          searchFilters.language = activeFilters.language;
+        }
+        if (activeFilters.location) {
+          searchFilters.city = activeFilters.location;
+        }
+        if (activeFilters.skill) {
+          searchFilters.skill = activeFilters.skill;
+        }
+        if (activeFilters.profession) {
+          searchFilters.profession = activeFilters.profession;
+        }
+
+        await dispatch(searchProviders(searchFilters));
       } catch (error) {
         console.error('Error searching providers:', error);
         Alert.alert(t('common.error'), t('errors.searchFailed'));
       }
     },
-    [dispatch, searchQuery], // Remove pagination and providers dependencies to prevent infinite loops
+    [dispatch, searchQuery, activeFilters, pagination], // Add pagination dependency
   );
 
   const handleRefresh = useCallback(async () => {
@@ -651,130 +691,140 @@ const SearchScreen = ({ route, navigation }) => {
         <TouchableOpacity
           style={styles.providerCard}
           onPress={() => handleProviderPress(provider)}
-          activeOpacity={0.95}
+          activeOpacity={0.7}
         >
-          {/* Top Section - Avatar, Name, Status */}
-          <View style={styles.cardTop}>
-            <View style={styles.avatarContainer}>
-              {(() => {
-                const validImageUrl = getValidImageUrl(provider.profilePhoto);
-                return validImageUrl ? (
-                  <Image
-                    source={{ uri: validImageUrl }}
-                    style={styles.avatar}
-                    onError={error => {
-                      console.log('❌ Image failed to load:', {
-                        url: validImageUrl,
-                        error: error.nativeEvent.error,
-                        provider: provider.fullName || provider.name,
-                      });
-                    }}
-                  />
-                ) : (
-                  <View style={styles.avatarPlaceholder}>
-                    <Text style={styles.avatarText}>
-                      {(provider.fullName || provider.name || 'P')
-                        .charAt(0)
-                        .toUpperCase()}
-                    </Text>
-                  </View>
-                );
-              })()}
-              {provider.isVerified && (
-                <View style={styles.verifiedBadge}>
-                  <VectorIcon name="checkmark" size={8} color={COLORS.surface} />
-                </View>
-              )}
-            </View>
-
-            <View style={styles.providerMainInfo}>
-              <View style={styles.nameRow}>
-                <Text style={styles.providerName} numberOfLines={1}>
-                  {provider.fullName || provider.name}
-                </Text>
-                {/* Status Badge - Inline with name */}
-                {isBlocked ? (
-                  <View style={[styles.statusBadge, styles.blocked]}>
-                    <VectorIcon name="ban" size={8} color="#FF6B6B" />
-                  </View>
-                ) : (
+          {/* Card Header with Avatar and Main Info */}
+          <View style={styles.cardHeader}>
+            {/* Avatar Section */}
+            <View style={styles.avatarSection}>
+              <View style={styles.avatarContainer}>
+                {(() => {
+                  const validImageUrl = getValidImageUrl(provider.profilePhoto);
+                  return validImageUrl ? (
+                    <Image
+                      source={{ uri: validImageUrl }}
+                      style={styles.avatar}
+                      onError={error => {
+                        console.log('❌ Image failed to load:', {
+                          url: validImageUrl,
+                          error: error.nativeEvent.error,
+                          provider: provider.fullName || provider.name,
+                        });
+                      }}
+                    />
+                  ) : (
+                    <View style={styles.avatarPlaceholder}>
+                      <Text style={styles.avatarText}>
+                        {(provider.fullName || provider.name || 'P')
+                          .charAt(0)
+                          .toUpperCase()}
+                      </Text>
+                    </View>
+                  );
+                })()}
+                
+                {/* Status Indicator */}
+                {!isBlocked && (
                   <View
                     style={[
-                      styles.statusBadge,
-                      isAvailable ? styles.available : styles.unavailable,
+                      styles.statusIndicator,
+                      isAvailable ? styles.statusAvailable : styles.statusOffline,
                     ]}
-                  >
-                    <View
-                      style={[
-                        styles.statusDot,
-                        isAvailable ? styles.availableDot : styles.unavailableDot,
-                      ]}
-                    />
+                  />
+                )}
+              </View>
+              
+              {/* Badges Below Avatar */}
+              <View style={styles.badgesContainer}>
+                {provider.isVerified && (
+                  <View style={styles.verifiedBadge}>
+                    <VectorIcon name="checkmark-circle" size={16} color="#10B981" />
                   </View>
                 )}
               </View>
+            </View>
 
-              <Text style={styles.profession} numberOfLines={1}>
-                {provider.profession}
-              </Text>
+            {/* Info Section */}
+            <View style={styles.infoSection}>
+              {/* Name */}
+              <View style={styles.nameContainer}>
+                <Text style={styles.providerName} numberOfLines={1}>
+                  {provider.fullName || provider.name}
+                </Text>
+                {/* Only show status chip for blocked or busy */}
+                {isBlocked ? (
+                  <View style={styles.statusChip}>
+                    <Text style={styles.statusChipTextBlocked}>Blocked</Text>
+                  </View>
+                ) : !isAvailable ? (
+                  <View style={[styles.statusChip, styles.statusChipBusy]}>
+                    <Text style={[styles.statusChipText, styles.statusChipTextBusy]}>
+                      Busy
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
 
-              {/* Rating & Location Row */}
-              <View style={styles.metaRow}>
-                <View style={styles.ratingContainer}>
-                  <VectorIcon name="star" size={12} color="#FFD700" filled />
-                  <Text style={styles.ratingText}>
-                    {getRatingValue().toFixed(1)}
+              {/* Profession */}
+              {provider.profession && (
+                <View style={styles.professionContainer}>
+                  <VectorIcon name="briefcase" size={14} color="#6B7280" />
+                  <Text style={styles.profession} numberOfLines={1}>
+                    {provider.profession}
                   </Text>
-                  <Text style={styles.reviewCount}>({getReviewCount()})</Text>
                 </View>
+              )}
 
-                {(provider.place || provider.location) && (
-                  <>
-                    <Text style={styles.metaDivider}>•</Text>
-                    <View style={styles.locationContainer}>
-                      <VectorIcon
-                        name="location"
-                        size={11}
-                        color={COLORS.textSecondary}
-                      />
-                      <Text style={styles.locationText} numberOfLines={1}>
-                        {provider.place
-                          ? `${provider.place.city || ''}, ${
-                              provider.place.state || ''
-                            }`
-                              .trim()
-                              .replace(/^,|,$/, '') || 'India'
-                          : provider.location || 'India'}
-                      </Text>
-                    </View>
-                  </>
-                )}
+              {/* Location */}
+              {(provider.place || provider.location) && (
+                <View style={styles.infoRow}>
+                  <VectorIcon name="location" size={14} color="#6B7280" />
+                  <Text style={styles.infoText} numberOfLines={1}>
+                    {provider.place
+                      ? `${provider.place.city || ''}, ${provider.place.state || ''}`
+                          .trim()
+                          .replace(/^,|,$/, '') || 'India'
+                      : provider.location || 'India'}
+                  </Text>
+                </View>
+              )}
+
+              {/* Languages */}
+              {provider.languagesKnown && provider.languagesKnown.length > 0 && (
+                <View style={styles.infoRow}>
+                  <VectorIcon name="language" size={14} color="#6B7280" />
+                  <Text style={styles.infoText} numberOfLines={1}>
+                    {provider.languagesKnown.slice(0, 3).join(', ')}
+                    {provider.languagesKnown.length > 3 && ` +${provider.languagesKnown.length - 3} more`}
+                  </Text>
+                </View>
+              )}
+
+              {/* Rating */}
+              <View style={styles.ratingContainer}>
+                <View style={styles.starsContainer}>
+                  {[...Array(5)].map((_, index) => (
+                    <VectorIcon
+                      key={index}
+                      name="star"
+                      size={14}
+                      color={index < Math.floor(getRatingValue()) ? '#FCD34D' : '#E5E7EB'}
+                      filled={index < Math.floor(getRatingValue())}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.ratingValue}>{getRatingValue().toFixed(1)}</Text>
+                <Text style={styles.reviewCount}>({getReviewCount()})</Text>
               </View>
             </View>
           </View>
 
-          {/* Bio Section */}
+          {/* Bio Section - Without Label */}
           {provider.bio && (
-            <Text style={styles.bioText} numberOfLines={2}>
-              {provider.bio}
-            </Text>
-          )}
-
-          {/* Languages Tags */}
-          {provider.languagesKnown && provider.languagesKnown.length > 0 && (
-            <View style={styles.languagesContainer}>
-              {provider.languagesKnown.slice(0, 4).map((language, index) => (
-                <View key={index} style={styles.languageTag}>
-                  <Text style={styles.languageText}>{language}</Text>
-                </View>
-              ))}
-              {provider.languagesKnown.length > 4 && (
-                <View style={styles.languageTag}>
-                  <Text style={styles.languageText}>
-                    +{provider.languagesKnown.length - 4}
-                  </Text>
-                </View>
-              )}
+            <View style={styles.bioSection}>
+              <Text style={styles.bioText} numberOfLines={3}>
+                {provider.bio}
+              </Text>
             </View>
           )}
 
@@ -878,13 +928,28 @@ const SearchScreen = ({ route, navigation }) => {
         </TouchableOpacity>
       );
     },
-    [handleConsultationPress],
-  ); // Add dependencies for useCallback
+    [handleConsultationPress, blockStatuses, t],
+  );
 
   const handleClearSearch = () => {
     setSearchQuery('');
     fetchProviders();
   };
+
+  const handleApplyFilters = (filters) => {
+    setActiveFilters(filters);
+  };
+
+  const handleClearFilters = () => {
+    setActiveFilters({
+      language: '',
+      location: '',
+      skill: '',
+      profession: '',
+    });
+  };
+
+  const hasActiveFilters = Object.values(activeFilters).some(value => value.trim() !== '');
 
   const renderHeader = () => (
     <View style={[
@@ -922,7 +987,7 @@ const SearchScreen = ({ route, navigation }) => {
       styles.searchSection,
       isSmallScreen && styles.searchSectionSmall,
     ]}>
-      {/* Search Bar */}
+      {/* Search Bar with integrated Filter Button */}
       <View style={[
         styles.searchContainer,
         isSmallScreen && styles.searchContainerSmall,
@@ -942,14 +1007,33 @@ const SearchScreen = ({ route, navigation }) => {
             returnKeyType="search"
             placeholderTextColor={COLORS.textSecondary}
           />
+          
+          {/* Clear Button */}
           {searchQuery.length > 0 && (
             <TouchableOpacity
               style={styles.clearButton}
               onPress={() => setSearchQuery('')}
             >
-              <VectorIcon name="close" size={16} color={COLORS.textSecondary} />
+              <VectorIcon name="close" size={18} color={COLORS.textSecondary} />
             </TouchableOpacity>
           )}
+          
+          {/* Divider */}
+          <View style={styles.searchDivider} />
+          
+          {/* Filter Button inside search box */}
+          <TouchableOpacity
+            style={styles.filterButtonInside}
+            onPress={() => setShowFilterModal(true)}
+            activeOpacity={0.7}
+          >
+            <VectorIcon 
+              name="filter-cog-outline" 
+              size={22} 
+              color={hasActiveFilters ? COLORS.primary : COLORS.textSecondary} 
+            />
+            {hasActiveFilters && <View style={styles.filterIndicatorInside} />}
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -1161,6 +1245,14 @@ const SearchScreen = ({ route, navigation }) => {
         onClose={handleCloseCallModal}
         onCallStarted={handleCallStarted}
       />
+
+      {/* Filter Modal */}
+      <FilterModal
+        visible={showFilterModal}
+        onClose={() => setShowFilterModal(false)}
+        onApplyFilters={handleApplyFilters}
+        initialFilters={activeFilters}
+      />
     </SafeAreaView>
   );
 };
@@ -1211,19 +1303,6 @@ const styles = StyleSheet.create({
   statusToggle: {
     marginLeft: SPACING.sm,
   },
-  filterButton: {
-    padding: SPACING.sm,
-    position: 'relative',
-  },
-  filterIndicator: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.primary,
-  },
 
   // Search Section
   searchSection: {
@@ -1248,8 +1327,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderRadius: BORDER_RADIUS.xl,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -1257,20 +1336,43 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     borderWidth: 2,
     borderColor: '#E5E7EB',
-    minHeight: 48,
+    minHeight: 52,
   },
   searchIcon: {
-    marginRight: SPACING.md,
+    marginRight: SPACING.sm,
   },
   searchInput: {
     flex: 1,
     fontSize: FONT_SIZES.md,
     color: COLORS.textPrimary,
-    paddingVertical: SPACING.xs,
+    paddingVertical: SPACING.sm,
   },
   clearButton: {
+    padding: SPACING.xs,
+    marginLeft: SPACING.xs,
+  },
+  searchDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#E5E7EB',
+    marginHorizontal: SPACING.sm,
+  },
+  filterButtonInside: {
     padding: SPACING.sm,
-    marginLeft: SPACING.sm,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  filterIndicatorInside: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.primary,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
 
   // Sort Row - Clean Horizontal Tabs
@@ -1358,127 +1460,191 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   providerCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     marginHorizontal: SPACING.md,
     marginBottom: SPACING.md,
-    elevation: 3,
+    overflow: 'hidden',
+    elevation: 2,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#F3F4F6',
   },
 
-  // Card Top Section
-  cardTop: {
+  // Card Header
+  cardHeader: {
     flexDirection: 'row',
-    marginBottom: SPACING.sm,
+    padding: SPACING.md,
+    paddingBottom: SPACING.sm,
+  },
+
+  // Avatar Section
+  avatarSection: {
+    alignItems: 'center',
+    marginRight: SPACING.md,
   },
   avatarContainer: {
     position: 'relative',
-    marginRight: SPACING.sm,
+    width: 90,
+    height: 90,
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#F3F4F6',
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
   },
   avatarPlaceholder: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: COLORS.primary + '20',
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: '#E0E7FF',
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
   },
   avatarText: {
-    fontSize: FONT_SIZES.xl,
-    fontWeight: 'bold',
-    color: COLORS.primary,
+    fontSize: 36,
+    fontWeight: '700',
+    color: '#6366F1',
   },
-  verifiedBadge: {
+  statusIndicator: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
+    bottom: 4,
+    right: 4,
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: COLORS.success,
-    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+  },
+  statusAvailable: {
+    backgroundColor: '#10B981',
+  },
+  statusOffline: {
+    backgroundColor: '#9CA3AF',
+  },
+  badgesContainer: {
+    marginTop: 6,
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.surface,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 
-  // Provider Main Info
-  providerMainInfo: {
+  // Info Section
+  infoSection: {
     flex: 1,
+    justifyContent: 'flex-start',
   },
-  nameRow: {
+  nameContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 2,
+    marginBottom: 6,
+    gap: 8,
   },
   providerName: {
-    fontSize: FONT_SIZES.md,
+    fontSize: 18,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+    color: '#111827',
     flex: 1,
-    marginRight: SPACING.xs,
   },
-  profession: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    marginBottom: 4,
+  statusChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
   },
-  metaRow: {
+  statusChipAvailable: {
+    backgroundColor: '#D1FAE5',
+  },
+  statusChipBusy: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  statusChipTextAvailable: {
+    color: '#065F46',
+  },
+  statusChipTextBusy: {
+    color: '#991B1B',
+  },
+  statusChipTextBlocked: {
+    color: '#991B1B',
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  professionContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    marginBottom: 8,
+    gap: 6,
   },
-  metaDivider: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    marginHorizontal: 6,
+  profession: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#4B5563',
+    flex: 1,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+    gap: 6,
+  },
+  infoText: {
+    fontSize: 13,
+    color: '#6B7280',
+    flex: 1,
   },
   ratingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 4,
+    gap: 6,
   },
-  ratingText: {
-    fontSize: FONT_SIZES.xs,
+  starsContainer: {
+    flexDirection: 'row',
+    gap: 2,
+  },
+  ratingValue: {
+    fontSize: 14,
     fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginLeft: 3,
-    marginRight: 2,
+    color: '#111827',
   },
   reviewCount: {
-    fontSize: FONT_SIZES.xs - 1,
-    color: COLORS.textSecondary,
-  },
-  locationContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  locationText: {
-    fontSize: FONT_SIZES.xs - 1,
-    color: COLORS.textSecondary,
-    marginLeft: 2,
-    flex: 1,
+    fontSize: 12,
+    color: '#9CA3AF',
   },
 
-  // Status Badge - Compact
-  statusBadge: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginLeft: SPACING.xs,
+  // Bio Section
+  bioSection: {
+    paddingHorizontal: SPACING.md,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.sm,
+    backgroundColor: '#F9FAFB',
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
   },
+  bioText: {
+    fontSize: 13,
+    color: '#4B5563',
+    lineHeight: 19,
+  },
+
+  // Status Badge Colors (kept for compatibility)
   available: {
     backgroundColor: '#10B981',
   },
@@ -1487,44 +1653,6 @@ const styles = StyleSheet.create({
   },
   blocked: {
     backgroundColor: '#FF6B6B',
-  },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  availableDot: {
-    backgroundColor: '#10B981',
-  },
-  unavailableDot: {
-    backgroundColor: '#EF4444',
-  },
-
-  // Bio
-  bioText: {
-    fontSize: FONT_SIZES.xs,
-    color: COLORS.textSecondary,
-    lineHeight: 16,
-    marginBottom: SPACING.sm,
-  },
-
-  // Languages
-  languagesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: SPACING.sm,
-  },
-  languageTag: {
-    backgroundColor: COLORS.primary + '15',
-    paddingHorizontal: SPACING.xs,
-    paddingVertical: 3,
-    borderRadius: BORDER_RADIUS.sm,
-  },
-  languageText: {
-    fontSize: FONT_SIZES.xs - 1,
-    color: COLORS.primary,
-    fontWeight: '600',
   },
 
   // Bottom Section

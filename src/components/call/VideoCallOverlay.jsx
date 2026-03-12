@@ -246,12 +246,12 @@ const VideoCallOverlay = ({
           Animated.timing(pulseAnim, {
             toValue: 1.2,
             duration: 1000,
-            useNativeDriver: true,
+            useNativeDriver: false,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
             duration: 1000,
-            useNativeDriver: true,
+            useNativeDriver: false,
           }),
         ])
       ).start();
@@ -277,7 +277,7 @@ const VideoCallOverlay = ({
     Animated.timing(controlsOpacity, {
       toValue: 0,
       duration: 300,
-      useNativeDriver: true,
+      useNativeDriver: false,
     }).start(() => setShowControls(false));
   };
 
@@ -286,7 +286,7 @@ const VideoCallOverlay = ({
     Animated.timing(controlsOpacity, {
       toValue: 1,
       duration: 300,
-      useNativeDriver: true,
+      useNativeDriver: false,
     }).start();
   };
 
@@ -306,7 +306,7 @@ const VideoCallOverlay = ({
     Animated.timing(swapOpacity, {
       toValue: 0.3,
       duration: 150,
-      useNativeDriver: true,
+      useNativeDriver: false,
     }).start(() => {
       // Swap
       setIsVideoSwapped(prev => !prev);
@@ -315,7 +315,7 @@ const VideoCallOverlay = ({
       Animated.timing(swapOpacity, {
         toValue: 1,
         duration: 150,
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start();
     });
   };

@@ -606,7 +606,14 @@
     "video": "Video",
     "free": "FREE",
     "perMinute": "/min",
-    "audioAndVideo": "Audio & Video"
+    "audioAndVideo": "Audio & Video",
+    "skill": "Skill",
+    "profession": "Profession",
+    "enterLanguage": "Enter language",
+    "enterCity": "Enter city",
+    "enterSkill": "Enter skill",
+    "enterProfession": "Enter profession or designation",
+    "noFilterOptionsAvailable": "No filter options available at the moment"
   },
   "provider": {
     "provider": "Provider",
