@@ -6,24 +6,24 @@ const NETWORK_CONFIG = {
   development: {
     // Android emulator - use 10.0.2.2 to access host machine
     emulator: {
-      baseUrl: 'https://quickchatindia.com/api',
-      socketUrl: 'https://quickchatindia.com',
+      baseUrl: 'http://192.168.1.25:5001/api',
+      socketUrl: 'http://192.168.1.25:5001',
     },
     // Real device on same network - use actual IP
     device: {
-      baseUrl: 'https://quickchatindia.com/api',
-      socketUrl: 'https://quickchatindia.com',
+      baseUrl: 'http://192.168.1.25:5001/api',
+      socketUrl: 'http://192.168.1.25:5001',
     },
     // Localhost for testing
     localhost: {
-      baseUrl: 'https://quickchatindia.com/api',
-      socketUrl: 'https://quickchatindia.com',
+      baseUrl: 'http://192.168.1.25:5001/api',
+      socketUrl: 'http://192.168.1.25:5001',
     },
   },
   // Production URLs
   production: {
-    baseUrl: 'https://quickchatindia.com/api',
-    socketUrl: 'https://quickchatindia.com',
+    baseUrl: 'http://192.168.1.25:5001/api',
+    socketUrl: 'http://192.168.1.25:5001',
   },
 };
 
