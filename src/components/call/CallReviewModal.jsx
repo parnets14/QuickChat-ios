@@ -21,12 +21,18 @@ const CallReviewModal = ({
   onClose,
   onSubmit,
   participantName,
+  participantId,
+  consultationId,
   isProvider = false,
 }) => {
   const { t } = useTranslation();
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [hoveredStar, setHoveredStar] = useState(0);
+  const [showReportSection, setShowReportSection] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDescription, setReportDescription] = useState('');
+  const [shouldBlock, setShouldBlock] = useState(false);
   const scaleAnim = React.useRef(new Animated.Value(0)).current;
 
   // Responsive dimensions
@@ -55,14 +61,58 @@ const CallReviewModal = ({
     }
   }, [visible]);
 
+  // Auto-show report section when rating is 1 star
+  React.useEffect(() => {
+    if (rating === 1) {
+      setShowReportSection(true);
+    }
+  }, [rating]);
+
+  const reportReasons = [
+    { value: 'inappropriate_behavior', label: t('callComponents.inappropriateBehavior') || 'Inappropriate Behavior' },
+    { value: 'harassment', label: t('callComponents.harassment') || 'Harassment' },
+    { value: 'spam', label: t('callComponents.spam') || 'Spam' },
+    { value: 'fraud', label: t('callComponents.fraud') || 'Fraud' },
+    { value: 'offensive_content', label: t('callComponents.offensiveContent') || 'Offensive Content' },
+    { value: 'other', label: t('callComponents.other') || 'Other' },
+  ];
+
   const handleSubmit = () => {
     if (rating === 0) {
       return; // Don't submit without rating
     }
-    onSubmit({ rating, review });
+
+    // Validate report if report section is shown
+    if (showReportSection && rating === 1) {
+      if (!reportReason) {
+        alert(t('callComponents.selectReportReason') || 'Please select a reason for reporting');
+        return;
+      }
+      if (!reportDescription.trim()) {
+        alert(t('callComponents.provideReportDescription') || 'Please provide a description for your report');
+        return;
+      }
+    }
+
+    onSubmit({ 
+      rating, 
+      review,
+      // Report data
+      shouldReport: showReportSection && rating === 1,
+      reportData: (showReportSection && rating === 1) ? {
+        reason: reportReason,
+        description: reportDescription.trim(),
+        shouldBlock,
+      } : null,
+    });
+    
     // Reset form
     setRating(0);
     setReview('');
+    setShowReportSection(false);
+    setReportReason('');
+    setReportDescription('');
+    setShouldBlock(false);
   };
 
   return (
@@ -175,6 +225,177 @@ const CallReviewModal = ({
               />
             </View>
 
+            {/* Report Section Toggle Button */}
+            {rating > 0 && rating !== 1 && !showReportSection && (
+              <TouchableOpacity
+                style={[
+                  styles.reportToggleButton,
+                  isSmallScreen && styles.reportToggleButtonSmall
+                ]}
+                onPress={() => setShowReportSection(true)}
+                activeOpacity={0.7}
+              >
+                <VectorIcon name="flag" size={isSmallScreen ? 16 : 18} color={COLORS.error} />
+                <Text style={[
+                  styles.reportToggleText,
+                  isSmallScreen && styles.reportToggleTextSmall
+                ]}>
+                  {t('callComponents.reportUser') || 'Report User'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Report Section */}
+            {showReportSection && (
+              <View style={[
+                styles.reportSection,
+                isSmallScreen && styles.reportSectionSmall
+              ]}>
+                <View style={styles.reportHeader}>
+                  <VectorIcon name="alert-circle" size={20} color={COLORS.error} />
+                  <Text style={[
+                    styles.reportHeaderText,
+                    isSmallScreen && styles.reportHeaderTextSmall
+                  ]}>
+                    {rating === 1 
+                      ? t('callComponents.reportIssue') || 'Report Issue'
+                      : t('callComponents.reportUser') || 'Report User'}
+                  </Text>
+                </View>
+
+                {rating === 1 && (
+                  <View style={styles.reportWarning}>
+                    <Text style={[
+                      styles.reportWarningText,
+                      isSmallScreen && styles.reportWarningTextSmall
+                    ]}>
+                      {t('callComponents.badExperienceMessage') || "We're sorry you had a bad experience. Please help us understand what went wrong."}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Report Reason Picker */}
+                <View style={styles.reportField}>
+                  <Text style={[
+                    styles.reportLabel,
+                    isSmallScreen && styles.reportLabelSmall
+                  ]}>
+                    {t('callComponents.reasonForReporting') || 'Reason for reporting'} <Text style={styles.required}>*</Text>
+                  </Text>
+                  <View style={styles.pickerContainer}>
+                    {reportReasons.map((reason) => (
+                      <TouchableOpacity
+                        key={reason.value}
+                        style={[
+                          styles.reasonOption,
+                          reportReason === reason.value && styles.reasonOptionSelected,
+                          isSmallScreen && styles.reasonOptionSmall
+                        ]}
+                        onPress={() => setReportReason(reason.value)}
+                        activeOpacity={0.7}
+                      >
+                        <View style={[
+                          styles.radioButton,
+                          reportReason === reason.value && styles.radioButtonSelected
+                        ]}>
+                          {reportReason === reason.value && (
+                            <View style={styles.radioButtonInner} />
+                          )}
+                        </View>
+                        <Text style={[
+                          styles.reasonText,
+                          reportReason === reason.value && styles.reasonTextSelected,
+                          isSmallScreen && styles.reasonTextSmall
+                        ]}>
+                          {reason.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                {/* Report Description */}
+                <View style={styles.reportField}>
+                  <Text style={[
+                    styles.reportLabel,
+                    isSmallScreen && styles.reportLabelSmall
+                  ]}>
+                    {t('callComponents.description') || 'Description'} <Text style={styles.required}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.reportInput,
+                      isSmallScreen && styles.reportInputSmall
+                    ]}
+                    placeholder={t('callComponents.provideDetails') || 'Please provide details about the issue...'}
+                    placeholderTextColor={COLORS.textSecondary}
+                    multiline
+                    numberOfLines={3}
+                    value={reportDescription}
+                    onChangeText={setReportDescription}
+                    textAlignVertical="top"
+                    maxLength={1000}
+                  />
+                  <Text style={styles.charCount}>
+                    {reportDescription.length}/1000
+                  </Text>
+                </View>
+
+                {/* Block Option */}
+                <TouchableOpacity
+                  style={[
+                    styles.blockOption,
+                    isSmallScreen && styles.blockOptionSmall
+                  ]}
+                  onPress={() => setShouldBlock(!shouldBlock)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[
+                    styles.checkbox,
+                    shouldBlock && styles.checkboxChecked
+                  ]}>
+                    {shouldBlock && (
+                      <VectorIcon name="checkmark" size={16} color={COLORS.textLight} />
+                    )}
+                  </View>
+                  <View style={styles.blockOptionContent}>
+                    <View style={styles.blockOptionHeader}>
+                      <VectorIcon name="ban" size={16} color={COLORS.error} />
+                      <Text style={[
+                        styles.blockOptionTitle,
+                        isSmallScreen && styles.blockOptionTitleSmall
+                      ]}>
+                        {t('callComponents.alsoBlockUser') || 'Also block this user'}
+                      </Text>
+                    </View>
+                    <Text style={[
+                      styles.blockOptionDescription,
+                      isSmallScreen && styles.blockOptionDescriptionSmall
+                    ]}>
+                      {t('callComponents.blockDescription') || "They won't be able to contact you or see your profile"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                {/* Cancel Report */}
+                {rating !== 1 && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setShowReportSection(false);
+                      setReportReason('');
+                      setReportDescription('');
+                      setShouldBlock(false);
+                    }}
+                    style={styles.cancelReportButton}
+                  >
+                    <Text style={styles.cancelReportText}>
+                      {t('callComponents.cancelReport') || 'Cancel report'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
             {/* Buttons */}
             <View style={[
               styles.buttonContainer,
@@ -183,6 +404,7 @@ const CallReviewModal = ({
               <TouchableOpacity
                 style={[
                   styles.submitButton,
+                  showReportSection && styles.submitButtonReport,
                   rating === 0 && styles.submitButtonDisabled,
                   isSmallScreen && styles.submitButtonSmall,
                 ]}
@@ -191,14 +413,20 @@ const CallReviewModal = ({
                 activeOpacity={0.8}
               >
                 <VectorIcon 
-                  name="checkmark-circle" 
+                  name={showReportSection ? "flag" : "checkmark-circle"} 
                   size={isSmallScreen ? 18 : 20} 
                   color={COLORS.textLight} 
                 />
                 <Text style={[
                   styles.submitButtonText,
                   isSmallScreen && styles.submitButtonTextSmall
-                ]}>{t('callComponents.submitReview')}</Text>
+                ]}>
+                  {showReportSection 
+                    ? (shouldBlock 
+                        ? t('callComponents.submitReportAndBlock') || 'Submit Report & Block'
+                        : t('callComponents.submitReport') || 'Submit Report')
+                    : t('callComponents.submitReview')}
+                </Text>
               </TouchableOpacity>
 
               {rating === 0 && (
@@ -410,6 +638,223 @@ const styles = StyleSheet.create({
   },
   warningTextSmall: {
     fontSize: FONT_SIZES.xs,
+  },
+  // Report Section Styles
+  reportToggleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    marginTop: SPACING.md,
+  },
+  reportToggleButtonSmall: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  reportToggleText: {
+    fontSize: FONT_SIZES.md,
+    color: COLORS.error,
+    fontWeight: '600',
+  },
+  reportToggleTextSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+  reportSection: {
+    marginTop: SPACING.md,
+    padding: SPACING.md,
+    backgroundColor: `${COLORS.error}10`,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: `${COLORS.error}30`,
+  },
+  reportSectionSmall: {
+    padding: SPACING.sm,
+  },
+  reportHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: SPACING.md,
+  },
+  reportHeaderText: {
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '700',
+    color: COLORS.error,
+  },
+  reportHeaderTextSmall: {
+    fontSize: FONT_SIZES.md,
+  },
+  reportWarning: {
+    backgroundColor: `${COLORS.warning}20`,
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: `${COLORS.warning}40`,
+    marginBottom: SPACING.md,
+  },
+  reportWarningText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.text,
+    lineHeight: 20,
+  },
+  reportWarningTextSmall: {
+    fontSize: FONT_SIZES.xs,
+    lineHeight: 18,
+  },
+  reportField: {
+    marginBottom: SPACING.md,
+  },
+  reportLabel: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: COLORS.text,
+    marginBottom: SPACING.sm,
+  },
+  reportLabelSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+  required: {
+    color: COLORS.error,
+  },
+  pickerContainer: {
+    gap: SPACING.xs,
+  },
+  reasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: SPACING.sm,
+    backgroundColor: COLORS.background,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  reasonOptionSmall: {
+    padding: SPACING.xs,
+  },
+  reasonOptionSelected: {
+    backgroundColor: `${COLORS.error}15`,
+    borderColor: COLORS.error,
+  },
+  radioButton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioButtonSelected: {
+    borderColor: COLORS.error,
+  },
+  radioButtonInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.error,
+  },
+  reasonText: {
+    fontSize: FONT_SIZES.md,
+    color: COLORS.text,
+    flex: 1,
+  },
+  reasonTextSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+  reasonTextSelected: {
+    fontWeight: '600',
+    color: COLORS.error,
+  },
+  reportInput: {
+    backgroundColor: COLORS.background,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.sm,
+    fontSize: FONT_SIZES.md,
+    color: COLORS.text,
+    minHeight: 80,
+  },
+  reportInputSmall: {
+    padding: SPACING.xs,
+    fontSize: FONT_SIZES.sm,
+    minHeight: 70,
+  },
+  charCount: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+    textAlign: 'right',
+  },
+  blockOption: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: SPACING.md,
+    backgroundColor: `${COLORS.error}15`,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: `${COLORS.error}30`,
+  },
+  blockOptionSmall: {
+    padding: SPACING.sm,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  checkboxChecked: {
+    backgroundColor: COLORS.error,
+    borderColor: COLORS.error,
+  },
+  blockOptionContent: {
+    flex: 1,
+  },
+  blockOptionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  blockOptionTitle: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
+  blockOptionTitleSmall: {
+    fontSize: FONT_SIZES.sm,
+  },
+  blockOptionDescription: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    lineHeight: 18,
+  },
+  blockOptionDescriptionSmall: {
+    fontSize: FONT_SIZES.xs,
+    lineHeight: 16,
+  },
+  cancelReportButton: {
+    paddingVertical: SPACING.sm,
+    alignItems: 'center',
+  },
+  cancelReportText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.textSecondary,
+    textDecorationLine: 'underline',
+  },
+  submitButtonReport: {
+    backgroundColor: COLORS.error,
   },
 });
 

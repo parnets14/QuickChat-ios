@@ -1129,7 +1129,27 @@
     "chargedPerMinute": "You'll be charged ₹{{rate}} per minute for this {{type}} consultation.",
     "incoming": "Incoming",
     "reviews": "reviews",
-    "perMin": "/min"
+    "perMin": "/min",
+    "pleaseRateToSubmit": "Please rate to submit",
+    "reportUser": "Report User",
+    "reportIssue": "Report Issue",
+    "badExperienceMessage": "We're sorry you had a bad experience. Please help us understand what went wrong.",
+    "reasonForReporting": "Reason for reporting",
+    "inappropriateBehavior": "Inappropriate Behavior",
+    "harassment": "Harassment",
+    "spam": "Spam",
+    "fraud": "Fraud",
+    "offensiveContent": "Offensive Content",
+    "other": "Other",
+    "description": "Description",
+    "provideDetails": "Please provide details about the issue...",
+    "alsoBlockUser": "Also block this user",
+    "blockDescription": "They won't be able to contact you or see your profile",
+    "cancelReport": "Cancel report",
+    "submitReport": "Submit Report",
+    "submitReportAndBlock": "Submit Report & Block",
+    "selectReportReason": "Please select a reason for reporting",
+    "provideReportDescription": "Please provide a description for your report"
   },
 
 
