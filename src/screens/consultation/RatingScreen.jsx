@@ -25,6 +25,7 @@ import { submitRating } from '../../store/actions/consultationActions';
 import Button from '../../components/common/Button';
 import { useTranslation } from 'react-i18next';
 import { selectUser, selectGuest, selectIsGuest } from '../../store/slices/authSlice';
+import { apiService } from '../../services/api';
 
 const RatingScreen = ({ route, navigation }) => {
   const { t } = useTranslation();
@@ -53,6 +54,22 @@ const RatingScreen = ({ route, navigation }) => {
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const scaleAnim = useState(new Animated.Value(0))[0];
+  const errorScaleAnim = useState(new Animated.Value(0))[0];
+
+  // ── Report / Block state ──────────────────────────────────────────────────
+  const [showReportSection, setShowReportSection] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDescription, setReportDescription] = useState('');
+  const [shouldBlock, setShouldBlock] = useState(false);
+
+  const reportReasons = [
+    { value: 'inappropriate_behavior', label: 'Inappropriate Behavior' },
+    { value: 'harassment',             label: 'Harassment' },
+    { value: 'spam',                   label: 'Spam' },
+    { value: 'fraud',                  label: 'Fraud' },
+    { value: 'offensive_content',      label: 'Offensive Content' },
+    { value: 'other',                  label: 'Other' },
+  ];
 
   // Log user state on mount for debugging
   useEffect(() => {
@@ -66,6 +83,11 @@ const RatingScreen = ({ route, navigation }) => {
     });
   }, []);
 
+  // Auto-show report section when rating is 1 star
+  useEffect(() => {
+    if (rating === 1) setShowReportSection(true);
+  }, [rating]);
+
   // Prevent back button from closing without rating
   useEffect(() => {
     const backHandler = BackHandler.addEventListener(
@@ -73,8 +95,7 @@ const RatingScreen = ({ route, navigation }) => {
       () => {
         // Prevent back navigation - user must submit rating
         if (rating === 0) {
-          setErrorMessage(t('rating.errors.selectRating'));
-          setShowErrorModal(true);
+          showError(t('rating.errors.selectRating'));
         }
         return true; // Prevent default back behavior
       }
@@ -116,26 +137,40 @@ const RatingScreen = ({ route, navigation }) => {
     );
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (blockUser = false) => {
     console.log('⭐ ========== SUBMIT RATING PRESSED ==========');
-    console.log('⭐ Rating:', rating);
-    console.log('⭐ Review:', review);
-    console.log('⭐ Tags:', selectedTags);
-    console.log('⭐ Is Anonymous:', isAnonymous);
-    console.log('⭐ Consultation ID:', consultationId);
-    console.log('⭐ Participant ID:', participantId);
-    console.log('⭐ Is Provider:', isProvider);
-    
+    console.log('⭐ blockUser:', blockUser);
+    console.log('⭐ rating:', rating);
+    console.log('⭐ showReportSection:', showReportSection);
+    console.log('⭐ reportReason:', reportReason);
+    console.log('⭐ reportDescription:', reportDescription);
+    console.log('⭐ participantId:', participantId);
+    console.log('⭐ consultationId:', consultationId);
+    console.log('⭐ apiService type:', typeof apiService);
+    console.log('⭐ apiService.submitReport type:', typeof apiService?.submitReport);
+
     if (rating === 0) {
-      console.log('❌ No rating selected');
-      setErrorMessage(t('rating.errors.selectRating'));
-      setShowErrorModal(true);
+      showError(t('rating.errors.selectRating'));
       return;
     }
 
-    setLoading(true);
-    console.log('⭐ Submitting rating to API...');
+    // Validate report fields if report section is shown
+    if (showReportSection) {
+      if (!reportReason) {
+        showError('Please select a reason for reporting');
+        return;
+      }
+      if (!reportDescription.trim()) {
+        showError('Please add a description of what happened');
+        return;
+      }
+    }
 
+    console.log('⭐ Validation passed, setting loading...');
+    setLoading(true);
+
+    // 1. Submit rating (non-blocking — proceed even if already rated)
+    console.log('⭐ Step 1: Submitting rating...');
     try {
       const ratingData = {
         stars: rating,
@@ -145,43 +180,44 @@ const RatingScreen = ({ route, navigation }) => {
         ratedBy: isProvider ? 'provider' : 'client',
         ratedUserId: participantId,
       };
-      
-      console.log('⭐ Rating data:', ratingData);
-      
-      const result = await dispatch(
-        submitRating({
-          consultationId,
-          rating: ratingData,
-        }),
-      ).unwrap();
-
-      console.log('✅ Rating submitted successfully:', result);
-
-      // Show success modal
-      setShowSuccessModal(true);
-      
-      // Animate modal
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 50,
-        friction: 7,
-        useNativeDriver: true,
-      }).start();
-
+      console.log('⭐ ratingData:', JSON.stringify(ratingData));
+      await dispatch(submitRating({ consultationId, rating: ratingData })).unwrap();
+      console.log('✅ Rating submitted successfully');
     } catch (error) {
-      console.error('❌ Rating submission failed:', error);
-      console.error('❌ Error type:', typeof error);
-      console.error('❌ Error details:', JSON.stringify(error, null, 2));
-      
-      const errorMsg = error?.message || error || t('rating.errors.submitFailed');
-      console.error('❌ Showing error:', errorMsg);
-      
-      setErrorMessage(errorMsg);
-      setShowErrorModal(true);
-    } finally {
-      setLoading(false);
-      console.log('⭐ Rating submission complete');
+      console.warn('⚠️ Rating error (non-fatal, continuing):', JSON.stringify(error));
     }
+
+    // 2. Submit report if section is open
+    if (showReportSection) {
+      console.log('⭐ Step 2: Submitting report...');
+      try {
+        const payload = {
+          reportedUserId: participantId,
+          consultationId,
+          reason: reportReason,
+          description: reportDescription.trim(),
+          shouldBlock: blockUser,
+        };
+        console.log('⭐ report payload:', JSON.stringify(payload));
+        const reportRes = await apiService.submitReport(payload);
+        console.log('✅ Report submitted:', JSON.stringify(reportRes?.data));
+      } catch (reportError) {
+        const errMsg = reportError?.response?.data?.message || reportError?.message || 'Unknown error';
+        console.error('❌ Report failed:', errMsg);
+        console.error('❌ Report error status:', reportError?.response?.status);
+        console.error('❌ Report error full:', JSON.stringify(reportError?.response?.data));
+        setLoading(false);
+        showError('Failed to submit report: ' + errMsg);
+        return;
+      }
+    }
+
+    console.log('⭐ Step 3: Showing success modal...');
+    setLoading(false);
+    setShowSuccessModal(true);
+    Animated.spring(scaleAnim, {
+      toValue: 1, tension: 50, friction: 7, useNativeDriver: true,
+    }).start();
   };
 
   const handleSuccessClose = () => {
@@ -194,9 +230,18 @@ const RatingScreen = ({ route, navigation }) => {
     });
   };
 
+  const showError = (msg) => {
+    setErrorMessage(msg);
+    errorScaleAnim.setValue(0);
+    setShowErrorModal(true);
+    Animated.spring(errorScaleAnim, {
+      toValue: 1, tension: 50, friction: 7, useNativeDriver: true,
+    }).start();
+  };
+
   const handleErrorClose = () => {
     setShowErrorModal(false);
-    scaleAnim.setValue(0);
+    errorScaleAnim.setValue(0);
   };
 
   return (
@@ -335,33 +380,169 @@ const RatingScreen = ({ route, navigation }) => {
           </View>
         )}
 
-        {/* Submit Button */}
-        <View style={styles.submitSection}>
-          <Button
-            title={
-              loading ? (
-                <View style={styles.loadingContainer}>
-                  <ActivityIndicator size="small" color={COLORS.surface} />
-                  <Text style={styles.loadingText}>{t('rating.submitting')}</Text>
-                </View>
-              ) : (
-                <View style={styles.submitContainer}>
-                  <VectorIcon name="send" size={16} color={COLORS.surface} />
-                  <Text style={styles.submitText}>
-                    {rating === 0 ? t('rating.pleaseRateToContinue') : t('rating.submitRating')}
+        {/* ── Report Toggle (shown when rating > 1 and report not yet open) ── */}
+        {rating > 0 && rating !== 1 && !showReportSection && (
+          <View style={styles.reportToggleWrapper}>
+            <TouchableOpacity
+              style={styles.reportToggleButton}
+              onPress={() => setShowReportSection(true)}
+              activeOpacity={0.7}
+            >
+              <VectorIcon name="flag" size={15} color={COLORS.error} />
+              <Text style={styles.reportToggleText}>Report this user</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── Report Section ── */}
+        {showReportSection && (
+          <View style={styles.reportSection}>
+            <View style={styles.reportCard}>
+            {/* Header */}
+            <View style={styles.reportHeader}>
+              <View style={styles.reportHeaderIcon}>
+                <VectorIcon name="alert-circle" size={18} color={COLORS.error} />
+              </View>
+              <Text style={styles.reportHeaderText}>
+                {rating === 1 ? 'Report Issue' : 'Report User'}
+              </Text>
+              {rating !== 1 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setShowReportSection(false);
+                    setReportReason('');
+                    setReportDescription('');
+                    setShouldBlock(false);
+                  }}
+                  style={styles.reportCloseBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <VectorIcon name="close" size={18} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {rating === 1 && (
+              <View style={styles.reportWarning}>
+                <VectorIcon name="emoticon-sad-outline" size={16} color="#92400E" />
+                <Text style={styles.reportWarningText}>
+                  Sorry about the bad experience. Help us understand what went wrong.
+                </Text>
+              </View>
+            )}
+
+            {/* Reason picker */}
+            <Text style={styles.reportLabel}>
+              Reason <Text style={styles.required}>*</Text>
+            </Text>
+            <View style={styles.reasonList}>
+              {reportReasons.map(r => (
+                <TouchableOpacity
+                  key={r.value}
+                  style={[styles.reasonOption, reportReason === r.value && styles.reasonOptionSelected]}
+                  onPress={() => setReportReason(r.value)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.radio, reportReason === r.value && styles.radioSelected]}>
+                    {reportReason === r.value && <View style={styles.radioInner} />}
+                  </View>
+                  <Text style={[styles.reasonText, reportReason === r.value && styles.reasonTextSelected]}>
+                    {r.label}
                   </Text>
-                </View>
-              )
-            }
-            onPress={handleSubmit}
-            disabled={rating === 0 || loading}
-            style={[
-              styles.submitButton,
-              (rating === 0 || loading) && styles.disabledButton,
-            ]}
-          />
-          
-          {/* Warning message when no rating selected */}
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Description */}
+            <Text style={[styles.reportLabel, { marginTop: SPACING.md }]}>
+              Description <Text style={styles.required}>*</Text>
+            </Text>
+            <TextInput
+              style={styles.reportInput}
+              placeholder="Describe what happened..."
+              placeholderTextColor={COLORS.textSecondary}
+              multiline
+              numberOfLines={3}
+              value={reportDescription}
+              onChangeText={setReportDescription}
+              textAlignVertical="top"
+              maxLength={1000}
+            />
+            <Text style={styles.charCount}>{reportDescription.length}/1000</Text>
+
+            {/* Info box */}
+            <View style={styles.infoBox}>
+              <Text style={styles.infoBoxTitle}>Choose how to proceed:</Text>
+              <Text style={styles.infoBoxText}>• Report Only — admin notified, user can still contact you</Text>
+              <Text style={styles.infoBoxText}>• Report & Block — admin notified + user cannot contact you</Text>
+            </View>
+            </View>
+          </View>
+        )}
+
+        {/* Submit Button(s) */}
+        <View style={styles.submitSection}>
+          {showReportSection ? (
+            // Two buttons when report section is open
+            <>
+              <TouchableOpacity
+                style={[styles.reportOnlyButton, (rating === 0 || loading) && styles.disabledButton]}
+                onPress={() => handleSubmit(false)}
+                disabled={rating === 0 || loading}
+                activeOpacity={0.8}
+              >
+                {loading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <>
+                    <VectorIcon name="flag" size={16} color="#fff" />
+                    <Text style={styles.reportButtonText}>Report Only</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.reportBlockButton, (rating === 0 || loading) && styles.disabledButton]}
+                onPress={() => handleSubmit(true)}
+                disabled={rating === 0 || loading}
+                activeOpacity={0.8}
+              >
+                {loading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <>
+                    <VectorIcon name="ban" size={16} color="#fff" />
+                    <Text style={styles.reportButtonText}>Report & Block</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </>
+          ) : (
+            <Button
+              title={
+                loading ? (
+                  <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="small" color={COLORS.surface} />
+                    <Text style={styles.loadingText}>{t('rating.submitting')}</Text>
+                  </View>
+                ) : (
+                  <View style={styles.submitContainer}>
+                    <VectorIcon name="send" size={16} color={COLORS.surface} />
+                    <Text style={styles.submitText}>
+                      {rating === 0 ? t('rating.pleaseRateToContinue') : t('rating.submitRating')}
+                    </Text>
+                  </View>
+                )
+              }
+              onPress={() => handleSubmit(false)}
+              disabled={rating === 0 || loading}
+              style={[
+                styles.submitButton,
+                (rating === 0 || loading) && styles.disabledButton,
+              ]}
+            />
+          )}
+
           {rating === 0 && (
             <Text style={styles.warningText}>
               {t('rating.ratingRequired')}
@@ -423,7 +604,7 @@ const RatingScreen = ({ route, navigation }) => {
             style={[
               styles.modalContainer,
               {
-                transform: [{ scale: scaleAnim }],
+                transform: [{ scale: errorScaleAnim }],
               },
             ]}
           >
@@ -644,6 +825,200 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: SPACING.sm,
     fontWeight: '500',
+  },
+  // ── Report / Block styles ─────────────────────────────────────────────────
+  reportToggleWrapper: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.sm,
+  },
+  reportToggleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: '#FFF5F5',
+  },
+  reportToggleText: {
+    fontSize: FONT_SIZES.sm,
+    color: COLORS.error,
+    fontWeight: '600',
+  },
+  reportSection: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.md,
+  },
+  reportCard: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    overflow: 'hidden',
+    padding: SPACING.md,
+  },
+  reportHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: SPACING.md,
+    paddingBottom: SPACING.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: '#FECACA',
+  },
+  reportHeaderIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reportHeaderText: {
+    fontSize: FONT_SIZES.md,
+    fontWeight: '700',
+    color: COLORS.error,
+    flex: 1,
+  },
+  reportCloseBtn: {
+    padding: 4,
+  },
+  reportWarning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#FFFBEB',
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    marginBottom: SPACING.md,
+  },
+  reportWarningText: {
+    fontSize: FONT_SIZES.sm,
+    color: '#92400E',
+    lineHeight: 20,
+    flex: 1,
+  },
+  reportLabel: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
+  },
+  required: {
+    color: COLORS.error,
+  },
+  reasonList: {
+    gap: 6,
+  },
+  reasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: SPACING.sm,
+    backgroundColor: '#fff',
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  reasonOptionSelected: {
+    backgroundColor: '#FEF2F2',
+    borderColor: COLORS.error,
+  },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioSelected: {
+    borderColor: COLORS.error,
+  },
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.error,
+  },
+  reasonText: {
+    fontSize: FONT_SIZES.md,
+    color: COLORS.text,
+    flex: 1,
+  },
+  reasonTextSelected: {
+    fontWeight: '600',
+    color: COLORS.error,
+  },
+  reportInput: {
+    backgroundColor: '#fff',
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.sm,
+    fontSize: FONT_SIZES.md,
+    color: COLORS.text,
+    minHeight: 80,
+  },
+  charCount: {
+    fontSize: FONT_SIZES.xs,
+    color: COLORS.textSecondary,
+    textAlign: 'right',
+    marginTop: 4,
+    marginBottom: SPACING.sm,
+  },
+  infoBox: {
+    backgroundColor: '#EFF6FF',
+    padding: SPACING.sm,
+    borderRadius: BORDER_RADIUS.sm,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    marginBottom: SPACING.sm,
+  },
+  infoBoxTitle: {
+    fontSize: FONT_SIZES.sm,
+    fontWeight: '600',
+    color: '#1E40AF',
+    marginBottom: 4,
+  },
+  infoBoxText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#1D4ED8',
+    lineHeight: 18,
+  },
+  reportOnlyButton: {
+    backgroundColor: '#EA580C',
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: BORDER_RADIUS.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: SPACING.sm,
+  },
+  reportBlockButton: {
+    backgroundColor: '#DC2626',
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: BORDER_RADIUS.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  reportButtonText: {
+    color: '#fff',
+    fontSize: FONT_SIZES.md,
+    fontWeight: '600',
   },
   loadingContainer: {
     flexDirection: 'row',

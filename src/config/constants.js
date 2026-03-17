@@ -22,19 +22,19 @@ const getNetworkConfig = () => {
   if (__DEV__) {
     if (isEmulator()) {
       return {
-        baseUrl: 'http://192.168.1.25:5001/api',
-        socketUrl: 'http://192.168.1.25:5001',
+        baseUrl: 'http://192.168.1.20:5001/api',
+        socketUrl: 'http://192.168.1.20:5001',
       };
     } else {
       return {
-        baseUrl: 'http://192.168.1.25:5001/api',
-        socketUrl: 'http://192.168.1.25:5001',
+        baseUrl: 'http://192.168.1.20:5001/api',
+        socketUrl: 'http://192.168.1.20:5001',
       };
     }
   } else {
     return {
-      baseUrl: 'http://192.168.1.25:5001/api',
-      socketUrl: 'http://192.168.1.25:5001',
+      baseUrl: 'http://192.168.1.20:5001/api',
+      socketUrl: 'http://192.168.1.20:5001',
     };
   }
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Alert,
   Animated,
   Dimensions,
+  PanResponder,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
@@ -35,12 +36,89 @@ import { API_CONFIG } from '../../config/constants';
 import { fixImageUrl, apiService } from '../../services/api';
 import { useTranslation } from 'react-i18next';
 import { applyStatusBarConfig } from '../../utils/statusBar';
+import LottieView from 'lottie-react-native';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 const ProfileScreen = () => {
   const { t } = useTranslation();
   const navigation = useNavigation();
+
+  // ── Draggable bot FAB ──────────────────────────────────────────────────────
+  const botPos = useRef(new Animated.ValueXY({ x: width - 92, y: height - 200 })).current;
+  const botLastPos = useRef({ x: width - 92, y: height - 200 });
+  const dragState = useRef({ isDragging: false, startTime: 0, startX: 0, startY: 0 });
+  const navigationRef = useRef(null);
+
+  useEffect(() => {
+    navigationRef.current = navigation;
+  }, [navigation]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => {
+        // Only claim move if clearly dragging (not a tap)
+        return Math.abs(gs.dx) > 5 || Math.abs(gs.dy) > 5;
+      },
+
+      onPanResponderGrant: (e) => {
+        dragState.current = {
+          isDragging: false,
+          startTime: Date.now(),
+          startX: e.nativeEvent.pageX,
+          startY: e.nativeEvent.pageY,
+        };
+        botPos.setOffset({ x: botLastPos.current.x, y: botLastPos.current.y });
+        botPos.setValue({ x: 0, y: 0 });
+      },
+
+      onPanResponderMove: (e, gs) => {
+        const dist = Math.sqrt(gs.dx * gs.dx + gs.dy * gs.dy);
+        if (dist > 12) {
+          dragState.current.isDragging = true;
+        }
+        if (dragState.current.isDragging) {
+          botPos.x.setValue(gs.dx);
+          botPos.y.setValue(gs.dy);
+        }
+      },
+
+      onPanResponderRelease: (_, gs) => {
+        const elapsed = Date.now() - dragState.current.startTime;
+        const dist = Math.sqrt(gs.dx * gs.dx + gs.dy * gs.dy);
+        const isTap = !dragState.current.isDragging && dist < 12 && elapsed < 500;
+
+        if (isTap) {
+          botPos.flattenOffset();
+          botPos.setValue({ x: botLastPos.current.x, y: botLastPos.current.y });
+          navigationRef.current?.navigate('SupportChat');
+          return;
+        }
+
+        botPos.flattenOffset();
+
+        if (dragState.current.isDragging) {
+          const newX = Math.max(0, Math.min(width - 85, botLastPos.current.x + gs.dx));
+          const newY = Math.max(60, Math.min(height - 180, botLastPos.current.y + gs.dy));
+          botLastPos.current = { x: newX, y: newY };
+          Animated.spring(botPos, {
+            toValue: { x: newX, y: newY },
+            useNativeDriver: false,
+            tension: 60,
+            friction: 8,
+          }).start();
+        } else {
+          botPos.setValue({ x: botLastPos.current.x, y: botLastPos.current.y });
+        }
+      },
+
+      onPanResponderTerminate: () => {
+        botPos.flattenOffset();
+        botPos.setValue({ x: botLastPos.current.x, y: botLastPos.current.y });
+      },
+    }),
+  ).current;
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
   const guest = useSelector(selectGuest);
@@ -1574,6 +1652,22 @@ const ProfileScreen = () => {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Draggable Bot FAB — Lottie animation, tap handled in onPanResponderRelease */}
+      <Animated.View
+        style={[styles.botFab, { left: botPos.x, top: botPos.y }]}
+        {...panResponder.panHandlers}
+      >
+        <LottieView
+          source={require('../../assets/Customer Support.json')}
+          autoPlay
+          loop
+          style={styles.botLottie}
+        />
+        <View style={styles.botLabel}>
+          <Text style={styles.botLabelText}>Help</Text>
+        </View>
+      </Animated.View>
     </SafeAreaView>
   );
 };
@@ -1858,6 +1952,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#64748B',
     textAlign: 'center',
+  },
+  // ── Floating Bot FAB ────────────────────────────────────────────────────────
+  botFab: {
+    position: 'absolute',
+    width: 80,
+    alignItems: 'center',
+    zIndex: 999,
+  },
+  botLottie: {
+    width: 80,
+    height: 80,
+  },
+  // Tap label
+  botLabel: {
+    marginTop: -6,
+    backgroundColor: '#075e54',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  botLabelText: {
+    color: '#fff',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
 });
 

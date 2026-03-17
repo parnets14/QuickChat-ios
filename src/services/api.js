@@ -258,6 +258,17 @@ export const apiService = {
   getProviderRatings: (providerId, params) =>
     api.get(`/consultations/provider/${providerId}/ratings`, { params }),
 
+  // Reports & Blocking
+  submitReport: data => api.post('/reports', data),
+  getBlockedUsers: () => api.get('/reports/blocked'),
+  unblockUser: userId => api.delete(`/reports/blocked/${userId}`),
+
+  // Support Chat
+  startSupportChat: data => api.post('/support/chat', data),
+  sendSupportMessage: (chatId, data) => api.post(`/support/chat/${chatId}/message`, data),
+  getSupportChatHistory: chatId => api.get(`/support/chat/${chatId}`),
+  getMySupportChat: () => api.get('/support/my-chat'),
+
   // Call management
   acceptCall: data => api.post('/consultations/accept-call', data),
   declineCall: data => api.post('/consultations/decline-call', data),

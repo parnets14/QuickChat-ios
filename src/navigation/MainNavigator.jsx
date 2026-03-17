@@ -31,6 +31,9 @@ import SettingsScreen from '../screens/settings/SettingsScreen';
 import TermsOfService from '../screens/legal/TermsOfService';
 import PrivacyPolicy from '../screens/legal/PrivacyPolicy';
 
+// Import support screen
+import SupportChatScreen from '../screens/support/SupportChatScreen';
+
 // Import guest screens
 import GuestDashboardScreen from '../screens/guest/GuestDashboardScreen';
 import GuestWalletScreen from '../screens/guest/GuestWalletScreen';
@@ -428,6 +431,7 @@ const MainNavigator = ({ route }) => {
           component={ConsultationRoomScreenClean}
         />
         <Stack.Screen name="RatingScreen" component={RatingScreen} />
+        <Stack.Screen name="SupportChat" component={SupportChatScreen} options={{ headerShown: false }} />
       </Stack.Group>
     </Stack.Navigator>
   );

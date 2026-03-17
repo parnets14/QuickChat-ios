@@ -82,6 +82,7 @@ const ChatRoomScreen = () => {
   const [isBlocked, setIsBlocked] = useState(false); // Track if user is blocked
   const [isBlockedByMe, setIsBlockedByMe] = useState(false); // Track if I blocked them
   const [isBlockedByThem, setIsBlockedByThem] = useState(false); // Track if they blocked me
+  const [uploadingFile, setUploadingFile] = useState(false);
 
   useEffect(() => {
     // CRITICAL FIX: Create or get chat first before joining socket room
@@ -593,33 +594,27 @@ const ChatRoomScreen = () => {
       const message = {
         _id: messageData._id || `msg_${Date.now()}_${Math.random()}`,
         message: messageData.message,
+        messageType: messageData.messageType || 'text',
+        attachments: messageData.attachments || [],
         sender: {
           _id: senderId,
-          // FIXED: Use the sender name from the message data or the provider name
           name: messageData.senderName || messageData.sender?.name || name || 'Unknown',
         },
         senderName: messageData.senderName || messageData.sender?.name || name || 'Unknown',
-        senderAvatar: messageData.senderAvatar || messageData.sender?.avatar || null, // Include sender avatar
+        senderAvatar: messageData.senderAvatar || messageData.sender?.avatar || null,
         timestamp: messageData.timestamp,
-        // CRITICAL FIX: Use the status from the message, don't override to 'delivered'
-        // Backend will set correct status based on whether receiver is in room
         status: messageData.status || 'sent',
       };
 
       // Enhanced duplicate detection
       const existingMessage = messages.find(msg => {
-        // Check by ID first
         if (msg._id === message._id) return true;
-
-        // Check by content, sender, and timestamp (within 2 seconds)
+        // For text messages only — don't deduplicate file messages by content
+        if (message.messageType === 'image' || message.messageType === 'file') return false;
         const isSameSender = msg.sender._id === message.sender._id;
         const isSameMessage = msg.message === message.message;
-        const timeDiff = Math.abs(
-          new Date(msg.timestamp) - new Date(message.timestamp),
-        );
-        const isWithinTimeWindow = timeDiff < 2000; // 2 seconds
-
-        return isSameSender && isSameMessage && isWithinTimeWindow;
+        const timeDiff = Math.abs(new Date(msg.timestamp) - new Date(message.timestamp));
+        return isSameSender && isSameMessage && timeDiff < 2000;
       });
 
       if (!existingMessage) {
@@ -822,6 +817,79 @@ const ChatRoomScreen = () => {
       dispatch(
         updateMessage({ messageId: tempId, updates: { status: 'failed' } }),
       );
+    }
+  };
+
+  // File upload handler
+  const handleSendFile = async (file) => {
+    console.log('📎 Sending file:', file.name, file.type);
+    setUploadingFile(true);
+
+    const tempId = `temp_file_${Date.now()}`;
+    const tempMessage = {
+      _id: tempId,
+      message: file.fileType === 'file' ? '📄 PDF Document' : '🖼️ Image',
+      messageType: file.fileType,
+      attachments: [{
+        type: file.fileType,
+        url: file.uri,
+        filename: file.name,
+        size: file.size,
+      }],
+      sender: {
+        _id: currentUser?.id || currentUser?._id,
+        name: currentUser?.fullName || currentUser?.name || 'You',
+      },
+      senderName: currentUser?.fullName || currentUser?.name || 'You',
+      timestamp: new Date().toISOString(),
+      status: 'sending',
+    };
+    dispatch(addMessage(tempMessage));
+    setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+
+    try {
+      // Get token
+      let token = null;
+      if (isGuest || currentUser?.isGuest) {
+        const guestData = await AsyncStorage.getItem(STORAGE_KEYS.GUEST_DATA);
+        if (guestData) {
+          const g = JSON.parse(guestData);
+          if (g.token) token = g.token;
+        }
+      }
+      if (!token) {
+        const tokens = await AsyncStorage.getItem(STORAGE_KEYS.AUTH_TOKENS);
+        if (tokens) {
+          const parsed = JSON.parse(tokens);
+          token = parsed.accessToken || parsed.token;
+        }
+      }
+      if (!token) throw new Error('No auth token');
+
+      const formData = new FormData();
+      formData.append('file', { uri: file.uri, type: file.type, name: file.name });
+      formData.append('providerId', providerId);
+
+      const res = await fetch(`${API_CONFIG.BASE_URL}/chat/send-file`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        const saved = data.data?.chatMessage;
+        dispatch(updateMessage({ messageId: tempId, updates: { ...saved, status: 'sent' } }));
+        console.log('✅ File sent successfully');
+      } else {
+        throw new Error(data.message || 'Upload failed');
+      }
+    } catch (err) {
+      console.error('❌ File upload failed:', err.message);
+      dispatch(updateMessage({ messageId: tempId, updates: { status: 'failed' } }));
+      Alert.alert('Upload failed', err.message || 'Could not send file. Please try again.');
+    } finally {
+      setUploadingFile(false);
     }
   };
 
@@ -1341,7 +1409,7 @@ const ChatRoomScreen = () => {
             )}
           </View>
         ) : (
-          <ChatInput onSendMessage={handleSendMessage} onTyping={handleTyping} />
+          <ChatInput onSendMessage={handleSendMessage} onTyping={handleTyping} onSendFile={handleSendFile} uploadingFile={uploadingFile} />
         )}
       </KeyboardAvoidingView>
 

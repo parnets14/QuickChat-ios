@@ -22,6 +22,8 @@ export const getChatHistory = createAsyncThunk(
         const messages = response.data.data.messages.map(msg => ({
           _id: msg._id,
           message: msg.message,
+          messageType: msg.messageType || 'text',
+          attachments: msg.attachments || [],
           sender: {
             _id: msg.sender._id || msg.sender,
             name: msg.senderName || msg.sender?.name || 'Unknown',

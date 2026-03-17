@@ -33,7 +33,7 @@ const NetworkTest = () => {
       // Test 2: Backend reachability
       console.log('🧪 Testing backend reachability...');
       try {
-        const response = await fetch('http://192.168.1.25:5001', {
+        const response = await fetch('http://192.168.1.20:5001', {
           method: 'GET',
           timeout: 5000,
         });
@@ -49,7 +49,7 @@ const NetworkTest = () => {
       try {
         // Test with a simple endpoint that doesn't require auth
         const apiResponse = await fetch(
-          'http://192.168.1.25:5001/api/categories',
+          'http://192.168.1.20:5001/api/categories',
           {
             method: 'GET',
             headers: {
