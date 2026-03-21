@@ -168,6 +168,13 @@ const ProviderCard = ({
           </Text>
           {renderRating()}
 
+          {/* Recommended Badge */}
+          {provider.isRecommended && (
+            <View style={styles.recommendedBadge}>
+              <Text style={styles.recommendedText}>⭐ Recommended</Text>
+            </View>
+          )}
+
           {/* Location */}
           {(provider.place || provider.location) && (
             <View style={styles.locationContainer}>
@@ -441,6 +448,23 @@ const styles = StyleSheet.create({
   reviewCount: {
     fontSize: FONT_SIZES.xs,
     color: COLORS.textSecondary,
+  },
+  recommendedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: BORDER_RADIUS.sm,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 2,
+    alignSelf: 'flex-start',
+    marginBottom: SPACING.xs,
+  },
+  recommendedText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#92400E',
+    fontWeight: '700',
   },
   locationContainer: {
     flexDirection: 'row',

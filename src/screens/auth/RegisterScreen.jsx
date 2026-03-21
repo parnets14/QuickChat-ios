@@ -114,6 +114,10 @@ const RegisterScreen = ({ navigation }) => {
       accountHolderName: '',
       bankName: '',
     },
+
+    // Security Question
+    securityQuestion: '',
+    securityAnswer: '',
   });
   const [currentStep, setCurrentStep] = useState(1);
   const [errors, setErrors] = useState({});
@@ -487,6 +491,10 @@ const RegisterScreen = ({ navigation }) => {
 
           // Set as service provider
           isServiceProvider: true,
+
+          // Security Question
+          securityQuestion: formData.securityQuestion,
+          securityAnswer: formData.securityAnswer,
         },
       });
     } catch (error) {
@@ -608,12 +616,12 @@ const RegisterScreen = ({ navigation }) => {
           <View style={styles.form}>
             {/* Step Indicator */}
             <View style={styles.stepIndicator}>
-              <Text style={styles.stepText}>Step {currentStep} of 5</Text>
+              <Text style={styles.stepText}>Step {currentStep} of 6</Text>
               <View style={styles.progressBar}>
                 <View
                   style={[
                     styles.progressFill,
-                    { width: `${(currentStep / 5) * 100}%` },
+                    { width: `${(currentStep / 6) * 100}%` },
                   ]}
                 />
               </View>
@@ -1139,6 +1147,100 @@ const RegisterScreen = ({ navigation }) => {
               </View>
             )}
 
+            {/* Step 6: Security Question */}
+            {currentStep === 6 && (
+              <View style={styles.stepContainer}>
+                <Text style={styles.stepTitle}>Security Question</Text>
+                <Text style={styles.stepSubtitle}>
+                  This will be used to verify your identity if you forget your password.
+                </Text>
+
+                <View style={styles.inputContainer}>
+                  <Text style={styles.inputLabel}>Select a Security Question *</Text>
+                  <View style={styles.questionList}>
+                    {[
+                      "What was the name of your first pet?",
+                      "What is your mother's maiden name?",
+                      "What was the name of your first school?",
+                      "What city were you born in?",
+                      "What is your oldest sibling's middle name?",
+                      "What was the make of your first car?",
+                      "What is the name of the street you grew up on?",
+                      "What was your childhood nickname?",
+                      "Other (write your own question)",
+                    ].map((q) => (
+                      <TouchableOpacity
+                        key={q}
+                        style={[
+                          styles.questionOption,
+                          (formData.securityQuestion === q ||
+                            (q === "Other (write your own question)" && formData.securityQuestion &&
+                              ![
+                                "What was the name of your first pet?",
+                                "What is your mother's maiden name?",
+                                "What was the name of your first school?",
+                                "What city were you born in?",
+                                "What is your oldest sibling's middle name?",
+                                "What was the make of your first car?",
+                                "What is the name of the street you grew up on?",
+                                "What was your childhood nickname?",
+                              ].includes(formData.securityQuestion))
+                          ) && styles.questionOptionSelected,
+                        ]}
+                        onPress={() => {
+                          if (q === "Other (write your own question)") {
+                            handleInputChange('securityQuestion', '');
+                          } else {
+                            handleInputChange('securityQuestion', q);
+                          }
+                        }}
+                      >
+                        <VectorIcon
+                          name={
+                            formData.securityQuestion === q ||
+                            (q === "Other (write your own question)" && formData.securityQuestion &&
+                              !["What was the name of your first pet?","What is your mother's maiden name?","What was the name of your first school?","What city were you born in?","What is your oldest sibling's middle name?","What was the make of your first car?","What is the name of the street you grew up on?","What was your childhood nickname?"].includes(formData.securityQuestion))
+                              ? 'radio-button-on' : 'radio-button-off'
+                          }
+                          size={18}
+                          color={COLORS.primary}
+                        />
+                        <Text style={styles.questionText}>{q}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  {errors.securityQuestion ? (
+                    <Text style={styles.errorText}>{errors.securityQuestion}</Text>
+                  ) : null}
+                </View>
+
+                {/* Custom question input */}
+                {formData.securityQuestion !== undefined &&
+                  !["What was the name of your first pet?","What is your mother's maiden name?","What was the name of your first school?","What city were you born in?","What is your oldest sibling's middle name?","What was the make of your first car?","What is the name of the street you grew up on?","What was your childhood nickname?"].includes(formData.securityQuestion) && (
+                  <Input
+                    label="Write your own question *"
+                    placeholder="e.g. What is your favorite teacher's name?"
+                    value={formData.securityQuestion}
+                    onChangeText={value => handleInputChange('securityQuestion', value)}
+                    error={errors.securityQuestion}
+                    leftIcon={<VectorIcon name="help-circle" size={18} color="#666" />}
+                  />
+                )}
+
+                <Input
+                  label="Your Answer *"
+                  placeholder="Enter your answer (case-insensitive)"
+                  value={formData.securityAnswer}
+                  onChangeText={value => handleInputChange('securityAnswer', value)}
+                  error={errors.securityAnswer}
+                  leftIcon={<VectorIcon name="shield-checkmark" size={18} color="#666" />}
+                />
+                <Text style={styles.helperText}>
+                  💡 Remember this answer — you'll need it to reset your password
+                </Text>
+              </View>
+            )}
+
             {/* Navigation Buttons */}
             <View style={styles.navigationButtons}>
               {currentStep > 1 && (
@@ -1151,7 +1253,7 @@ const RegisterScreen = ({ navigation }) => {
                 />
               )}
 
-              {currentStep <= 4 ? (
+              {currentStep <= 5 ? (
                 <Button
                   title={`Next`}
                   onPress={() => {
@@ -1239,6 +1341,36 @@ const RegisterScreen = ({ navigation }) => {
                           type: 'required',
                           value: formData.aadharNumber,
                           label: 'Aadhar Number',
+                        },
+                      });
+                    } else if (currentStep === 5) {
+                      // Step 5: Bank Details & Password
+                      stepValidation = validateForm({
+                        accountNumber: {
+                          type: 'required',
+                          value: formData.bankDetails.accountNumber,
+                          label: 'Account Number',
+                        },
+                        ifscCode: {
+                          type: 'required',
+                          value: formData.bankDetails.ifscCode,
+                          label: 'IFSC Code',
+                        },
+                        accountHolderName: {
+                          type: 'required',
+                          value: formData.bankDetails.accountHolderName,
+                          label: 'Account Holder Name',
+                        },
+                        bankName: {
+                          type: 'required',
+                          value: formData.bankDetails.bankName,
+                          label: 'Bank Name',
+                        },
+                        password: { type: 'password', value: formData.password },
+                        confirmPassword: {
+                          type: 'confirmPassword',
+                          value: formData.confirmPassword,
+                          compareWith: formData.password,
                         },
                       });
                     }
@@ -1485,6 +1617,43 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.md,
     marginLeft: SPACING.xs,
     fontStyle: 'italic',
+  },
+
+  // Security Question styles
+  stepSubtitle: {
+    fontSize: FONT_SIZES.sm,
+    color: '#6B7280',
+    marginBottom: SPACING.lg,
+    textAlign: 'center',
+  },
+  questionList: {
+    marginBottom: SPACING.md,
+  },
+  questionOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginBottom: SPACING.xs,
+    backgroundColor: '#F9FAFB',
+    gap: SPACING.sm,
+  },
+  questionOptionSelected: {
+    borderColor: COLORS.primary,
+    backgroundColor: '#EEF2FF',
+  },
+  questionText: {
+    flex: 1,
+    fontSize: FONT_SIZES.sm,
+    color: '#374151',
+  },
+  errorText: {
+    fontSize: FONT_SIZES.xs,
+    color: '#EF4444',
+    marginTop: SPACING.xs,
   },
 
   // Gender Selection

@@ -83,6 +83,7 @@ const ChatRoomScreen = () => {
   const [isBlockedByMe, setIsBlockedByMe] = useState(false); // Track if I blocked them
   const [isBlockedByThem, setIsBlockedByThem] = useState(false); // Track if they blocked me
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [providerFullData, setProviderFullData] = useState(null); // Full provider data for profile view
 
   useEffect(() => {
     // CRITICAL FIX: Create or get chat first before joining socket room
@@ -269,6 +270,9 @@ const ChatRoomScreen = () => {
         });
         
         setIsOnline(providerIsOnline);
+        
+        // Store full provider data for profile navigation
+        setProviderFullData(providerData);
         
         // Store provider profile photo
         if (providerData.profilePhoto) {
@@ -929,6 +933,31 @@ const ChatRoomScreen = () => {
     }
   };
 
+  // Build provider params for profile navigation - uses full fetched data when available
+  const getProviderProfileParams = () => {
+    if (providerFullData) {
+      return {
+        providerId: providerFullData._id || providerId,
+        provider: providerFullData,
+      };
+    }
+    // Fallback with minimal data if full data not yet loaded
+    return {
+      providerId,
+      provider: {
+        _id: providerId,
+        id: providerId,
+        fullName: name,
+        name: name,
+        profilePhoto: providerPhoto,
+        consultationStatus: isOnline ? 'available' : 'offline',
+        isOnline: isOnline,
+        consultationModes: { chat: true, audio: true, video: true },
+        rates: { perMinute: { audioVideo: 3, audio: 3, video: 3 } },
+      },
+    };
+  };
+
   const renderMessage = ({ item, index }) => {
     const senderId = item.sender?._id || item.sender?.id || item.sender;
     const currentUserId = currentUser?.id || currentUser?._id;
@@ -1194,32 +1223,7 @@ const ChatRoomScreen = () => {
             style={styles.headerInfo}
             onPress={() => {
               // Navigate to provider profile with call options
-              navigation.navigate('ProviderProfile', {
-                providerId: providerId,
-                provider: {
-                  _id: providerId,
-                  id: providerId, // Add both _id and id for compatibility
-                  fullName: name,
-                  name: name,
-                  consultationStatus: isOnline ? 'available' : 'offline',
-                  isOnline: isOnline,
-                  // Add consultation modes to ensure call buttons show up
-                  consultationModes: {
-                    chat: true,
-                    audio: true,
-                    video: true,
-                  },
-                  // Add default rates to prevent errors
-                  rates: {
-                    perMinute: {
-                      audioVideo: 3, // Default rate
-                      audio: 3,
-                      video: 3,
-                    },
-                  },
-                },
-                showCallOptions: true,
-              });
+              navigation.navigate('ProviderProfile', getProviderProfileParams());
             }}
           >
             {providerPhoto ? (
@@ -1313,7 +1317,7 @@ const ChatRoomScreen = () => {
                     {
                       text: t('chat.viewProfile'),
                       onPress: () =>
-                        navigation.navigate('ProviderProfile', { providerId }),
+                        navigation.navigate('ProviderProfile', getProviderProfileParams()),
                     },
                     { text: t('common.cancel'), style: 'cancel' },
                   ]);
@@ -1323,7 +1327,7 @@ const ChatRoomScreen = () => {
                     {
                       text: t('chat.viewProfile'),
                       onPress: () =>
-                        navigation.navigate('ProviderProfile', { providerId }),
+                        navigation.navigate('ProviderProfile', getProviderProfileParams()),
                     },
                     { text: t('common.ok'), style: 'cancel' },
                   ]);
@@ -1333,7 +1337,7 @@ const ChatRoomScreen = () => {
                     {
                       text: t('chat.viewProfile'),
                       onPress: () =>
-                        navigation.navigate('ProviderProfile', { providerId }),
+                        navigation.navigate('ProviderProfile', getProviderProfileParams()),
                     },
                     {
                       text: t('chat.blockUser'),

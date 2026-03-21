@@ -109,10 +109,15 @@ const SearchScreen = ({ route, navigation }) => {
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('fees'); // Default to fees like web
+  const [recommendedFilter, setRecommendedFilter] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [socket, setSocket] = useState(null);
   const [statusUpdateTimeouts, setStatusUpdateTimeouts] = useState(new Map());
   const [blockStatuses, setBlockStatuses] = useState({}); // Track block status for each provider
+
+  // Ref to always have latest pagination without adding it to useCallback deps
+  const paginationRef = React.useRef(pagination);
+  React.useEffect(() => { paginationRef.current = pagination; }, [pagination]);
 
   // Call modal state
   const [showCallModal, setShowCallModal] = useState(false);
@@ -310,7 +315,7 @@ const SearchScreen = ({ route, navigation }) => {
     }, 500); // Debounce search
 
     return () => clearTimeout(searchTimeout);
-  }, [searchQuery, sortBy, activeFilters]);
+  }, [searchQuery, sortBy, activeFilters, recommendedFilter, fetchProviders]);
 
   const loadInitialData = useCallback(async () => {
     try {
@@ -362,7 +367,7 @@ const SearchScreen = ({ route, navigation }) => {
     async (loadMore = false) => {
       try {
         const searchFilters = {
-          page: loadMore ? (pagination?.page || 1) + 1 : 1,
+          page: loadMore ? (paginationRef.current?.page || 1) + 1 : 1,
           limit: 10, // Show 10 providers per page
         };
 
@@ -385,13 +390,18 @@ const SearchScreen = ({ route, navigation }) => {
           searchFilters.profession = activeFilters.profession;
         }
 
+        // Add recommended filter
+        if (recommendedFilter) {
+          searchFilters.recommended = true;
+        }
+
         await dispatch(searchProviders(searchFilters));
       } catch (error) {
         console.error('Error searching providers:', error);
         Alert.alert(t('common.error'), t('errors.searchFailed'));
       }
     },
-    [dispatch, searchQuery, activeFilters, pagination], // Add pagination dependency
+    [dispatch, searchQuery, activeFilters, recommendedFilter],
   );
 
   const handleRefresh = useCallback(async () => {
@@ -775,6 +785,13 @@ const SearchScreen = ({ route, navigation }) => {
                 </View>
               )}
 
+              {/* Recommended Badge */}
+              {provider.isRecommended && (
+                <View style={styles.inlineRecommendedBadge}>
+                  <Text style={styles.inlineRecommendedText}>⭐ Recommended</Text>
+                </View>
+              )}
+
               {/* Location */}
               {(provider.place || provider.location) && (
                 <View style={styles.infoRow}>
@@ -1084,6 +1101,32 @@ const SearchScreen = ({ route, navigation }) => {
               </Text>
             </TouchableOpacity>
           ))}
+          {/* Recommended Filter Tab */}
+          <TouchableOpacity
+            onPress={() => setRecommendedFilter(r => !r)}
+            style={[
+              styles.sortTab,
+              recommendedFilter && styles.sortTabRecommended,
+              isSmallScreen && styles.sortTabSmall,
+            ]}
+            activeOpacity={0.7}
+          >
+            <VectorIcon
+              name="star"
+              size={isSmallScreen ? 14 : 16}
+              color={recommendedFilter ? '#D97706' : COLORS.textSecondary}
+              filled={recommendedFilter}
+            />
+            <Text
+              style={[
+                styles.sortTabText,
+                recommendedFilter && styles.sortTabTextRecommended,
+                isSmallScreen && styles.sortTabTextSmall,
+              ]}
+            >
+              Recommended
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </View>
     </View>
@@ -1421,6 +1464,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primary,
     borderWidth: 2,
   },
+  sortTabRecommended: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
+    borderWidth: 2,
+  },
+  sortTabTextRecommended: {
+    color: '#D97706',
+    fontWeight: '700',
+  },
   sortTabText: {
     fontSize: FONT_SIZES.xs,
     fontWeight: '500',
@@ -1597,6 +1649,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#4B5563',
     flex: 1,
+  },
+  inlineRecommendedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+  },
+  inlineRecommendedText: {
+    fontSize: 11,
+    color: '#92400E',
+    fontWeight: '700',
   },
   infoRow: {
     flexDirection: 'row',

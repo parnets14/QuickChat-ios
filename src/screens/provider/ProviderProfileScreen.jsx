@@ -37,6 +37,7 @@ import {
   selectProviderLoading,
   selectAverageRating,
   selectTotalReviews,
+  clearCurrentProvider,
 } from '../../store/slices/providerSlice';
 import {
   selectAffordabilityCheck,
@@ -87,6 +88,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   const [selectedCallType, setSelectedCallType] = useState(null);
 
   // Use provider from Redux store or fallback to navigation params
+  // Prioritize route params for immediate display, then Redux (which gets updated after API fetch)
   const currentProvider = provider || route.params?.provider;
 
   // Helper function to get valid image URL using the API service utility
@@ -102,6 +104,8 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       return;
     }
 
+    // Clear stale Redux provider so we don't show wrong profile briefly
+    dispatch(clearCurrentProvider());
     loadProviderData();
   }, [providerId]);
 

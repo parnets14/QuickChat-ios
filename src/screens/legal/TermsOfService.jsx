@@ -3,7 +3,7 @@ import {View, StyleSheet, ActivityIndicator} from 'react-native';
 import {WebView} from 'react-native-webview';
 
 const TermsOfService = () => {
-  const TERMS_URL = 'http://192.168.1.20:5001/legal/terms-of-service';
+  const TERMS_URL = 'https://quickchatindia.com/legal/terms-of-service';
 
   // CSS to hide the header (logo and language selector)
   const injectedCSS = `

@@ -22,19 +22,19 @@ const getNetworkConfig = () => {
   if (__DEV__) {
     if (isEmulator()) {
       return {
-        baseUrl: 'http://192.168.1.20:5001/api',
-        socketUrl: 'http://192.168.1.20:5001',
+        baseUrl: 'https://quickchatindia.com/api',
+        socketUrl: 'https://quickchatindia.com',
       };
     } else {
       return {
-        baseUrl: 'http://192.168.1.20:5001/api',
-        socketUrl: 'http://192.168.1.20:5001',
+        baseUrl: 'https://quickchatindia.com/api',
+        socketUrl: 'https://quickchatindia.com',
       };
     }
   } else {
     return {
-      baseUrl: 'http://192.168.1.20:5001/api',
-      socketUrl: 'http://192.168.1.20:5001',
+      baseUrl: 'https://quickchatindia.com/api',
+      socketUrl: 'https://quickchatindia.com',
     };
   }
 };
