@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import {
   Alert,
   Share,
   Platform,
+  PanResponder,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -79,7 +81,39 @@ const ProviderProfileScreen = ({ route, navigation }) => {
   const [showConsultationModal, setShowConsultationModal] = useState(false);
   const [selectedConsultationType, setSelectedConsultationType] =
     useState(null);
+  const [consultationExpanded, setConsultationExpanded] = useState(true);
   const [showAlert, setShowAlert] = useState(false);
+
+  // Animated bottom sheet
+  const COLLAPSED_HEIGHT = 56;   // just the handle + title row
+  const EXPANDED_HEIGHT = 200;   // handle + title + cards + tip
+  const sheetHeight = useRef(new Animated.Value(EXPANDED_HEIGHT)).current;
+  const lastHeight = useRef(EXPANDED_HEIGHT);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dy) > 3,
+      onPanResponderMove: (_, gs) => {
+        // follow finger in real-time, clamped between collapsed and expanded
+        const next = Math.max(COLLAPSED_HEIGHT, Math.min(EXPANDED_HEIGHT, lastHeight.current - gs.dy));
+        sheetHeight.setValue(next);
+      },
+      onPanResponderRelease: (_, gs) => {
+        const current = lastHeight.current - gs.dy;
+        const mid = (COLLAPSED_HEIGHT + EXPANDED_HEIGHT) / 2;
+        const toExpanded = current > mid;
+        const toValue = toExpanded ? EXPANDED_HEIGHT : COLLAPSED_HEIGHT;
+        lastHeight.current = toValue;
+        setConsultationExpanded(toExpanded);
+        Animated.spring(sheetHeight, {
+          toValue,
+          useNativeDriver: false,
+          bounciness: 4,
+        }).start();
+      },
+    })
+  ).current;
   const [alertConfig, setAlertConfig] = useState({});
   const [error, setError] = useState(null);
 
@@ -689,9 +723,34 @@ const ProviderProfileScreen = ({ route, navigation }) => {
     const rates = currentProvider.rates || {};
     const isAvailable = currentProvider.consultationStatus === 'available';
 
+    const handleTitlePress = () => {
+      const toExpanded = !consultationExpanded;
+      const toValue = toExpanded ? EXPANDED_HEIGHT : COLLAPSED_HEIGHT;
+      lastHeight.current = toValue;
+      setConsultationExpanded(toExpanded);
+      Animated.spring(sheetHeight, {
+        toValue,
+        useNativeDriver: false,
+        bounciness: 4,
+      }).start();
+    };
+
     return (
-      <View style={styles.consultationButtons}>
-        <Text style={styles.consultationTitle}>{t('providerProfile.startConsultation')}</Text>
+      <Animated.View style={[styles.consultationButtons, { height: sheetHeight, overflow: 'hidden' }]}>
+        <View style={styles.dragHandle} {...panResponder.panHandlers} />
+        <TouchableOpacity
+          style={styles.consultationTitleRow}
+          onPress={handleTitlePress}
+          activeOpacity={0.7}
+          {...panResponder.panHandlers}
+        >
+          <Text style={styles.consultationTitle}>{t('providerProfile.startConsultation')}</Text>
+          <VectorIcon
+            name={consultationExpanded ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={COLORS.textPrimary}
+          />
+        </TouchableOpacity>
 
         <View style={styles.buttonGrid}>
           {/* Chat Button - Always enabled */}
@@ -700,7 +759,7 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             onPress={() => handleConsultationPress(CONSULTATION_TYPES.CHAT)}
           >
             <View style={styles.consultationIconBg}>
-              <VectorIcon name="chatbubble" size={20} color={COLORS.primary} />
+              <VectorIcon name="chatbubble" size={13} color={COLORS.primary} />
             </View>
             <Text style={styles.consultationCardTitle}>{t('providerProfile.chat')}</Text>
             <View style={styles.freeTag}>
@@ -721,29 +780,15 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             <View style={[styles.consultationIconBg, !isAvailable && styles.disabledIconBg]}>
               <VectorIcon
                 name="mic"
-                size={20}
+                size={13}
                 color={isAvailable ? COLORS.secondary : '#9CA3AF'}
               />
             </View>
-            <Text
-              style={[
-                styles.consultationCardTitle,
-                !isAvailable && styles.disabledText,
-              ]}
-            >
+            <Text style={[styles.consultationCardTitle, !isAvailable && styles.disabledText]}>
               {t('providerProfile.audio')}
             </Text>
-            <Text
-              style={[
-                styles.consultationCardPrice,
-                !isAvailable && styles.disabledText,
-              ]}
-            >
-              ₹
-              {rates.perMinute?.audioVideo ??
-                rates.perMinute?.audio ??
-                rates.audio ??
-                3}
+            <Text style={[styles.consultationCardPrice, !isAvailable && styles.disabledText]}>
+              ₹{rates.perMinute?.audioVideo ?? rates.perMinute?.audio ?? rates.audio ?? 3}
               {t('providerProfile.perMin')}
             </Text>
           </TouchableOpacity>
@@ -761,29 +806,15 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             <View style={[styles.consultationIconBg, !isAvailable && styles.disabledIconBg]}>
               <VectorIcon
                 name="videocam"
-                size={20}
+                size={13}
                 color={isAvailable ? COLORS.error : '#9CA3AF'}
               />
             </View>
-            <Text
-              style={[
-                styles.consultationCardTitle,
-                !isAvailable && styles.disabledText,
-              ]}
-            >
+            <Text style={[styles.consultationCardTitle, !isAvailable && styles.disabledText]}>
               {t('providerProfile.video')}
             </Text>
-            <Text
-              style={[
-                styles.consultationCardPrice,
-                !isAvailable && styles.disabledText,
-              ]}
-            >
-              ₹
-              {rates.perMinute?.audioVideo ??
-                rates.perMinute?.video ??
-                rates.video ??
-                3}
+            <Text style={[styles.consultationCardPrice, !isAvailable && styles.disabledText]}>
+              ₹{rates.perMinute?.audioVideo ?? rates.perMinute?.video ?? rates.video ?? 3}
               {t('providerProfile.perMin')}
             </Text>
           </TouchableOpacity>
@@ -806,8 +837,9 @@ const ProviderProfileScreen = ({ route, navigation }) => {
             </Text>
           </View>
         )}
-      </View>
+      </Animated.View>
     );
+
   };
 
   const renderConsultationModal = () => {
@@ -1078,7 +1110,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   coverBackground: {
-    height: 120,
+    height: 60,
     backgroundColor: COLORS.primary,
     position: 'relative',
   },
@@ -1092,7 +1124,7 @@ const styles = StyleSheet.create({
   },
   avatarSection: {
     alignItems: 'center',
-    marginTop: -50,
+    marginTop: -30,
     marginBottom: SPACING.md,
   },
   avatarContainer: {
@@ -1429,7 +1461,9 @@ const styles = StyleSheet.create({
   },
   consultationButtons: {
     backgroundColor: COLORS.surface,
-    padding: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.sm,
+    paddingBottom: SPACING.sm,
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
@@ -1443,7 +1477,22 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: COLORS.textPrimary,
     textAlign: 'center',
-    marginBottom: SPACING.md,
+  },
+  consultationTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    marginBottom: SPACING.sm,
+  },
+  dragHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D1D5DB',
+    alignSelf: 'center',
+    marginBottom: 8,
   },
   buttonGrid: {
     flexDirection: 'row',
@@ -1455,7 +1504,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
     borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.md,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
     alignItems: 'center',
     elevation: 3,
     shadowColor: '#000',
@@ -1483,13 +1533,13 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   consultationIconBg: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    marginBottom: 3,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
@@ -1500,22 +1550,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#F9FAFB',
   },
   consultationCardTitle: {
-    fontSize: FONT_SIZES.sm,
+    fontSize: 11,
     fontWeight: '600',
     color: COLORS.textPrimary,
-    marginBottom: SPACING.xs,
+    marginBottom: 1,
     textAlign: 'center',
   },
   consultationCardPrice: {
-    fontSize: FONT_SIZES.xs,
+    fontSize: 9,
     color: COLORS.textSecondary,
     fontWeight: '500',
     textAlign: 'center',
   },
   freeTag: {
     backgroundColor: COLORS.success,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: BORDER_RADIUS.sm,
   },
   disabledText: {
