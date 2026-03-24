@@ -7,6 +7,7 @@ import {
   FlatList,
   TouchableOpacity,
   Alert,
+  Modal,
   KeyboardAvoidingView,
   Platform,
   Image,
@@ -84,6 +85,7 @@ const ChatRoomScreen = () => {
   const [isBlockedByThem, setIsBlockedByThem] = useState(false); // Track if they blocked me
   const [uploadingFile, setUploadingFile] = useState(false);
   const [providerFullData, setProviderFullData] = useState(null); // Full provider data for profile view
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
 
   useEffect(() => {
     // CRITICAL FIX: Create or get chat first before joining socket room
@@ -228,6 +230,11 @@ const ChatRoomScreen = () => {
   }, [consultationId, conversationId, currentChat.chatId, navigation, currentUser]);
 
   const checkUserOnlineStatus = async () => {
+    // Guest users don't have a profile API endpoint
+    if (providerId?.startsWith('guest_')) {
+      setIsOnline(false);
+      return;
+    }
     try {
       // Fetch the actual provider status from the API
       console.log('📱 ChatRoom: Checking provider online status from API for:', providerId);
@@ -290,6 +297,8 @@ const ChatRoomScreen = () => {
   };
 
   const checkBlockStatus = async () => {
+    // Guest users can't be blocked via the normal API
+    if (providerId?.startsWith('guest_')) return;
     try {
       console.log('🚫 ChatRoom: Checking block status with provider:', providerId);
       
@@ -1206,7 +1215,7 @@ const ChatRoomScreen = () => {
       <StatusBar barStyle="light-content" backgroundColor="#075e54" />
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardContainer}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
       >
@@ -1305,53 +1314,7 @@ const ChatRoomScreen = () => {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.headerButton}
-              onPress={() => {
-                // Show different options based on block status
-                if (isBlockedByMe) {
-                  // If I blocked them, show unblock as primary action
-                  Alert.alert(t('chat.userBlocked'), t('chat.youBlockedUser', { name }), [
-                    {
-                      text: t('chat.unblock'),
-                      onPress: () => handleUnblockUser(),
-                    },
-                    {
-                      text: t('chat.viewProfile'),
-                      onPress: () =>
-                        navigation.navigate('ProviderProfile', getProviderProfileParams()),
-                    },
-                    { text: t('common.cancel'), style: 'cancel' },
-                  ]);
-                } else if (isBlockedByThem) {
-                  // If they blocked me, show limited options
-                  Alert.alert(t('chat.userUnavailable'), t('chat.userUnavailableMessage', { name }), [
-                    {
-                      text: t('chat.viewProfile'),
-                      onPress: () =>
-                        navigation.navigate('ProviderProfile', getProviderProfileParams()),
-                    },
-                    { text: t('common.ok'), style: 'cancel' },
-                  ]);
-                } else {
-                  // Normal options menu
-                  Alert.alert(t('chat.moreOptions'), t('chat.chooseAction'), [
-                    {
-                      text: t('chat.viewProfile'),
-                      onPress: () =>
-                        navigation.navigate('ProviderProfile', getProviderProfileParams()),
-                    },
-                    {
-                      text: t('chat.blockUser'),
-                      onPress: () => handleBlockUser(),
-                      style: 'destructive',
-                    },
-                    { 
-                      text: t('chat.report'), 
-                      onPress: () => handleReportUser(),
-                    },
-                    { text: t('common.cancel'), style: 'cancel' },
-                  ]);
-                }
-              }}
+              onPress={() => setShowOptionsMenu(true)}
             >
               <VectorIcon name="ellipsis-vertical" size={20} color="#FFFFFF" />
             </TouchableOpacity>
@@ -1442,6 +1405,73 @@ const ChatRoomScreen = () => {
         onClose={handleCloseCallModal}
         onCallStarted={handleCallStarted}
       />
+
+      {/* Options Bottom Sheet */}
+      <Modal
+        visible={showOptionsMenu}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowOptionsMenu(false)}
+      >
+        <TouchableOpacity
+          style={styles.optionsOverlay}
+          activeOpacity={1}
+          onPress={() => setShowOptionsMenu(false)}
+        >
+          <View style={styles.optionsSheet}>
+            <View style={styles.optionsHandle} />
+            <Text style={styles.optionsTitle}>{name}</Text>
+
+            {!isGuest && !providerId?.startsWith('guest_') && (
+              <TouchableOpacity
+                style={styles.optionsItem}
+                onPress={() => {
+                  setShowOptionsMenu(false);
+                  navigation.navigate('ProviderProfile', getProviderProfileParams());
+                }}
+              >
+                <VectorIcon name="person" size={20} color="#075e54" />
+                <Text style={styles.optionsItemText}>{t('chat.viewProfile')}</Text>
+              </TouchableOpacity>
+            )}
+
+            {isBlockedByMe ? (
+              <TouchableOpacity
+                style={styles.optionsItem}
+                onPress={() => { setShowOptionsMenu(false); handleUnblockUser(); }}
+              >
+                <VectorIcon name="checkmark-circle" size={20} color="#4CAF50" />
+                <Text style={[styles.optionsItemText, { color: '#4CAF50' }]}>{t('chat.unblock')}</Text>
+              </TouchableOpacity>
+            ) : !isBlockedByThem && (
+              <TouchableOpacity
+                style={styles.optionsItem}
+                onPress={() => { setShowOptionsMenu(false); handleBlockUser(); }}
+              >
+                <VectorIcon name="ban" size={20} color="#FF6B6B" />
+                <Text style={[styles.optionsItemText, { color: '#FF6B6B' }]}>{t('chat.blockUser')}</Text>
+              </TouchableOpacity>
+            )}
+
+            {!isBlockedByThem && (
+              <TouchableOpacity
+                style={styles.optionsItem}
+                onPress={() => { setShowOptionsMenu(false); handleReportUser(); }}
+              >
+                <VectorIcon name="flag" size={20} color="#FF9800" />
+                <Text style={[styles.optionsItemText, { color: '#FF9800' }]}>{t('chat.report')}</Text>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={[styles.optionsItem, styles.optionsCancelItem]}
+              onPress={() => setShowOptionsMenu(false)}
+            >
+              <Text style={styles.optionsCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1614,6 +1644,62 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: 'bold',
+  },
+
+  // Options bottom sheet
+  optionsOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  optionsSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingBottom: 24,
+    paddingTop: 10,
+  },
+  optionsHandle: {
+    width: 36, height: 4,
+    backgroundColor: '#ddd',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  optionsTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111',
+    paddingHorizontal: 20,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+    marginBottom: 4,
+  },
+  optionsItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    gap: 14,
+  },
+  optionsItemText: {
+    fontSize: 15,
+    color: '#111',
+    fontWeight: '500',
+  },
+  optionsCancelItem: {
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    marginTop: 4,
+    justifyContent: 'center',
+  },
+  optionsCancelText: {
+    fontSize: 15,
+    color: '#888',
+    fontWeight: '600',
+    textAlign: 'center',
+    flex: 1,
   },
 });
 

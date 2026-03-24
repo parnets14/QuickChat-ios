@@ -391,10 +391,10 @@ export const getProviderRatings = createAsyncThunk(
         limit,
       });
       return {
-        ratings: response.data.ratings,
-        pagination: response.data.pagination,
-        averageRating: response.data.averageRating,
-        totalReviews: response.data.totalReviews,
+        ratings: response.data.data?.ratings || response.data.ratings || [],
+        pagination: response.data.data?.pagination || response.data.pagination || {},
+        averageRating: response.data.data?.summary?.average ?? response.data.averageRating ?? 0,
+        totalReviews: response.data.data?.summary?.count ?? response.data.totalReviews ?? 0,
       };
     } catch (error) {
       const errorMessage = handleApiError(error);

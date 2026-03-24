@@ -86,34 +86,85 @@ const getFilteredSuggestions = (text) => {
   }
   return [...matched].map(i => SUGGESTIONS[i]).filter(Boolean);
 };
+// ─── Modern AI Bot Avatar ─────────────────────────────────────────────────────
+const AIBotAvatar = ({ size = 80 }) => {
+  const r = size / 2;
+  return (
+    <View style={{
+      width: size, height: size, borderRadius: r,
+      backgroundColor: '#0a0a1a',
+      alignItems: 'center', justifyContent: 'center',
+      borderWidth: 2, borderColor: '#00e5ff',
+      shadowColor: '#00e5ff',
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.8,
+      shadowRadius: 10,
+      elevation: 10,
+    }}>
+      {/* Outer ring glow */}
+      <View style={{
+        position: 'absolute', width: size - 8, height: size - 8,
+        borderRadius: (size - 8) / 2,
+        borderWidth: 1, borderColor: 'rgba(0,229,255,0.3)',
+      }} />
+      {/* Inner face */}
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        {/* Eyes */}
+        <View style={{ flexDirection: 'row', gap: size * 0.12 }}>
+          {[0, 1].map(i => (
+            <View key={i} style={{
+              width: size * 0.14, height: size * 0.14,
+              borderRadius: size * 0.07,
+              backgroundColor: '#00e5ff',
+              shadowColor: '#00e5ff',
+              shadowOffset: { width: 0, height: 0 },
+              shadowOpacity: 1,
+              shadowRadius: 4,
+              elevation: 4,
+            }} />
+          ))}
+        </View>
+        {/* Mouth — curved line */}
+        <View style={{
+          width: size * 0.32, height: size * 0.1,
+          borderBottomLeftRadius: size * 0.1,
+          borderBottomRightRadius: size * 0.1,
+          borderWidth: 1.5,
+          borderColor: '#00e5ff',
+          borderTopWidth: 0,
+        }} />
+      </View>
+      {/* Antenna */}
+      <View style={{
+        position: 'absolute', top: -size * 0.12,
+        width: 2, height: size * 0.14,
+        backgroundColor: '#00e5ff', borderRadius: 1,
+      }} />
+      <View style={{
+        position: 'absolute', top: -size * 0.18,
+        width: size * 0.1, height: size * 0.1,
+        borderRadius: size * 0.05,
+        backgroundColor: '#00e5ff',
+        shadowColor: '#00e5ff',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 1,
+        shadowRadius: 6,
+        elevation: 6,
+      }} />
+    </View>
+  );
+};
+
 const WelcomeCard = ({ onChipPress }) => (
   <View style={styles.welcomeCard}>
-    {/* Robot avatar */}
+    {/* Modern AI Bot Avatar */}
     <View style={styles.welcomeRobotWrap}>
-      <View style={styles.welcomeRobot}>
-        <View style={styles.wrAntenna} />
-        <View style={styles.wrAntennaBase} />
-        <View style={styles.wrHead}>
-          <View style={styles.wrEyeRow}>
-            <View style={styles.wrEye}><View style={styles.wrPupil} /></View>
-            <View style={styles.wrEye}><View style={styles.wrPupil} /></View>
-          </View>
-          <View style={styles.wrMouth} />
-        </View>
-        <View style={styles.wrNeck} />
-        <View style={styles.wrTorso}>
-          <View style={styles.wrChestRow}>
-            <View style={[styles.wrDot, { backgroundColor: '#4CAF50' }]} />
-            <View style={[styles.wrDot, { backgroundColor: '#FFC107' }]} />
-            <View style={[styles.wrDot, { backgroundColor: '#F44336' }]} />
-          </View>
-        </View>
-      </View>
+      <AIBotAvatar size={72} />
     </View>
 
     <Text style={styles.welcomeTitle}>Quick Chat Support</Text>
     <Text style={styles.welcomeSubtitle}>
-      Hi there! 👋 I'm your support assistant.{'\n'}
+      Hi there! 👋 I'm your AI support assistant.{'\n'}
       Ask me anything or pick a topic below.
     </Text>
 
@@ -356,7 +407,7 @@ export default function SupportChatScreen() {
   const renderTypingIndicator = () => (
     <View style={[styles.msgRow, styles.msgRowBot]}>
       <View style={styles.botAvatarSmall}>
-        <Text style={styles.botAvatarEmoji}>🤖</Text>
+        <AIBotAvatar size={32} />
       </View>
       <View style={[styles.bubble, styles.bubbleBot, styles.typingBubble]}>
         {[dot1, dot2, dot3].map((dot, i) => (
@@ -380,7 +431,10 @@ export default function SupportChatScreen() {
       <View style={[styles.msgRow, isUser ? styles.msgRowUser : styles.msgRowBot]}>
         {!isUser && (
           <View style={[styles.botAvatarSmall, isAdmin && styles.adminAvatarSmall]}>
-            <Text style={styles.botAvatarEmoji}>{isAdmin ? '👤' : '🤖'}</Text>
+            {isAdmin
+              ? <Text style={styles.botAvatarEmoji}>👤</Text>
+              : <AIBotAvatar size={32} />
+            }
           </View>
         )}
         <View style={[
@@ -421,7 +475,7 @@ export default function SupportChatScreen() {
 
         <View style={styles.headerCenter}>
           <View style={styles.headerAvatarWrap}>
-            <Text style={styles.headerAvatarEmoji}>🤖</Text>
+            <AIBotAvatar size={38} />
             <View style={styles.onlineDot} />
           </View>
           <View>
@@ -437,7 +491,7 @@ export default function SupportChatScreen() {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
         {loading ? (
@@ -545,10 +599,9 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4, marginRight: 6 },
   headerCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerAvatarWrap: {
-    width: 42, height: 42, borderRadius: 21,
-    backgroundColor: '#128C7E',
     alignItems: 'center', justifyContent: 'center',
     position: 'relative',
+    marginTop: 4,
   },
   headerAvatarEmoji: { fontSize: 22 },
   onlineDot: {
@@ -579,43 +632,11 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   welcomeRobotWrap: {
-    width: 80, height: 80, borderRadius: 40,
-    backgroundColor: '#E8F5E9',
+    width: 90, height: 90,
     alignItems: 'center', justifyContent: 'center',
     marginBottom: 14,
-    borderWidth: 2, borderColor: '#A5D6A7',
+    marginTop: 8,
   },
-  welcomeRobot: { alignItems: 'center' },
-  wrAntenna: { width: 2, height: 7, backgroundColor: '#075e54', borderRadius: 1 },
-  wrAntennaBase: {
-    width: 7, height: 7, borderRadius: 4,
-    backgroundColor: '#fff', borderWidth: 2, borderColor: '#075e54', marginBottom: 1,
-  },
-  wrHead: {
-    width: 30, height: 28, borderRadius: 8,
-    backgroundColor: '#fff', borderWidth: 2, borderColor: '#075e54',
-    alignItems: 'center', justifyContent: 'center', gap: 3,
-  },
-  wrEyeRow: { flexDirection: 'row', gap: 5 },
-  wrEye: {
-    width: 7, height: 7, borderRadius: 4,
-    backgroundColor: '#075e54', alignItems: 'center', justifyContent: 'center',
-  },
-  wrPupil: { width: 3, height: 3, borderRadius: 2, backgroundColor: '#fff' },
-  wrMouth: {
-    width: 12, height: 5,
-    borderBottomLeftRadius: 6, borderBottomRightRadius: 6,
-    borderWidth: 1.5, borderColor: '#075e54', borderTopWidth: 0,
-  },
-  wrNeck: { width: 8, height: 4, backgroundColor: '#075e54', opacity: 0.5, borderRadius: 2 },
-  wrTorso: {
-    width: 28, height: 20, backgroundColor: '#fff',
-    borderWidth: 2, borderColor: '#075e54', borderRadius: 6,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  wrChestRow: { flexDirection: 'row', gap: 3 },
-  wrDot: { width: 5, height: 5, borderRadius: 3 },
-
   welcomeTitle: { fontSize: 18, fontWeight: '800', color: '#075e54', marginBottom: 6 },
   welcomeSubtitle: {
     fontSize: 13, color: '#555', textAlign: 'center', lineHeight: 19, marginBottom: 16,
@@ -623,10 +644,11 @@ const styles = StyleSheet.create({
 
   // Quick action cards
   quickActions: {
-    flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', width: '100%',
+    flexDirection: 'row', flexWrap: 'wrap', width: '100%',
+    justifyContent: 'space-between', rowGap: 10,
   },
   quickActionCard: {
-    width: (width - 80) / 2,
+    width: '48%',
     backgroundColor: '#F0FDF4',
     borderRadius: 12,
     padding: 12,
@@ -648,9 +670,6 @@ const styles = StyleSheet.create({
   msgRowBot: { justifyContent: 'flex-start' },
 
   botAvatarSmall: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: '#128C7E',
-    alignItems: 'center', justifyContent: 'center',
     marginRight: 6, marginBottom: 2,
   },
   adminAvatarSmall: { backgroundColor: '#6366F1' },

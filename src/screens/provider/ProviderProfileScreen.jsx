@@ -138,6 +138,11 @@ const ProviderProfileScreen = ({ route, navigation }) => {
       return;
     }
 
+    // Guest users don't have a profile in the DB — skip API calls
+    if (providerId.startsWith('guest_')) {
+      return;
+    }
+
     // Clear stale Redux provider so we don't show wrong profile briefly
     dispatch(clearCurrentProvider());
     loadProviderData();
@@ -152,6 +157,9 @@ const ProviderProfileScreen = ({ route, navigation }) => {
         console.log('🔍 Using provider data from navigation params');
         // We can still load fresh data in the background
       }
+
+      // Skip API calls for guest IDs
+      if (providerId.startsWith('guest_')) return;
 
       console.log('🔍 Loading provider profile for ID:', providerId);
       await Promise.all([
@@ -492,24 +500,23 @@ const ProviderProfileScreen = ({ route, navigation }) => {
           <View style={styles.ratingRow}>
             <View style={styles.ratingContainer}>
               <View style={styles.starsContainer}>
-                {[...Array(5)].map((_, index) => (
-                  <VectorIcon
-                    key={index}
-                    name="star"
-                    size={14}
-                    color={
-                      index < Math.floor(averageRating || 0)
-                        ? '#FFD700'
-                        : '#E5E7EB'
-                    }
-                    filled={index < Math.floor(averageRating || 0)}
-                  />
-                ))}
+                {[...Array(5)].map((_, index) => {
+                  const displayRating = averageRating || currentProvider?.rating?.average || 0;
+                  return (
+                    <VectorIcon
+                      key={index}
+                      name="star"
+                      size={14}
+                      color={index < Math.floor(displayRating) ? '#FFD700' : '#E5E7EB'}
+                      filled={index < Math.floor(displayRating)}
+                    />
+                  );
+                })}
               </View>
               <Text style={styles.ratingText}>
-                {(averageRating || 0).toFixed(1)}
+                {(averageRating || currentProvider?.rating?.average || 0).toFixed(1)}
               </Text>
-              <Text style={styles.reviewCount}>({totalReviews || 0})</Text>
+              <Text style={styles.reviewCount}>({totalReviews || currentProvider?.rating?.count || 0})</Text>
             </View>
 
             {/* Location */}

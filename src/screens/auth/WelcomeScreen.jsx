@@ -52,6 +52,8 @@ const WelcomeScreen = ({ navigation }) => {
     password: '',
   });
   const [validationErrors, setValidationErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState(null);
 
   // Animation values
   const fadeAnim = useRef(new Animated.Value(1)).current; // Start visible
@@ -231,9 +233,22 @@ const WelcomeScreen = ({ navigation }) => {
           ? { email: formData.emailOrMobile }
           : { mobile: formData.emailOrMobile }),
       };
+      setLoginError(null);
       await dispatch(loginWithPassword(loginData)).unwrap();
     } catch (err) {
       console.error('Login error:', err);
+      const msg = typeof err === 'string' ? err : (err?.message || '');
+      if (msg.toLowerCase().includes('email not registered')) {
+        setLoginError('This email is not registered. Please check or register.');
+      } else if (msg.toLowerCase().includes('mobile number not registered')) {
+        setLoginError('This mobile number is not registered. Please check or register.');
+      } else if (msg.toLowerCase().includes('incorrect password')) {
+        setLoginError('Incorrect password. Please try again.');
+      } else if (msg.toLowerCase().includes('suspended')) {
+        setLoginError('Your account has been suspended. Contact support.');
+      } else {
+        setLoginError(msg || 'Login failed. Please check your credentials.');
+      }
     }
   };
 
@@ -413,12 +428,12 @@ const WelcomeScreen = ({ navigation }) => {
             Connect instantly with verified advisers
           </Text>
 
-          {error && (
+          {(loginError || error) && (
             <InlineAlert
               type="error"
-              message={error}
+              message={loginError || error}
               style={styles.errorAlert}
-              onDismiss={handleErrorDismiss}
+              onDismiss={() => { setLoginError(null); handleErrorDismiss(); }}
             />
           )}
 
@@ -464,9 +479,20 @@ const WelcomeScreen = ({ navigation }) => {
                   placeholderTextColor="#9CA3AF"
                   value={formData.password}
                   onChangeText={value => handleInputChange('password', value)}
-                  secureTextEntry={true}
+                  secureTextEntry={!showPassword}
                   style={styles.inputField}
                 />
+                <TouchableOpacity
+                  onPress={() => setShowPassword(v => !v)}
+                  style={styles.eyeButton}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <VectorIcon
+                    name={showPassword ? 'eye-off' : 'eye'}
+                    size={20}
+                    color="#9CA3AF"
+                  />
+                </TouchableOpacity>
               </View>
               {validationErrors.password && (
                 <Text style={styles.errorText}>{validationErrors.password}</Text>
@@ -737,6 +763,12 @@ const styles = StyleSheet.create({
 
   inputIcon: {
     marginRight: SPACING.sm,
+  },
+  eyeButton: {
+    padding: 4,
+    marginLeft: SPACING.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
   inputField: {

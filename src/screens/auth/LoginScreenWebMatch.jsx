@@ -46,6 +46,7 @@ const LoginScreenWebMatch = ({ navigation }) => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
+  const [loginError, setLoginError] = useState(null);
 
   useEffect(() => {
     // Clear errors when component mounts
@@ -111,43 +112,23 @@ const LoginScreenWebMatch = ({ navigation }) => {
           : { mobile: formData.emailOrMobile }),
       };
 
+      setLoginError(null);
       await dispatch(loginWithPassword(loginData)).unwrap();
       // Navigation will be handled by AppNavigator based on auth state
     } catch (err) {
       console.error('Login error:', err);
-
-      // Enhanced error handling to match web version
-      let errorTitle = 'Login Failed';
-      let errorMessage = err || 'Login failed. Please check your credentials.';
-
-      if (typeof err === 'string') {
-        if (err.includes('Invalid credentials') || err.includes('incorrect')) {
-          errorTitle = 'Invalid Credentials';
-          errorMessage =
-            'The email/mobile or password you entered is incorrect. Please try again.';
-        } else if (
-          err.includes('not found') ||
-          err.includes('not registered')
-        ) {
-          errorTitle = 'Account Not Found';
-          errorMessage =
-            'No account found with this email/mobile. Please register first.';
-        } else if (err.includes('suspended') || err.includes('blocked')) {
-          errorTitle = 'Account Suspended';
-          errorMessage =
-            'Your account has been suspended. Please contact support.';
-        } else if (err.includes('Too many')) {
-          errorTitle = 'Too Many Attempts';
-          errorMessage =
-            'Too many failed login attempts. Please wait and try again.';
-        } else if (err.includes('Network')) {
-          errorTitle = 'Network Error';
-          errorMessage = 'Please check your internet connection and try again.';
-        }
+      const msg = typeof err === 'string' ? err : (err?.message || '');
+      if (msg.toLowerCase().includes('email not registered')) {
+        setLoginError('This email is not registered. Please check or register.');
+      } else if (msg.toLowerCase().includes('mobile number not registered')) {
+        setLoginError('This mobile number is not registered. Please check or register.');
+      } else if (msg.toLowerCase().includes('incorrect password')) {
+        setLoginError('Incorrect password. Please try again.');
+      } else if (msg.toLowerCase().includes('suspended')) {
+        setLoginError('Your account has been suspended. Contact support.');
+      } else {
+        setLoginError(msg || 'Login failed. Please check your credentials.');
       }
-
-      // The error will be handled by the Redux error state and shown via InlineAlert
-      // No need to set additional state here as the error is already in Redux
     }
   };
 
@@ -204,11 +185,11 @@ const LoginScreenWebMatch = ({ navigation }) => {
               <Text style={styles.formTitle}>Welcome Back</Text>
               <Text style={styles.formSubtitle}>Sign in to your account</Text>
 
-              {error && (
+              {(loginError || error) && (
                 <InlineAlert
                   type="error"
-                  message={error}
-                  onDismiss={handleDismissError}
+                  message={loginError || error}
+                  onDismiss={() => { setLoginError(null); handleDismissError(); }}
                   dismissible={true}
                   style={styles.errorAlert}
                 />

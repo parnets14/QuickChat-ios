@@ -74,7 +74,7 @@ const Input = ({
           placeholderTextColor="#9CA3AF"
           value={value}
           onChangeText={onChangeText}
-          secureTextEntry={isSecure}
+          secureTextEntry={rightIcon ? secureTextEntry : isSecure}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoCorrect={autoCorrect}
@@ -89,22 +89,23 @@ const Input = ({
 
         {/* Right icon / Eye toggle */}
         {(rightIcon || secureTextEntry) && (
-          <TouchableOpacity
-            onPress={secureTextEntry ? toggleSecureEntry : undefined}
-            style={styles.rightIconContainer}
-            activeOpacity={secureTextEntry ? 0.7 : 1}
-            disabled={!secureTextEntry}
-          >
-            {secureTextEntry ? (
+          rightIcon ? (
+            <View style={styles.rightIconContainer}>
+              {rightIcon}
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={toggleSecureEntry}
+              style={styles.rightIconContainer}
+              activeOpacity={0.7}
+            >
               <VectorIcon
                 name={isSecure ? 'eye-off' : 'eye'}
                 size={20}
                 color="#666"
               />
-            ) : (
-              rightIcon
-            )}
-          </TouchableOpacity>
+            </TouchableOpacity>
+          )
         )}
       </View>
 

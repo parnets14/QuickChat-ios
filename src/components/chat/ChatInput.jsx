@@ -10,6 +10,8 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Modal,
+  Image,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SPACING, FONT_SIZES } from '../../config/constants';
@@ -19,15 +21,14 @@ import { launchImageLibrary } from 'react-native-image-picker';
 let DocumentPicker = null;
 try {
   DocumentPicker = require('react-native-document-picker').default;
-} catch (e) {
-  // Native module not linked yet — will use image picker fallback
-}
+} catch (e) {}
 
 const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
   const { t } = useTranslation();
   const [message, setMessage] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [pendingFile, setPendingFile] = useState(null); // { uri, type, name, size, fileType }
   const textInputRef = useRef(null);
 
   const handleSend = () => {
@@ -60,7 +61,8 @@ const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
           Alert.alert('File too large', 'Image must be under 10MB');
           return;
         }
-        onSendFile?.({
+        // Show preview instead of sending immediately
+        setPendingFile({
           uri: asset.uri,
           type: asset.type || 'image/jpeg',
           name: asset.fileName || `image_${Date.now()}.jpg`,
@@ -74,7 +76,6 @@ const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
   const handlePickDocument = async () => {
     setShowAttachMenu(false);
 
-    // Fallback: use image picker if DocumentPicker native module not linked
     if (!DocumentPicker) {
       launchImageLibrary({ mediaType: 'mixed', quality: 1, selectionLimit: 1 }, response => {
         if (response.didCancel || response.errorCode) return;
@@ -82,7 +83,7 @@ const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
         if (!asset) return;
         if (asset.fileSize > 10 * 1024 * 1024) { Alert.alert('File too large', 'File must be under 10MB'); return; }
         const isPdf = asset.type === 'application/pdf' || asset.fileName?.toLowerCase().endsWith('.pdf');
-        onSendFile?.({
+        setPendingFile({
           uri: asset.uri,
           type: asset.type || 'application/octet-stream',
           name: asset.fileName || `file_${Date.now()}`,
@@ -102,7 +103,7 @@ const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
         Alert.alert('File too large', 'PDF must be under 10MB');
         return;
       }
-      onSendFile?.({
+      setPendingFile({
         uri: result.fileCopyUri || result.uri,
         type: result.type || 'application/pdf',
         name: result.name || `document_${Date.now()}.pdf`,
@@ -116,6 +117,15 @@ const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
     }
   };
 
+  const handleConfirmSend = () => {
+    if (pendingFile) {
+      onSendFile?.(pendingFile);
+      setPendingFile(null);
+    }
+  };
+
+  const handleCancelPreview = () => setPendingFile(null);
+
   const commonEmojis = [
     '😀','😂','😍','🥰','😊','👍','❤️','🔥',
     '💯','🎉','😢','😮','😡','🤔','👏','🙏','💪','✨','🌟','💖',
@@ -123,10 +133,37 @@ const ChatInput = ({ onSendMessage, onTyping, onSendFile, uploadingFile }) => {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.container}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
+      {/* Image/File preview modal */}
+      <Modal visible={!!pendingFile} transparent animationType="slide" onRequestClose={handleCancelPreview}>
+        <View style={styles.previewOverlay}>
+          <View style={styles.previewCard}>
+            <Text style={styles.previewTitle}>Send {pendingFile?.fileType === 'file' ? 'Document' : 'Image'}?</Text>
+            {pendingFile?.fileType === 'image' ? (
+              <Image source={{ uri: pendingFile.uri }} style={styles.previewImage} resizeMode="contain" />
+            ) : (
+              <View style={styles.previewDoc}>
+                <VectorIcon name="file-text" size={48} color="#F44336" />
+                <Text style={styles.previewDocName} numberOfLines={2}>{pendingFile?.name}</Text>
+              </View>
+            )}
+            <View style={styles.previewActions}>
+              <TouchableOpacity style={styles.previewCancel} onPress={handleCancelPreview}>
+                <Text style={styles.previewCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.previewSend} onPress={handleConfirmSend} disabled={uploadingFile}>
+                {uploadingFile
+                  ? <ActivityIndicator size="small" color="#fff" />
+                  : <><VectorIcon name="send" size={16} color="#fff" /><Text style={styles.previewSendText}>Send</Text></>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       {showEmojiPicker && (
         <View style={styles.emojiPicker}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -301,6 +338,76 @@ const styles = StyleSheet.create({
   },
   sendButtonActive: {
     backgroundColor: '#075e54',
+  },
+  previewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  previewCard: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    alignItems: 'center',
+  },
+  previewTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111',
+    marginBottom: 16,
+  },
+  previewImage: {
+    width: '100%',
+    height: 280,
+    borderRadius: 12,
+    marginBottom: 16,
+    backgroundColor: '#f0f0f0',
+  },
+  previewDoc: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    gap: 10,
+  },
+  previewDocName: {
+    fontSize: 14,
+    color: '#333',
+    textAlign: 'center',
+    maxWidth: 260,
+  },
+  previewActions: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+    marginTop: 8,
+  },
+  previewCancel: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    alignItems: 'center',
+  },
+  previewCancelText: {
+    fontSize: 15,
+    color: '#555',
+    fontWeight: '600',
+  },
+  previewSend: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#075e54',
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  previewSendText: {
+    fontSize: 15,
+    color: '#fff',
+    fontWeight: '700',
   },
 });
 

@@ -1,5 +1,6 @@
-import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, Linking, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, Image, TouchableOpacity, Linking, Alert, Modal, StatusBar, PermissionsAndroid, Platform } from 'react-native';
+import RNFS from 'react-native-fs';
 import {
   COLORS,
   SPACING,
@@ -11,6 +12,131 @@ import VectorIcon from '../common/VectorIcon';
 import { fixImageUrl } from '../../services/api';
 import { formatBubbleTime } from '../../utils/timeUtils';
 
+// ─── Full-screen image viewer ─────────────────────────────────────────────────
+const requestStoragePermission = async () => {
+  if (Platform.OS !== 'android') return true;
+  const api = Platform.Version;
+  // Android 13+ (API 33+): no permission needed to write to MediaStore
+  if (api >= 33) return true;
+  // Android 10-12 (API 29-32): WRITE_EXTERNAL_STORAGE needed
+  const perm = PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE;
+  const already = await PermissionsAndroid.check(perm);
+  if (already) return true;
+  const result = await PermissionsAndroid.request(perm, {
+    title: 'Storage Permission',
+    message: 'QuickChat needs storage access to save files to your device.',
+    buttonPositive: 'Allow',
+    buttonNegative: 'Deny',
+  });
+  return result === PermissionsAndroid.RESULTS.GRANTED;
+};
+
+const ImageViewer = ({ url, visible, onClose }) => {
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    try {
+      setDownloading(true);
+
+      const granted = await requestStoragePermission();
+      if (!granted) {
+        Alert.alert('Permission Required', 'Please allow storage permission in Settings to save images.');
+        return;
+      }
+
+      const filename = `quickchat_${Date.now()}.jpg`;
+      const dest = `${RNFS.PicturesDirectoryPath}/${filename}`;
+      const result = await RNFS.downloadFile({ fromUrl: url, toFile: dest }).promise;
+
+      if (result.statusCode === 200) {
+        if (Platform.OS === 'android') await RNFS.scanFile(dest);
+        Alert.alert('Saved', 'Image saved to your gallery.');
+      } else {
+        throw new Error('Download failed');
+      }
+    } catch (e) {
+      console.error('Download error:', e);
+      Alert.alert('Error', 'Could not download image. Please try again.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent={false}
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={ivStyles.overlay}>
+        <StatusBar backgroundColor="#000" barStyle="light-content" translucent />
+
+        {/* Close button */}
+        <TouchableOpacity style={ivStyles.closeBtn} onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <VectorIcon name="close" size={26} color="#fff" />
+        </TouchableOpacity>
+
+        {/* Image */}
+        <Image source={{ uri: url }} style={ivStyles.image} resizeMode="contain" />
+
+        {/* Download button — inside the view, not floating off-screen */}
+        <TouchableOpacity
+          style={[ivStyles.downloadBtn, downloading && ivStyles.downloadBtnDisabled]}
+          onPress={handleDownload}
+          disabled={downloading}
+          activeOpacity={0.8}
+        >
+          <VectorIcon name="download" size={20} color="#fff" />
+          <Text style={ivStyles.downloadText}>{downloading ? 'Saving...' : 'Download'}</Text>
+        </TouchableOpacity>
+      </View>
+    </Modal>
+  );
+};
+
+const ivStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: '#000',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 56,
+    paddingBottom: 40,
+  },
+  closeBtn: {
+    position: 'absolute',
+    top: 48,
+    right: 16,
+    zIndex: 10,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 20,
+    padding: 8,
+  },
+  image: {
+    width: '100%',
+    flex: 1,
+    marginVertical: 16,
+  },
+  downloadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 32,
+    paddingVertical: 14,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  downloadBtnDisabled: {
+    opacity: 0.5,
+  },
+  downloadText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
 const MessageBubble = ({
   message,
   isUser,
@@ -18,6 +144,7 @@ const MessageBubble = ({
   onPress,
   otherUserOnline = false,
 }) => {
+  const [viewerUrl, setViewerUrl] = useState(null);
   const formatTime = timestamp => formatBubbleTime(timestamp);
 
   const getAvatarColor = name => {
@@ -83,6 +210,29 @@ const MessageBubble = ({
     Linking.openURL(fullUrl).catch(() => Alert.alert('Error', 'Could not open the PDF file'));
   };
 
+  const downloadPdf = async (url, filename) => {
+    try {
+      const granted = await requestStoragePermission();
+      if (!granted) {
+        Alert.alert('Permission Required', 'Please allow storage permission in Settings to save files.');
+        return;
+      }
+      const fullUrl = fixImageUrl(url) || url;
+      const fname = filename || `quickchat_${Date.now()}.pdf`;
+      const dest = `${RNFS.DownloadDirectoryPath}/${fname}`;
+      const result = await RNFS.downloadFile({ fromUrl: fullUrl, toFile: dest }).promise;
+      if (result.statusCode === 200) {
+        if (Platform.OS === 'android') await RNFS.scanFile(dest);
+        Alert.alert('Saved', `File saved to Downloads: ${fname}`);
+      } else {
+        throw new Error('Download failed');
+      }
+    } catch (e) {
+      console.error('PDF download error:', e);
+      Alert.alert('Error', 'Could not download file. Please try again.');
+    }
+  };
+
   const renderAttachment = () => {
     const att = message.attachments?.[0];
     if (!att) return null;
@@ -90,26 +240,34 @@ const MessageBubble = ({
     if (att.type === 'image') {
       const imgUrl = fixImageUrl(att.url) || att.url;
       return (
-        <View style={styles.attachmentContainer}>
-          <Image source={{ uri: imgUrl }} style={styles.attachmentImage} resizeMode="cover" />
-          {att.filename ? (
-            <Text style={styles.attachmentFilename} numberOfLines={1}>{att.filename}</Text>
-          ) : null}
-        </View>
+        <TouchableOpacity onPress={() => setViewerUrl(imgUrl)} activeOpacity={0.9}>
+          <View style={styles.attachmentContainer}>
+            <Image source={{ uri: imgUrl }} style={styles.attachmentImage} resizeMode="cover" />
+            {att.filename ? (
+              <Text style={styles.attachmentFilename} numberOfLines={1}>{att.filename}</Text>
+            ) : null}
+          </View>
+        </TouchableOpacity>
       );
     }
 
     if (att.type === 'file') {
       return (
-        <TouchableOpacity style={styles.pdfContainer} onPress={() => openPdf(att.url)} activeOpacity={0.7}>
-          <View style={styles.pdfIcon}>
+        <View style={styles.pdfContainer}>
+          <View style={styles.pdfIconWrap}>
             <Text style={styles.pdfIconText}>PDF</Text>
           </View>
           <View style={styles.pdfInfo}>
             <Text style={styles.pdfName} numberOfLines={2}>{att.filename || 'Document.pdf'}</Text>
             {att.size ? <Text style={styles.pdfSize}>{(att.size / 1024).toFixed(1)} KB</Text> : null}
           </View>
-        </TouchableOpacity>
+          <View style={styles.pdfActions}>
+            <TouchableOpacity style={styles.pdfActionBtn} onPress={() => downloadPdf(att.url, att.filename)} activeOpacity={0.7}>
+              <VectorIcon name="download" size={16} color="#fff" />
+              <Text style={styles.pdfActionText}>Download</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       );
     }
 
@@ -120,6 +278,7 @@ const MessageBubble = ({
 
   return (
     <View style={styles.container}>
+      <ImageViewer url={viewerUrl} visible={!!viewerUrl} onClose={() => setViewerUrl(null)} />
       {showTime && (
         <View style={styles.timeContainer}>
           <Text style={styles.timeText}>{formatTime(message.timestamp)}</Text>
@@ -202,28 +361,41 @@ const styles = StyleSheet.create({
   attachmentImage: { width: 200, height: 160, borderRadius: 8 },
   attachmentFilename: { fontSize: 11, color: 'rgba(0,0,0,0.5)', marginTop: 3, paddingHorizontal: 2 },
   pdfContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.05)',
-    borderRadius: 8,
-    padding: 8,
-    marginBottom: 4,
-    minWidth: 180,
-    maxWidth: 220,
+    width: 220,
+    backgroundColor: '#f8f8f8',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    overflow: 'hidden',
   },
-  pdfIcon: {
-    width: 40,
-    height: 48,
+  pdfIconWrap: {
     backgroundColor: '#F44336',
-    borderRadius: 6,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
   },
-  pdfIconText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
-  pdfInfo: { flex: 1 },
-  pdfName: { fontSize: 13, fontWeight: '600', color: '#000', marginBottom: 2 },
-  pdfSize: { fontSize: 11, color: '#666' },
+  pdfIconText: { color: '#fff', fontSize: 16, fontWeight: 'bold', letterSpacing: 2 },
+  pdfInfo: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  pdfName: { fontSize: 12, fontWeight: '600', color: '#111', marginBottom: 2 },
+  pdfSize: { fontSize: 11, color: '#888' },
+  pdfActions: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  pdfActionBtn: {
+    flex: 1,
+    backgroundColor: '#075e54',
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  pdfActionText: { color: '#fff', fontSize: 12, fontWeight: '600' },
 });
 
 export default MessageBubble;
