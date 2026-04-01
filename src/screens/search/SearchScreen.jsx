@@ -976,7 +976,7 @@ const SearchScreen = ({ route, navigation }) => {
     ]}>
       <TouchableOpacity
         style={styles.backButton}
-        onPress={() => navigation.goBack()}
+        onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Search')}
       >
         <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
       </TouchableOpacity>

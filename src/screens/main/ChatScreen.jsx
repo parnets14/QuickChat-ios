@@ -355,6 +355,12 @@ const ChatScreen = () => {
 
       {/* Header */}
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Search')}
+        >
+          <VectorIcon name="arrow-back" size={24} color="#ffffff" />
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>{t('chat.chats')}</Text>
       </View>
 
@@ -432,15 +438,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff', // White background
   },
   header: {
-    backgroundColor: COLORS.primary, // Use teal primary color
+    backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    alignItems: 'center', // Center the title since no actions
+    flexDirection: 'row',
+    alignItems: 'center',
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
+  },
+  backButton: {
+    marginRight: SPACING.md,
+    padding: SPACING.xs,
   },
   headerTitle: {
     fontSize: FONT_SIZES.xl,

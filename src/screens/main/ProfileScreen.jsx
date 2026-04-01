@@ -1502,6 +1502,12 @@ const ProfileScreen = () => {
           <View style={styles.headerContent}>
             <View style={styles.profileSection}>
               <TouchableOpacity
+                style={styles.headerBackButton}
+                onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Search')}
+              >
+                <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+              <TouchableOpacity
                 style={styles.avatarContainer}
                 onPress={() => navigation.navigate('DocumentManagement')}
                 activeOpacity={0.8}
@@ -1702,6 +1708,10 @@ const styles = StyleSheet.create({
   headerContent: {
     paddingTop: SPACING.xl,
     paddingHorizontal: SPACING.lg,
+  },
+  headerBackButton: {
+    marginRight: SPACING.sm,
+    padding: SPACING.xs,
   },
   profileSection: {
     flexDirection: 'row',

@@ -272,7 +272,7 @@ const GuestChatsScreen = ({ navigation }) => {
         <View style={styles.headerTop}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => navigation.goBack()}
+            onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Search')}
           >
             <VectorIcon
               name="arrow-back"

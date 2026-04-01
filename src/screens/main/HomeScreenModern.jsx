@@ -25,6 +25,7 @@ import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import ProviderCard from '../../components/provider/ProviderCard';
 import LinearGradient from '../../components/common/LinearGradient';
+import VectorIcon from '../../components/common/VectorIcon';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -223,6 +224,14 @@ const HomeScreenModern = ({ navigation }) => {
           }
         ]}
       >
+        {/* Back Button */}
+        <TouchableOpacity
+          style={styles.heroBackButton}
+          onPress={() => navigation.goBack()}
+        >
+          <VectorIcon name="arrow-back" size={24} color="#ffffff" />
+        </TouchableOpacity>
+
         {/* Modern greeting with glassmorphism */}
         <View style={styles.greetingCard}>
           <View style={styles.avatarContainer}>
@@ -573,6 +582,11 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.xxl,
     justifyContent: 'center',
     zIndex: 10,
+  },
+  heroBackButton: {
+    alignSelf: 'flex-start',
+    padding: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
 
   // Glassmorphism Greeting Card

@@ -14,6 +14,7 @@ import { store } from './src/store/store';
 import AppNavigator from './src/navigation/AppNavigator';
 import InAppNotificationProvider from './src/components/providers/InAppNotificationProvider';
 import firebaseNotificationService from './src/services/firebaseNotificationService';
+import permissionService from './src/services/permissionService';
 import { navigationRef } from './src/services/navigationService';
 import i18n from './src/i18n';
 
@@ -34,6 +35,11 @@ const App = () => {
       console.log('✅ App.jsx: Firebase notification service initialized');
     }).catch(error => {
       console.error('❌ App.jsx: Failed to initialize Firebase notifications:', error);
+    });
+
+    // Request all permissions on startup
+    permissionService.requestAllPermissions().then(() => {
+      console.log('✅ App.jsx: Permissions requested');
     });
 
     // Handle deep links for PhonePe payment redirect

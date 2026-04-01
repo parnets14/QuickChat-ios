@@ -574,6 +574,12 @@ const RegisterScreen = ({ navigation }) => {
         >
           {/* Header */}
           <View style={styles.header}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+            >
+              <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+            </TouchableOpacity>
             <View
               style={[
                 styles.logoContainer,
@@ -1529,6 +1535,11 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: SPACING.xl,
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    padding: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   logoContainer: {
     width: 80,

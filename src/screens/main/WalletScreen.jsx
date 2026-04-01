@@ -963,6 +963,12 @@ const WalletScreen = ({ navigation, route }) => {
 
   const renderHeader = () => (
     <View style={styles.header}>
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={() => navigation.goBack()}
+      >
+        <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+      </TouchableOpacity>
       <View>
         <Text style={styles.headerTitle}>
           {isGuest
@@ -1378,10 +1384,14 @@ const styles = StyleSheet.create({
   },
 
   // Header
+  backButton: {
+    marginRight: SPACING.sm,
+    padding: SPACING.xs,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
     backgroundColor: COLORS.surface,

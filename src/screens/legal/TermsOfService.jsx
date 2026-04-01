@@ -1,11 +1,12 @@
 import React from 'react';
-import {View, StyleSheet, ActivityIndicator} from 'react-native';
+import {View, StyleSheet, ActivityIndicator, TouchableOpacity} from 'react-native';
 import {WebView} from 'react-native-webview';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import VectorIcon from '../../components/common/VectorIcon';
 
-const TermsOfService = () => {
+const TermsOfService = ({navigation}) => {
   const TERMS_URL = 'https://quickchatindia.com/legal/terms-of-service';
 
-  // CSS to hide the header (logo and language selector)
   const injectedCSS = `
     header, .header, nav, .navbar {
       display: none !important;
@@ -26,7 +27,15 @@ const TermsOfService = () => {
   `;
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <VectorIcon name="arrow-back" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
       <WebView
         source={{uri: TERMS_URL}}
         style={styles.webview}
@@ -42,14 +51,25 @@ const TermsOfService = () => {
           console.warn('WebView error: ', nativeEvent);
         }}
       />
-    </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#00A896',
+  },
+  header: {
+    backgroundColor: '#00A896',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   webview: {
     flex: 1,

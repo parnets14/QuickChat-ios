@@ -251,6 +251,18 @@ const RatingScreen = ({ route, navigation }) => {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Header - Match web design */}
         <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.headerBackButton}
+            onPress={() => {
+              if (rating === 0) {
+                showError(t('rating.errors.selectRating'));
+              } else {
+                navigation.goBack();
+              }
+            }}
+          >
+            <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+          </TouchableOpacity>
           <View style={styles.headerContent}>
             <Text style={styles.headerTitle}>{t('rating.title')}</Text>
             <Text style={styles.headerSubtitle}>
@@ -653,6 +665,12 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.lg,
     borderBottomWidth: 1,
     borderBottomColor: '#E5E7EB',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  headerBackButton: {
+    marginRight: SPACING.sm,
+    padding: SPACING.xs,
   },
   headerContent: {
     alignItems: 'flex-start',

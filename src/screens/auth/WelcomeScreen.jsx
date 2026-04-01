@@ -11,6 +11,7 @@ import {
   TextInput,
   Dimensions,
   useWindowDimensions,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -318,11 +319,16 @@ const WelcomeScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <AppStatusBar theme="primary" />
-
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
       <ScrollView 
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Registration Promotion Card */}
         <Animated.View 
@@ -374,7 +380,7 @@ const WelcomeScreen = ({ navigation }) => {
           <Text style={styles.registerPromoSubtitle}>
             Share your expertise and start earning today
           </Text>
-          
+           
           {/* Register Button with separate animation */}
           <Animated.View 
             style={{ 
@@ -563,6 +569,7 @@ const WelcomeScreen = ({ navigation }) => {
           </View>
         </Animated.View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };

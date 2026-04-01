@@ -305,6 +305,12 @@ const ConsultationsScreen = ({ navigation }) => {
   const renderSimpleHeader = () => (
     <View style={styles.header}>
       <View style={styles.headerContent}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+        </TouchableOpacity>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>
             {viewMode === 'provider'
@@ -780,6 +786,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+  },
+  backButton: {
+    marginRight: SPACING.sm,
+    padding: SPACING.xs,
   },
   headerContent: {
     flexDirection: 'row',

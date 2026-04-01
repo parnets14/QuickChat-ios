@@ -14,7 +14,7 @@ import firebaseNotificationService from '../../services/firebaseNotificationServ
 import api from '../../services/api';
 import { useSelector } from 'react-redux';
 
-const NotificationTestScreen = () => {
+const NotificationTestScreen = ({ navigation }) => {
   const [fcmToken, setFcmToken] = useState(null);
   const [permissionStatus, setPermissionStatus] = useState('unknown');
   const [testResults, setTestResults] = useState([]);
@@ -205,6 +205,12 @@ const NotificationTestScreen = () => {
   return (
     <ScrollView style={styles.container}>
       <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={styles.backArrow}>←</Text>
+        </TouchableOpacity>
         <Text style={styles.title}>🔔 Notification Test</Text>
         <Text style={styles.subtitle}>Debug Firebase Notifications</Text>
       </View>
@@ -365,6 +371,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#1f2937',
     padding: 20,
     paddingTop: 40,
+  },
+  backButton: {
+    marginBottom: 8,
+  },
+  backArrow: {
+    fontSize: 24,
+    color: '#ffffff',
+    fontWeight: 'bold',
   },
   title: {
     fontSize: 24,

@@ -163,6 +163,12 @@ const LoginScreenWebMatch = ({ navigation }) => {
         >
           {/* Header */}
           <View style={styles.header}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+            >
+              <VectorIcon name="arrow-back" size={24} color={COLORS.textLight} />
+            </TouchableOpacity>
             <View style={styles.logoContainer}>
               <View style={styles.logo}>
                 <Image
@@ -304,6 +310,11 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: SPACING.xxl,
+  },
+  backButton: {
+    alignSelf: 'flex-start',
+    padding: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   logoContainer: {
     alignItems: 'center',

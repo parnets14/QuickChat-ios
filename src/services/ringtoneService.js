@@ -19,20 +19,21 @@ class RingtoneService {
       console.log('🔔 Starting ringtone...');
       this.isRinging = true;
 
-      // CRITICAL FIX: Use proper ringtone configuration
-      // '_BUNDLE_' uses the default system ringtone
-      // 'DEFAULT' or '_DEFAULT_' may not work on all devices
-      InCallManager.startRingtone('_BUNDLE_');
-      
-      // Set audio routing for ringtone
-      InCallManager.setForceSpeakerphoneOn(true); // Play through speaker for ringtone
-      
+      if (Platform.OS === 'ios') {
+        // iOS: use 'playback' category so it plays even when silent switch is off
+        // and _BUNDLE_ to use incallmanager_ringtone.mp3 from the iOS bundle.
+        // Falls back to _DEFAULT_ if bundle file is missing.
+        InCallManager.startRingtone('_BUNDLE_', null, 'playback', -1);
+      } else {
+        InCallManager.startRingtone('_BUNDLE_');
+      }
+
       // Auto-stop ringtone after 30 seconds if not manually stopped
       this.ringtoneTimer = setTimeout(() => {
         console.log('🔔 Auto-stopping ringtone after 30 seconds');
         this.stopRingtone();
       }, 30000);
-      
+
       console.log('✅ Ringtone started successfully');
     } catch (error) {
       console.error('❌ Error starting ringtone:', error);

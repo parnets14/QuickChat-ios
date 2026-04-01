@@ -7,6 +7,7 @@ import {
   BackHandler,
   Modal,
   Text,
+  TouchableOpacity,
   ToastAndroid,
   Platform,
 } from 'react-native';
@@ -23,6 +24,7 @@ import MessageInput from '../../components/chat/MessageInput';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Button from '../../components/common/Button';
 import CustomAlert from '../../components/common/CustomAlert';
+import VectorIcon from '../../components/common/VectorIcon';
 
 // Services
 import webrtcService from '../../services/webrtcService';
@@ -209,8 +211,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
 
       // Initialize WebRTC if needed - AUTO CONNECT
       if (callMode !== 'chat') {
-        showToast('Connecting to call...', 'info');
-        await initializeWebRTC();
+                await initializeWebRTC();
       }
 
       // Load wallet balance for clients
@@ -284,7 +285,6 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
 
       if (actualCallMode !== 'chat') {
         setCallStartTime(Date.now());
-        showToast(`${actualCallMode} call initialized`, 'info');
       }
     } catch (error) {
       console.error('WebRTC initialization failed:', error);
@@ -314,8 +314,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           });
         });
         
-        showToast('Camera/microphone ready', 'info');
-      }
+              }
       setLocalStream(stream);
     };
 
@@ -359,8 +358,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           console.error('❌ CALLBACK: Error generating remote stream URL:', error);
         }
         
-        showToast('Connected to call', 'info');
-      } else {
+              } else {
         console.log('❌ CALLBACK: Remote stream is null/undefined');
         
         // CRITICAL FIX: Try to force refresh remote stream
@@ -380,8 +378,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       // Show connection status via toast
       switch (state) {
         case 'connecting':
-          showToast(t('consultation.connecting'), 'info');
-          
+                    
           // CRITICAL FIX: If stuck in connecting for too long, try creating offer
           setTimeout(() => {
             if (connectionState === 'connecting' && !webrtcService.remoteStream) {
@@ -400,8 +397,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
           }, 20000); // 20 seconds
           break;
         case 'connected':
-          showToast(t('consultation.callConnected'), 'info');
-          if (!callStartTime) {
+                    if (!callStartTime) {
             setCallStartTime(Date.now());
           }
           break;
@@ -654,8 +650,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       showToast(t('consultation.upgradingToVideo'), 'info');
       const success = await webrtcService.requestVideoUpgrade();
       if (success) {
-        showToast('Video upgrade request sent', 'info');
-      }
+              }
     } catch (error) {
       showToast(t('consultation.upgradeToVideoFailed'), 'error');
     }
@@ -665,8 +660,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
   const handleAcceptVideoUpgrade = useCallback(async () => {
     try {
       setShowVideoUpgradeModal(false);
-      showToast('Accepting video upgrade...', 'info');
-      const success = await webrtcService.acceptVideoUpgrade();
+            const success = await webrtcService.acceptVideoUpgrade();
       if (!success) {
         showToast('Failed to accept video upgrade', 'error');
       }
@@ -682,8 +676,7 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
     try {
       setShowVideoUpgradeModal(false);
       await webrtcService.rejectVideoUpgrade();
-      showToast('Video upgrade declined', 'info');
-    } catch (error) {
+          } catch (error) {
       console.error('Error rejecting video upgrade:', error);
     }
   }, []);
@@ -877,6 +870,28 @@ const ConsultationRoomScreenClean = ({ route, navigation }) => {
       {/* Chat Interface */}
       {!isVideoCall && callMode !== 'video' && (
         <View style={styles.chatContainer}>
+          {/* Chat Header */}
+          <View style={styles.chatHeader}>
+            <TouchableOpacity
+              style={styles.chatBackButton}
+              onPress={() => {
+                Alert.alert(
+                  t('consultation.endCall'),
+                  t('consultation.confirmEndCall'),
+                  [
+                    { text: t('common.cancel'), style: 'cancel' },
+                    { text: t('consultation.endCall'), onPress: handleEndCall },
+                  ],
+                );
+              }}
+            >
+              <VectorIcon name="arrow-back" size={24} color={COLORS.surface} />
+            </TouchableOpacity>
+            <Text style={styles.chatHeaderTitle} numberOfLines={1}>
+              {participantName || 'Consultation'}
+            </Text>
+          </View>
+
           {/* Billing Info */}
           <BillingInfo
             isVisible={callMode !== 'chat'}
@@ -996,6 +1011,23 @@ const styles = StyleSheet.create({
   },
   chatContainer: {
     flex: 1,
+  },
+  chatHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+  },
+  chatBackButton: {
+    padding: SPACING.xs,
+    marginRight: SPACING.sm,
+  },
+  chatHeaderTitle: {
+    flex: 1,
+    fontSize: FONT_SIZES.lg,
+    fontWeight: '600',
+    color: COLORS.surface,
   },
   modalOverlay: {
     flex: 1,

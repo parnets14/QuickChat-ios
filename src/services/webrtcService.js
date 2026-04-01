@@ -3,8 +3,8 @@ let mediaDevices = null;
 let RTCPeerConnection = null;
 let RTCIceCandidate = null;
 let RTCSessionDescription = null;
-let RTCView = null; // Add RTCView for testing
-let MediaStream = null; // Add MediaStream for stream creation
+let RTCView = null; 
+let MediaStream = null;
 let webrtcAvailable = false;
 let webrtcError = null;
 
@@ -156,6 +156,7 @@ class WebRTCService {
     this.networkChangeTimeout = null;
     this.answerTimeout = null; // Timeout for waiting for answer
     this.offerCreated = false; // Track if offer has been created to prevent duplicates
+    this.callAccepted = false; // CRITICAL: Only create offer after call is accepted by receiver
     this.isVideoManuallyDisabled = false; // Track if user manually disabled video
     this.videoTrackMonitorInterval = null; // Interval for monitoring video track state
     this._isTogglingVideo = false; // Lock to prevent rapid video toggling
@@ -375,6 +376,30 @@ class WebRTCService {
     try {
       console.log('🔐 Requesting permissions for mode:', mode);
 
+      if (Platform.OS === 'ios') {
+        const { check, request, PERMISSIONS, RESULTS } = require('react-native-permissions');
+        const permsToCheck = [PERMISSIONS.IOS.MICROPHONE];
+        if (mode === 'video') permsToCheck.push(PERMISSIONS.IOS.CAMERA);
+
+        for (const perm of permsToCheck) {
+          const status = await check(perm);
+          console.log('🔐 iOS permission status:', perm, status);
+          if (status === RESULTS.DENIED) {
+            const result = await request(perm);
+            console.log('🔐 iOS permission request result:', perm, result);
+            if (result === RESULTS.BLOCKED || result === RESULTS.UNAVAILABLE) {
+              this.onNotification?.('Camera/microphone permissions denied. Please enable in Settings.', 'error');
+              return false;
+            }
+          } else if (status === RESULTS.BLOCKED) {
+            this.onNotification?.('Camera/microphone permissions blocked. Please enable in Settings.', 'error');
+            return false;
+          }
+        }
+        console.log('✅ iOS permissions granted');
+        return true;
+      }
+
       if (!PermissionsAndroid) {
         console.log(
           '⚠️ PermissionsAndroid not available, assuming permissions granted',
@@ -454,6 +479,20 @@ class WebRTCService {
   // Check if permissions are already granted
   async checkPermissions(mode = 'audio') {
     try {
+      if (Platform.OS === 'ios') {
+        const { check, PERMISSIONS, RESULTS } = require('react-native-permissions');
+        const perms = [PERMISSIONS.IOS.MICROPHONE];
+        if (mode === 'video') perms.push(PERMISSIONS.IOS.CAMERA);
+        for (const perm of perms) {
+          const status = await check(perm);
+          console.log('🔐 iOS checkPermissions:', perm, status);
+          if (status !== RESULTS.GRANTED && status !== RESULTS.LIMITED) {
+            return false;
+          }
+        }
+        return true;
+      }
+
       if (!PermissionsAndroid) {
         return true; // Assume granted on non-Android platforms
       }
@@ -650,7 +689,9 @@ class WebRTCService {
       // CRITICAL FIX: Get user media after permissions are confirmed
       await this.startLocalMedia(this.mode);
 
-      showToast('Call ready', 'info');
+      if (!this.toastShown) {
+        this.toastShown = true;
+              }
 
       // CRITICAL FIX: Notify that we're ready to receive offers (for answerers)
       // Wait a bit longer to ensure everything is truly ready (especially on first app open)
@@ -684,12 +725,10 @@ class WebRTCService {
       // CRITICAL FIX: Initiator waits for answerer's ready signal before creating offer
       if (this.isInitiator) {
         console.log('🎯 We are the initiator, waiting for answerer to be ready...');
-        showToast('Waiting for other participant...', 'info');
-        // Offer will be created when we receive 'webrtc:ready-to-receive' signal
+                // Offer will be created when we receive 'webrtc:ready-to-receive' signal
       } else {
         console.log('🎯 We are the answerer, waiting for offer...');
-        showToast('Ready to receive call...', 'info');
-      }
+              }
 
       return true;
     } catch (error) {
@@ -815,8 +854,7 @@ class WebRTCService {
           if (this.peerConnection) {
             console.log('📞 Emergency initialization successful - processing offer...');
             await this.handleOffer(data.offer);
-            showToast('Connecting to call...', 'info');
-            return;
+                        return;
           } else {
             console.error('❌ Peer connection not created after emergency initialization');
             showToast('Failed to connect call', 'error');
@@ -890,8 +928,7 @@ class WebRTCService {
           if (this.peerConnection) {
             console.log('📞 WebRTC initialized successfully - processing offer...');
             await this.handleOffer(data.offer);
-            showToast('Connecting to call...', 'info');
-            return;
+                        return;
           } else {
             console.error('❌ Peer connection not created after initialization');
           }
@@ -1010,6 +1047,9 @@ class WebRTCService {
       ) {
         console.log('🎯 We are the original initiator (client) - provider accepted our call, creating WebRTC offer...');
         
+        // Mark call as accepted so other handlers can now create offers
+        this.callAccepted = true;
+        
         // CRITICAL FIX: Increased delay to ensure provider is fully ready
         // Provider needs time to: initialize WebRTC, join room, set up listeners
         console.log('⏳ Waiting 3 seconds for provider to fully initialize and join room...');
@@ -1072,36 +1112,29 @@ class WebRTCService {
     // Web app compatibility - listen for user-joined events
     socket.on('user-joined', data => {
       console.log('👤 User joined consultation (web format):', data);
-      // If we're the initiator and have local stream, create offer (only if not already created)
-      if (this.isInitiator && this.localStream && !this.offerCreated) {
+      // Only create offer if call has been accepted by the other party
+      if (this.isInitiator && this.localStream && !this.offerCreated && this.callAccepted) {
         setTimeout(() => {
           this.createOffer();
-        }, 1000); // Small delay to ensure both sides are ready
+        }, 1000);
       }
     });
 
     // Mobile app compatibility - listen for participant-joined events
     socket.on('participant:joined', data => {
       console.log('👤 Participant joined consultation (mobile format):', data);
-      console.log('🎯 Current state when participant joined:', {
-        isInitiator: this.isInitiator,
-        hasLocalStream: !!this.localStream,
-        hasPeerConnection: !!this.peerConnection,
-        offerCreated: this.offerCreated,
-        connectionState: this.connectionState,
-      });
-      
-      // CRITICAL FIX: Only create offer if we're the initiator
-      if (this.isInitiator && this.localStream && this.peerConnection && !this.offerCreated) {
+      // Only create offer if call has been accepted by the other party
+      if (this.isInitiator && this.localStream && this.peerConnection && !this.offerCreated && this.callAccepted) {
         setTimeout(() => {
           console.log('🎯 Creating offer after participant joined...');
           this.createOffer();
-        }, 1000); // Small delay to ensure both sides are ready
+        }, 1000);
       } else {
         console.log('⚠️ Not creating offer after participant joined:', {
           hasLocalStream: !!this.localStream,
           hasPeerConnection: !!this.peerConnection,
           offerAlreadyCreated: this.offerCreated,
+          callAccepted: this.callAccepted,
         });
       }
     });
@@ -1109,12 +1142,12 @@ class WebRTCService {
     // Listen for consultation join confirmations
     socket.on('consultation:joined', data => {
       console.log('✅ Successfully joined consultation room:', data);
-      // If we're the initiator and have local stream, create offer (only if not already created)
-      if (this.isInitiator && this.localStream && !this.offerCreated) {
+      // Only create offer if call has been accepted by the other party
+      if (this.isInitiator && this.localStream && !this.offerCreated && this.callAccepted) {
         setTimeout(() => {
           console.log('🎯 Creating offer after joining confirmation...');
           this.createOffer();
-        }, 1500); // Slightly longer delay for room join confirmation
+        }, 1500);
       }
     });
 
@@ -1136,16 +1169,15 @@ class WebRTCService {
           this.consultationId === data.consultationId && 
           !this.offerCreated && 
           this.peerConnection && 
-          this.localStream) {
+          this.localStream &&
+          this.callAccepted) { // CRITICAL: Only create offer after call is accepted
         console.log('🎯 INITIATOR: Answerer is ready, creating offer now...');
-        showToast('Connecting to call...', 'info');
-        // Increased delay for first-time app opens to ensure answerer is fully ready
         setTimeout(() => {
           this.createOffer().catch(err => {
             console.error('❌ Failed to create offer after ready signal:', err);
             showToast('Failed to connect call', 'error');
           });
-        }, 800); // Increased from 200ms to 800ms for better reliability on first app open
+        }, 800);
       } else {
         console.log('⚠️ INITIATOR: Not creating offer because:', {
           isInitiator: this.isInitiator,
@@ -1153,6 +1185,7 @@ class WebRTCService {
           offerAlreadyCreated: this.offerCreated,
           hasPeerConnection: !!this.peerConnection,
           hasLocalStream: !!this.localStream,
+          callAccepted: this.callAccepted,
         });
       }
     });
@@ -1719,8 +1752,7 @@ class WebRTCService {
       } else if (state === 'connecting') {
         console.log('🔄 MOBILE: Peer connection CONNECTING...');
         this.isConnecting = true;
-        this.onNotification?.('Establishing connection...', 'info');
-      } else if (state === 'disconnected') {
+              } else if (state === 'disconnected') {
         console.log('⚠️ MOBILE: Peer connection DISCONNECTED');
         this.onNotification?.(
           'Connection lost, attempting to reconnect...',
@@ -1803,8 +1835,7 @@ class WebRTCService {
       } else if (state === 'checking') {
         console.log('🔍 MOBILE: ICE checking connection paths...');
         this.isConnecting = true;
-        this.onNotification?.('Connecting...', 'info');
-        
+                
         // CRITICAL FIX: Add timeout for checking state
         setTimeout(() => {
           if (this.peerConnection && this.peerConnection.iceConnectionState === 'checking') {
@@ -2169,8 +2200,7 @@ class WebRTCService {
           '📤 Offer sent in both formats for cross-platform compatibility:',
           offerData,
         );
-        showToast('Call offer sent', 'info');
-
+        
         // Update connection state to indicate we're waiting for answer
         this.connectionState = 'connecting';
         this.onConnectionStateChange?.('connecting');
@@ -2403,8 +2433,7 @@ class WebRTCService {
           );
         }
         
-        showToast('Answering call...', 'info');
-      } else {
+              } else {
         console.error('❌ Socket not connected, cannot send answer');
         showToast('Connection error - please check your network', 'error');
         return;
@@ -2930,16 +2959,13 @@ class WebRTCService {
       if (this.isInitiator && !this.offerCreated) {
         console.log('📞 Creating offer as initiator...');
         await this.createOffer();
-        this.onNotification?.('Call started! Waiting for response...', 'info');
-      } else if (this.offerCreated) {
+              } else if (this.offerCreated) {
         console.log('📞 Offer already created, skipping...');
-        this.onNotification?.('Call started! Waiting for response...', 'info');
-      } else {
+              } else {
         console.log(
           '📞 Provider ready - waiting for client to create offer...',
         );
-        this.onNotification?.('Ready to receive call...', 'info');
-      }
+              }
     } catch (error) {
       console.error('❌ Error starting call:', error);
       this.onError?.(error);
@@ -3003,8 +3029,7 @@ class WebRTCService {
       
       // CRITICAL: Show alert to verify this code is running
       console.log('🚨🚨🚨 VIDEO UPGRADE ACCEPT FUNCTION IS RUNNING 🚨🚨🚨');
-      this.onNotification?.('Starting video upgrade...', 'info');
-
+      
       if (!this.peerConnection) {
         throw new Error('No active call');
       }
@@ -3518,7 +3543,9 @@ class WebRTCService {
     this.queuedIceCandidates = [];
     this.isWebRTCInitialized = false;
     this.offerCreated = false; // Reset offer creation flag
+    this.callAccepted = false; // Reset call accepted flag
     this.answerTimeout = null; // Reset answer timeout
+    this.toastShown = false; // Reset toast flag
   }
 
   // DEBUGGING: Add manual offer/answer triggers for testing

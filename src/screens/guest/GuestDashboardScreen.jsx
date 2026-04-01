@@ -212,6 +212,12 @@ const GuestDashboardScreen = ({ navigation }) => {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerContent}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+            >
+              <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+            </TouchableOpacity>
             <View>
               <Text style={styles.welcomeText}>Welcome back!</Text>
               <Text style={styles.userName}>
@@ -490,6 +496,11 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.lg,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+  },
+
+  backButton: {
+    marginRight: SPACING.sm,
+    padding: SPACING.xs,
   },
 
   headerContent: {

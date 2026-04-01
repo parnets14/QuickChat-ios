@@ -78,6 +78,9 @@ class FirebaseNotificationService {
 
   async getFCMToken(registerWithBackend = true) {
     try {
+      if (Platform.OS === 'ios') {
+        await messaging().registerDeviceForRemoteMessages();
+      }
       const token = await messaging().getToken();
       if (token) {
         this.fcmToken = token;

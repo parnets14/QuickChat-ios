@@ -217,6 +217,16 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         (callMode === 'video' || callMode === 'audio') &&
         !webrtcService.peerConnection // Prevent duplicate initialization
       ) {
+        // CRITICAL FIX: Do NOT auto-initialize WebRTC until the call is actually accepted:
+        // - Outgoing calls (client side): wait for providerAccepted (provider tapped Accept)
+        // - Incoming calls (provider side): wait for providerAccepted (this user tapped Accept)
+        // In both cases, handleStartCall sets providerAccepted=true before calling initializeWebRTC,
+        // so this useEffect is only a safety net / fallback path.
+        if (!providerAccepted && !callAccepted) {
+          console.log('📞 MOBILE: Waiting for call to be accepted before initializing WebRTC...');
+          return;
+        }
+
         // Update WebRTC service with new consultation ID
         webrtcService.updateConsultationId(activeConsultationId);
 
@@ -226,7 +236,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
     };
 
     initWebRTCWhenReady();
-  }, [activeConsultationId, callMode]);
+  }, [activeConsultationId, callMode, providerAccepted, callAccepted]);
 
   // CRITICAL FIX: Request permissions upfront before call starts
   useEffect(() => {
@@ -914,6 +924,8 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
 
           // Initialize WebRTC with the correct consultation ID
           console.log('📞 MOBILE CLIENT: Initializing WebRTC after provider acceptance...');
+          // Mark call as accepted so WebRTC offer creation is allowed
+          webrtcService.callAccepted = true;
           await initializeWebRTC(consultationIdToUse);
 
           // CRITICAL FIX: Client should ALWAYS create offer after initialization
@@ -1625,6 +1637,7 @@ const ConsultationRoomScreen = ({ route, navigation }) => {
         // This ensures provider is ready to receive offer from client
         if (!webrtcService.peerConnection) {
           console.log('📞 MOBILE PROVIDER: Initializing WebRTC before accepting...');
+          webrtcService.callAccepted = true; // Provider accepted, allow WebRTC
           await initializeWebRTC(activeConsultationId);
           console.log('✅ MOBILE PROVIDER: WebRTC initialized, ready to receive offer');
         }

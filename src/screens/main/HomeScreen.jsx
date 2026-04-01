@@ -218,6 +218,13 @@ const HomeScreen = ({ navigation }) => {
 
       {/* Header Content */}
       <View style={styles.headerContent}>
+        {/* Back Button */}
+        <TouchableOpacity
+          style={styles.headerBackButton}
+          onPress={() => navigation.goBack()}
+        >
+          <VectorIcon name="arrow-back" size={24} color={COLORS.surface} />
+        </TouchableOpacity>
         {/* Welcome Section */}
         <View style={styles.welcomeContainer}>
           <View style={styles.greetingBadge}>
@@ -512,6 +519,11 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.xl,
     justifyContent: 'space-between',
     zIndex: 1,
+  },
+  headerBackButton: {
+    alignSelf: 'flex-start',
+    padding: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   welcomeContainer: {
     marginTop: SPACING.lg,

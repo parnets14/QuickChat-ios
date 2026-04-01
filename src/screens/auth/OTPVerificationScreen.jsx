@@ -236,6 +236,11 @@ const OTPVerificationScreen = ({ route, navigation }) => {
         style={styles.keyboardView}
       >
         <View style={styles.content}>
+          {/* Back Button */}
+          <TouchableOpacity style={styles.topBackButton} onPress={handleGoBack}>
+            <VectorIcon name="arrow-back" size={24} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.logoContainer}>
@@ -371,6 +376,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.xl,
     justifyContent: 'center',
+  },
+  topBackButton: {
+    alignSelf: 'flex-start',
+    padding: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   header: {
     alignItems: 'center',
